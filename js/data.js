@@ -346,6 +346,8 @@ export const CHAINS = {
   camp: {kind:'camp', n:'かわらキャンプ場', color:'#558b2f', sub:'テントが張れます', ic:'tent', buy:['bait','water','onigiri_sake','cupnoodle']},
   park_shop: {kind:'kiosk', n:'こうえん売店', color:'#9e9d24', sub:'売店', ic:'store', job:'register', wage:1050, buy:['icecream','water','tea','dorayaki','bugnet']},
 };
+// バイトの時給（2.5倍に）
+for (const k in CHAINS) if (CHAINS[k].wage) CHAINS[k].wage = Math.round(CHAINS[k].wage * 2.5 / 10) * 10;
 // 服屋の品ぞろえ
 const A_STYLES = ['basic','shirt','polo','sweater','cardigan','coat','chino','skirt','hat','beret','loafer','sandal'];
 CHAINS.cloth_a.buy = CLOTHES.filter(c => A_STYLES.includes(c.style) && !(c.slot === 'shoes' && c.style === 'basic') && !(c.slot === 'hat' && c.style === 'basic')).map(c=>c.id);
