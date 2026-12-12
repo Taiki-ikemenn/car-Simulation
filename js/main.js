@@ -63,6 +63,8 @@ function applySettings() {
   document.documentElement.style.setProperty('--hud', st.hud);
   document.documentElement.style.setProperty('--user-top', (st.topPad || 0) + 'px');
   document.body.classList.toggle('joy-right', st.joySide === 'right');
+  st.steerMode ||= 'slider';
+  document.body.classList.toggle('steer-slider', st.steerMode !== 'stick');
   setSensitivity(st.sens);
   Object.assign(AU.vol, { master: st.master, sfx: st.sfx, engine: st.engine, bgm: st.bgm }); AU.applyVol();
   resize();

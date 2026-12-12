@@ -88,6 +88,15 @@ input:focus, textarea:focus { border-color: var(--acc); }
 #joy { position: fixed; left: calc(var(--left) + 20px); bottom: calc(var(--bottom) + 26px); width: 150px; height: 150px; border-radius: 50%; touch-action: none; }
 #joyRing { position: absolute; inset: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.08); border: 2px solid rgba(255, 255, 255, 0.25); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 #joyKnob { position: absolute; left: 45px; top: 45px; width: 60px; height: 60px; border-radius: 50%; background: rgba(255, 255, 255, 0.85); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+#steer { display: none; position: fixed; left: calc(var(--left) + 20px); bottom: calc(var(--bottom) + 52px); width: 300px; height: 96px; touch-action: none; }
+#steerTrack { position: absolute; left: 0; right: 0; top: 30px; height: 36px; border-radius: 18px; background: rgba(255, 255, 255, 0.08); border: 2px solid rgba(255, 255, 255, 0.25); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: flex; justify-content: space-between; align-items: center; padding: 0 22px; }
+#steerTrack i { width: 2px; height: 14px; background: rgba(255, 255, 255, 0.35); border-radius: 1px; }
+#steerTrack i:nth-child(2) { height: 22px; background: rgba(255, 255, 255, 0.6); }
+#steerKnob { position: absolute; left: 112px; top: 12px; width: 76px; height: 72px; border-radius: 22px; background: rgba(255, 255, 255, 0.88); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); display: flex; align-items: center; justify-content: space-between; padding: 0 8px; color: #555; transition: transform .18s cubic-bezier(.3, 1.4, .6, 1); }
+#steer.drag #steerKnob { transition: none; }
+body.driving.steer-slider #joy { display: none; }
+body.driving.steer-slider #steer { display: block; }
+body.no-touch #steer { display: none !important; }
 body.joy-right #joy { left: auto; right: calc(var(--right) + 20px); }
 #driveBtns .pedal { position: fixed; bottom: calc(var(--bottom) + 22px); width: 86px; height: 128px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-weight: 800; touch-action: none; border: 2px solid rgba(255, 255, 255, 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 #driveBtns .pedal small { font-size: 12px; }

@@ -40,6 +40,19 @@ export function initInput(canvas) {
   const endJoy = (e) => { if (e.pointerId !== joyId) return; joyId = null; knob.style.transform = ''; touchJoy.x = 0; touchJoy.y = 0; };
   joy.addEventListener('pointerup', endJoy); joy.addEventListener('pointercancel', endJoy);
 
+  // ハンドル用のよこスライダー（離すとまんなかに戻る）
+  const steer = document.getElementById('steer'), sk = document.getElementById('steerKnob');
+  let stId = null;
+  const moveSteer = (e) => {
+    const r = steer.getBoundingClientRect(), half = (r.width - 76) / 2;
+    const dx = Math.max(-half, Math.min(half, e.clientX - (r.left + r.width / 2)));
+    sk.style.transform = `translateX(${dx}px)`; touchJoy.x = dx / half; touchJoy.y = 0;
+  };
+  steer.addEventListener('pointerdown', (e) => { stId = e.pointerId; steer.setPointerCapture(e.pointerId); steer.classList.add('drag'); moveSteer(e); });
+  steer.addEventListener('pointermove', (e) => { if (e.pointerId === stId) moveSteer(e); });
+  const endSteer = (e) => { if (e.pointerId !== stId) return; stId = null; steer.classList.remove('drag'); sk.style.transform = ''; touchJoy.x = 0; touchJoy.y = 0; };
+  steer.addEventListener('pointerup', endSteer); steer.addEventListener('pointercancel', endSteer);
+
   // 長押しボタン（ペダルなど）
   document.querySelectorAll('[data-hold]').forEach(el => {
     const id = el.dataset.hold;
