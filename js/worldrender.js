@@ -113,6 +113,26 @@ function initMats() {
   MATS.shopLight = new THREE.MeshBasicMaterial({ color: 0xfff6e6 });
   MATS.mark = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   MATS.wire = new THREE.LineBasicMaterial({ color: 0x222222 });
+  // 路面の矢印（L=1 S=2 R=4 の組み合わせ）・止まれの文字・止まれの標識
+  const roadMat = map => new THREE.MeshLambertMaterial({ map, transparent: true, alphaTest: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  for (let m = 1; m < 8; m++) MATS['arr' + m] = roadMat(canvasTex(64, 192, (g, w, h) => {
+    g.fillStyle = '#f4f4f0'; g.strokeStyle = '#f4f4f0'; g.lineWidth = 9; g.lineCap = 'butt';
+    const cx = 32, head = (x, y, ang) => { g.save(); g.translate(x, y); g.rotate(ang); g.beginPath(); g.moveTo(0, -16); g.lineTo(-13, 6); g.lineTo(13, 6); g.closePath(); g.fill(); g.restore(); };
+    g.beginPath(); g.moveTo(cx, 190); g.lineTo(cx, m & 2 ? 30 : 104); g.stroke();
+    if (m & 2) head(cx, 18, 0);
+    if (m & 1) { g.beginPath(); g.moveTo(cx, 120); g.quadraticCurveTo(cx, 96, 16, 92); g.stroke(); head(9, 92, -Math.PI / 2); }
+    if (m & 4) { g.beginPath(); g.moveTo(cx, 120); g.quadraticCurveTo(cx, 96, 48, 92); g.stroke(); head(55, 92, Math.PI / 2); }
+    if (!(m & 2)) { g.beginPath(); g.moveTo(cx, 124); g.lineTo(cx, 100); g.stroke(); }
+  }));
+  MATS.roadTxt = roadMat(canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#f4f4f0'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.save(); g.scale(1, 2.4); g.font = 'bold 82px sans-serif'; g.fillText('止まれ', 128, 54); g.restore();
+  }));
+  MATS.stopPlate = new THREE.MeshLambertMaterial({ map: canvasTex(128, 112, (g, w, h) => {
+    const tri = (m) => { g.beginPath(); g.moveTo(m, m * 0.7); g.lineTo(w - m, m * 0.7); g.lineTo(w / 2, h - m); g.closePath(); };
+    g.fillStyle = '#ffffff'; tri(2); g.fill(); g.fillStyle = '#d42a2a'; tri(9); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 30px sans-serif'; g.fillText('止まれ', w / 2, 38);
+  }), transparent: true, alphaTest: 0.4 });
   MATS.sig = {};
   for (const d of ['ns', 'ew']) for (const c of ['r', 'y', 'g']) MATS.sig[d + c] = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: { r: 0xff2a1a, y: 0xffb000, g: 0x22ff88 }[c], emissiveIntensity: 0 });
 }
@@ -131,6 +151,7 @@ function initGeo() {
   GEO.diskV = new THREE.CylinderGeometry(0.5, 0.5, 1, 16).rotateX(Math.PI / 2);
   GEO.pool = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   GEO.bush = new THREE.IcosahedronGeometry(0.5, 0).translate(0, 0.35, 0);
+  GEO.plane = new THREE.PlaneGeometry(1, 1);
 }
 // ---------- インスタンスのバッファ ----------
 class Inst {
@@ -158,6 +179,7 @@ const KEYMAP = {
   glass: ['box', 'glass'], office: ['box', 'office'], apart: ['box', 'apart'], house: ['box', 'house'], ware: ['box', 'ware'],
   plain: ['box', 'plain'], roof: ['roof', 'roof'], cyl: ['cyl', 'plain'], trunk: ['trunk', 'trunk'], crownA: ['crownA', 'crown'], crownB: ['crownB', 'crown'],
   lampPole: ['cyl', 'lampPole'], front: ['box', 'front'], bush: ['bush', 'bush'], beacon: ['sphere', 'beacon'], pool: ['pool', 'pool'], tri: ['tri', 'plain'], disk: ['disk', 'plain'], diskV: ['diskV', 'plain'], lampHead: ['box', 'lampHead'], neon: ['box', 'neon'], vend: ['box', 'vend'], ball: ['sphere', 'plain'],
+  arr1: ['pool', 'arr1'], arr2: ['pool', 'arr2'], arr3: ['pool', 'arr3'], arr4: ['pool', 'arr4'], arr5: ['pool', 'arr5'], arr6: ['pool', 'arr6'], arr7: ['pool', 'arr7'], roadTxt: ['pool', 'roadTxt'], stopPlate: ['plane', 'stopPlate'],
   sns_r: ['sphere', null], sns_y: ['sphere', null], sns_g: ['sphere', null], sew_r: ['sphere', null], sew_y: ['sphere', null], sew_g: ['sphere', null],
 };
 
@@ -190,7 +212,7 @@ function addRoads(gb, mk, inst, ci, cj) {
     if (zb <= za) continue;
     gb.quad(x - cw, za, x + cw, zb, 0, k === 1 ? COL.asphalt2 : COL.asphalt);
     if (G.WALK_W[k]) { gb.quad(x - hw, za, x - cw, zb, 0.14, COL.walk); gb.quad(x + cw, za, x + hw, zb, 0.14, COL.walk); gb.wall(x - cw, za, x - cw, zb, 0, 0.14, COL.curb); gb.wall(x + cw, zb, x + cw, za, 0, 0.14, COL.curb); }
-    roadMarks(mk, k, true, x, za, zb);
+    roadMarks(mk, k, true, x, za, zb, G.nodeCtrl(i, bj) ? 32 : 0, G.nodeCtrl(i, bj + 1) ? 32 : 0);
     roadside(inst, k, true, x, za, zb, i, bj);
   }
   // 横の道路（z = L(j)）
@@ -201,7 +223,7 @@ function addRoads(gb, mk, inst, ci, cj) {
     if (xb <= xa) continue;
     gb.quad(xa, z - cw, xb, z + cw, 0, k === 1 ? COL.asphalt2 : COL.asphalt);
     if (G.WALK_W[k]) { gb.quad(xa, z - hw, xb, z - cw, 0.14, COL.walk); gb.quad(xa, z + cw, xb, z + hw, 0.14, COL.walk); gb.wall(xb, z - cw, xa, z - cw, 0, 0.14, COL.curb); gb.wall(xa, z + cw, xb, z + cw, 0, 0.14, COL.curb); }
-    roadMarks(mk, k, false, z, xa, xb);
+    roadMarks(mk, k, false, z, xa, xb, G.nodeCtrl(bi, j) ? 32 : 0, G.nodeCtrl(bi + 1, j) ? 32 : 0);
     roadside(inst, k, false, z, xa, xb, bi, j);
   }
   // 交差点
@@ -209,33 +231,63 @@ function addRoads(gb, mk, inst, ci, cj) {
     const deg = G.nodeDegree(i, j); if (!deg) continue;
     const h = G.nodeHalf(i, j), x = L(i), z = L(j);
     gb.quad(x - h, z - h, x + h, z + h, 0, COL.asphalt);
+    const ctrl = G.nodeCtrl(i, j); if (!ctrl) continue;
     const urban = G.isUrban(G.zoneAt(i, j)) || G.isUrban(G.zoneAt(i - 1, j - 1));
-    if (deg >= 3 && urban && h >= 7) {
-      // 横断歩道
-      const dirs = [[G.vRoad(i, j - 1), 0, -1], [G.vRoad(i, j), 0, 1], [G.hRoad(j, i - 1), -1, 0], [G.hRoad(j, i), 1, 0]];
-      for (const [k, dx, dz] of dirs) {
-        if (!k) continue;
-        const cw = G.ROAD_HALF[k] - G.WALK_W[k];
-        for (let s = -cw + 0.6; s < cw - 0.4; s += 1.2) {
-          if (dz) { const zz = z + dz * (h + 2.2); mk.quad(x + s, zz - 1.8, x + s + 0.6, zz + 1.8, 0.03, COL.white, 0); }
-          else { const xx = x + dx * (h + 2.2); mk.quad(xx - 1.8, z + s, xx + 1.8, z + s + 0.6, 0.03, COL.white, 0); }
+    const sAx = ctrl === 1 ? G.stopAxis(i, j) : null;
+    for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) {
+      const k = G.armK(i, j, dx, dz); if (!k) continue;
+      const cw = G.ROAD_HALF[k] - G.WALK_W[k];
+      const lx = -dz, lz = dx;   // 入ってくる車の左側
+      const Q = (s0, s1, o0, o1, col = COL.white) => {
+        const ax = x + dx * s0 + lx * o0, bx = x + dx * s1 + lx * o1, az = z + dz * s0 + lz * o0, bz = z + dz * s1 + lz * o1;
+        mk.quad(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), 0.03, col, 0);
+      };
+      const rot = Math.atan2(dx, dz);
+      const put = (key, s0, o, w, l) => inst.add(key, x + dx * s0 + lx * o, 0.05, z + dz * s0 + lz * o, w, 1, l, 0xffffff, rot);
+      const T = G.armTurns(i, j, dx, dz), mask = (T.L ? 1 : 0) | (T.S ? 2 : 0) | (T.R ? 4 : 0);
+      const stopHere = ctrl === 2 || sAx === (dz ? 'v' : 'h');
+      const pocket = G.armPocket(i, j, dx, dz);
+      const oc = pocket ? -1.5 : 0;
+      // 横断歩道（信号の交差点と、街なかの広めの交差点）
+      if ((ctrl === 2 || urban) && h >= 7 && k >= 2) for (let sx = -cw + 0.6; sx < cw - 0.4; sx += 1.2) Q(h + 0.4, h + 4, sx, sx + 0.6);
+      // 停止線
+      if (stopHere) Q(h + 4.5, h + 5.0, oc, cw);
+      const sA = stopHere && ctrl === 1 ? [h + 15, h + 26] : [h + 10, h + 22];
+      if (k === 3) {
+        Q(h + 5, h + 32, 3.25, 3.4); Q(h + 5, h + 32, 6.55, 6.7);
+        for (let s = h + 6; s < h + 32; s += 9) { Q(s, s + 5, -3.4, -3.25); Q(s, s + 5, -6.7, -6.55); }
+        const l0 = T.R ? 4 : (T.S ? 2 : 1), l1 = T.S ? 2 : (T.L ? 1 : 4), l2 = (mask & 3) || 4;
+        for (const s of sA) { put('arr' + l0, s, 1.65, 1.3, 4.6); put('arr' + l1, s, 4.95, 1.3, 4.6); put('arr' + l2, s, 8.2, 1.3, 4.6); }
+      } else if (k === 2) {
+        if (pocket) {
+          Q(h + 5, h + 22, -1.6, -1.4); Q(ctrl === 1 && stopHere ? h + 11 : h + 5, h + 24, 1.4, 1.6);
+          for (let t = 0; t < 20; t++) { const o = -1.5 + 1.5 * (t + 0.5) / 20; Q(h + 22 + t * 0.5, h + 22.5 + t * 0.5, o - 0.1, o + 0.1); }
+          for (const s of sA) { put('arr4', s, 0, 1.2, 4.2); put('arr' + (mask & 3), s, 3.0, 1.2, 4.2); }
+        } else {
+          Q(h + 5, h + 32, -0.1, 0.1);
+          put('arr' + mask, sA[0], 2.25, 1.2, 4.2);
         }
-        // 停止線
-        if (dz) { const zz = z + dz * (h + 4.6); mk.quad(dz > 0 ? x : x - cw, zz - 0.25, dz > 0 ? x + cw : x, zz + 0.25, 0.03, COL.white, 0); }
-        else { const xx = x + dx * (h + 4.6); mk.quad(xx - 0.25, dx > 0 ? z - cw : z, xx + 0.25, dx > 0 ? z : z + cw, 0.03, COL.white, 0); }
       }
-      if (G.nodeDegree(i, j) >= 3) trafficLight(inst, x, z, h);
-    } else if (deg >= 3 && urban) stopSign(inst, x, z, h);
+      // 止まれ（路面の文字と標識）
+      if (ctrl === 1 && stopHere) {
+        put('roadTxt', h + 8.5, (oc + cw) / 2, Math.min(3.2, cw - oc - 0.6), 4.2);
+        const px = x + dx * (h + 2.6) + lx * (cw + 1.1), pz = z + dz * (h + 2.6) + lz * (cw + 1.1);
+        inst.add('plain', px, 0, pz, 0.08, 2.5, 0.08, 0x9a9a9a);
+        inst.add('stopPlate', px + dx * 0.06, 2.3, pz + dz * 0.06, 0.95, 0.83, 1, 0xffffff, rot);
+        inst.add('plain', px + dx * 0.02, 1.88, pz + dz * 0.02, dx ? 0.02 : 0.9, 0.8, dx ? 0.9 : 0.02, 0x8a8a8a);
+      }
+    }
+    if (ctrl === 2) trafficLight(inst, x, z, h);
   }
 }
-function roadMarks(mk, k, vertical, c, a, b) {
+function roadMarks(mk, k, vertical, c, a, b, ka = 0, kb = 0) {
   const q = (o0, o1, s0, s1, col) => vertical ? mk.quad(c + o0, s0, c + o1, s1, 0.03, col, 0) : mk.quad(s0, c + o0, s1, c + o1, 0.03, col, 0);
   if (k === 3) {
     q(-0.35, -0.15, a, b, COL.yellow); q(0.15, 0.35, a, b, COL.yellow);
-    for (let s = a + 2; s < b - 4; s += 9) for (const o of [-6.6, -3.3, 3.3, 6.6]) q(o - 0.08, o + 0.08, s, s + 5, COL.white);
+    for (let s = a + 2 + ka; s < b - 4 - kb; s += 9) for (const o of [-6.6, -3.3, 3.3, 6.6]) q(o - 0.08, o + 0.08, s, s + 5, COL.white);
     const cw = G.ROAD_HALF[3] - G.WALK_W[3]; q(-cw + 0.3, -cw + 0.45, a, b, COL.white); q(cw - 0.45, cw - 0.3, a, b, COL.white);
   } else if (k === 2) {
-    for (let s = a + 1; s < b - 3; s += 8) q(-0.08, 0.08, s, s + 4.5, COL.white);
+    for (let s = a + 1 + ka; s < b - 3 - kb; s += 8) q(-0.08, 0.08, s, s + 4.5, COL.white);
     const cw = G.ROAD_HALF[2] - G.WALK_W[2]; q(-cw + 0.25, -cw + 0.38, a, b, COL.white); q(cw - 0.38, cw - 0.25, a, b, COL.white);
   }
 }
@@ -269,12 +321,6 @@ function roadside(inst, k, vertical, c, a, b, li, lj) {
     inst.add('plain', vertical ? c + o : mid, 0.55, vertical ? mid : c + o, vertical ? 0.06 : len, 0.3, vertical ? len : 0.06, 0xf0f0ec);
     for (let q = a + 6; q < b - 4; q += 8) inst.add('plain', vertical ? c + o : q, 0, vertical ? q : c + o, 0.1, 0.75, 0.1, 0xb8b8b4);
   }
-}
-// 止まれの標識（信号のない交差点）
-function stopSign(inst, x, z, h) {
-  const px = x + h + 0.5, pz = z - h - 0.5;
-  inst.add('plain', px, 0, pz, 0.08, 2.4, 0.08, 0x9a9a9a);
-  inst.add('tri', px, 1.95, pz + 0.05, 0.9, 0.8, 0.06, 0xd83a3a);
 }
 function trafficLight(inst, x, z, h) {
   // 4つの角に信号。NS（z方向に走る車用）と EW を別色で

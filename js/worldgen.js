@@ -109,6 +109,38 @@ export function nodeHalf(i, j) {
 export function nodeDegree(i, j) {
   return (vRoad(i, j - 1) > 0) + (vRoad(i, j) > 0) + (hRoad(j, i - 1) > 0) + (hRoad(j, i) > 0);
 }
+// 交差点の腕（node から dx,dz 方向に出る道路の種類）
+export function armK(i, j, dx, dz) { return dx ? hRoad(j, dx > 0 ? i : i - 1) : vRoad(i, dz > 0 ? j : j - 1); }
+// 交差点の制御 0=なし 1=止まれ 2=信号
+const ctrlCache = new Map();
+export function nodeCtrl(i, j) {
+  const key = i * 1000 + j; let v = ctrlCache.get(key);
+  if (v !== undefined) return v;
+  const deg = nodeDegree(i, j);
+  v = 0;
+  if (deg >= 3) {
+    const kv = Math.max(vRoad(i, j - 1), vRoad(i, j)), kh = Math.max(hRoad(j, i - 1), hRoad(j, i));
+    const z1 = zoneAt(i, j), z2 = zoneAt(i - 1, j - 1);
+    const busy = zn => zn === Z.DOWNTOWN || zn === Z.COMMERCIAL;
+    if (Math.max(kv, kh) === 3 || (deg === 4 && kv >= 2 && kh >= 2 && (busy(z1) || busy(z2)))) v = 2; else v = 1;
+  }
+  ctrlCache.set(key, v); return v;
+}
+// 止まれの交差点で一時停止する側の軸（'v' か 'h'）
+export function stopAxis(i, j) {
+  const kv = Math.max(vRoad(i, j - 1), vRoad(i, j)), kh = Math.max(hRoad(j, i - 1), hRoad(j, i));
+  if (kv !== kh) return kv < kh ? 'v' : 'h';
+  const nv = (vRoad(i, j - 1) > 0) + (vRoad(i, j) > 0), nh = (hRoad(j, i - 1) > 0) + (hRoad(j, i) > 0);
+  return nh < nv ? 'h' : 'v';
+}
+// 交差点の手前で右折レーンがあるか（腕 dx,dz から入ってくる車線）
+export function armTurns(i, j, dx, dz) {
+  return { L: armK(i, j, -dz, dx) > 0, S: armK(i, j, -dx, -dz) > 0, R: armK(i, j, dz, -dx) > 0 };
+}
+export function armPocket(i, j, dx, dz) {
+  if (!nodeCtrl(i, j) || armK(i, j, dx, dz) !== 2) return false;
+  const t = armTurns(i, j, dx, dz); return t.R && (t.S || t.L);
+}
 // 区画（建物を建てられる範囲）
 export function lotRect(bi, bj) {
   const l = ROAD_HALF[vRoad(bi, bj)] || 1.5, r = ROAD_HALF[vRoad(bi + 1, bj)] || 1.5;

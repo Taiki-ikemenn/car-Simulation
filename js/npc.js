@@ -12,7 +12,14 @@ const leftVec = (h) => [Math.cos(h), -Math.sin(h)];
 const headingOf = (axis, dir) => axis === 'v' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
 const laneDist = (k, lane) => k === 3 ? [1.7, 5.0][lane % 2] : k === 2 ? 2.3 : 1.9;
 const SPEED = [0, 8, 11.5, 15];
-const hasLight = (i, j) => G.nodeDegree(i, j) >= 3 && G.nodeHalf(i, j) >= 7 && (G.isUrban(G.zoneAt(i, j)) || G.isUrban(G.zoneAt(i - 1, j - 1)));
+const hasLight = (i, j) => G.nodeCtrl(i, j) === 2;
+function turnOf(c, nx) {
+  if (nx.axis === c.axis) return 'S';
+  const h = headingOf(c.axis, c.dir), h2 = headingOf(nx.axis, nx.dir), lv = leftVec(h);
+  return Math.sin(h2) * lv[0] + Math.cos(h2) * lv[1] > 0 ? 'L' : 'R';
+}
+const travelVec = c => c.axis === 'v' ? [0, c.dir] : [c.dir, 0];
+
 function segKind(axis, line, s) {
   const b = G.blockOf(s);
   return axis === 'v' ? G.vRoad(line, b) : G.hRoad(line, b);
@@ -53,14 +60,14 @@ function spawnCar(c, px, pz) {
     if (fr < 0.2 || fr > 0.8) continue;
     const dir = rnd() < 0.5 ? 1 : -1;
     if (traffic.some(o => o.active && o.axis === axis && o.line === line && Math.abs(o.s - s) < 18)) continue;
-    Object.assign(c, { active: true, axis, line, s, dir, k, v: SPEED[k] * 0.7, turn: null, maxV: SPEED[k] * (0.85 + rnd() * 0.25) });
+    Object.assign(c, { active: true, axis, line, s, dir, k, v: SPEED[k] * 0.7, turn: null, ld: undefined, plan: null, planKey: -1, stopKey: -1, stopT: 0, maxV: SPEED[k] * (0.85 + rnd() * 0.25) });
     c.m.visible = true;
     return true;
   }
   return false;
 }
 function carPos(c) {
-  const h = headingOf(c.axis, c.dir), lv = leftVec(h), ld = laneDist(c.k, c.lane);
+  const h = headingOf(c.axis, c.dir), lv = leftVec(h), ld = c.ld ?? laneDist(c.k, c.lane);
   const base = L(c.line);
   return c.axis === 'v' ? [base + lv[0] * ld, c.s + lv[1] * ld, h] : [c.s + lv[0] * ld, base + lv[1] * ld, h];
 }
@@ -86,7 +93,7 @@ function updateCar(c, dt, t, player) {
     const dx = 2 * (1 - u) * (T.p1[0] - T.p0[0]) + 2 * u * (T.p2[0] - T.p1[0]), dz = 2 * (1 - u) * (T.p1[1] - T.p0[1]) + 2 * u * (T.p2[1] - T.p1[1]);
     c.m.position.set(x, 0, z); c.m.rotation.y = Math.atan2(dx, dz);
     c.x = x; c.z = z;
-    if (T.t >= 1) { Object.assign(c, T.next); c.s = T.s2; c.turn = null; c.maxV = SPEED[c.k] * (0.85 + rnd() * 0.25); }
+    if (T.t >= 1) { Object.assign(c, T.next); c.s = T.s2; c.turn = null; c.ld = T.ld2; c.maxV = SPEED[c.k] * (0.85 + rnd() * 0.25); }
     c.v = Math.min(c.v + 2 * dt, c.maxV * 0.6);
     spinWheels(c, dt);
     return;
@@ -97,6 +104,29 @@ function updateCar(c, dt, t, player) {
   const nh = G.nodeHalf(node[0], node[1]);
   const dn = (nodeS - c.s) * c.dir;
   let target = c.maxV;
+  const nkey = node[0] * 1000 + node[1], ctrl = G.nodeCtrl(node[0], node[1]);
+  if (dn < 42 && c.planKey !== nkey) { c.plan = chooseTurn(c, node); c.planKey = nkey; }
+  // 車線：右折は右折レーン、それ以外は左側の車線へ
+  let ldT = laneDist(c.k, c.lane);
+  const [tx, tz] = travelVec(c);
+  const prev = c.axis === 'v' ? [c.line, nodeIdx - c.dir] : [nodeIdx - c.dir, c.line];
+  const dp = (c.s - L(nodeIdx - c.dir)) * c.dir;
+  if (c.k === 2 && dp < 32 && G.armPocket(prev[0], prev[1], tx, tz)) ldT = 3.0;
+  if (ctrl && c.plan && dn < 38 && c.k >= 2) {
+    const tn = turnOf(c, c.plan);
+    let o = ldT;
+    if (c.k === 3) o = tn === 'R' ? 1.65 : tn === 'L' ? 8.2 : 4.95;
+    else o = G.armPocket(node[0], node[1], -tx, -tz) ? (tn === 'R' ? 0 : 3.0) : 2.25;
+    ldT += (o - ldT) * Math.min(1, (38 - dn) / 8);
+  }
+  if (c.ld === undefined) c.ld = ldT;
+  c.ld += (ldT - c.ld) * Math.min(1, dt * 2);
+  // 止まれ：一時停止してから進む
+  if (ctrl === 1 && c.stopKey !== nkey && G.stopAxis(node[0], node[1]) === c.axis) {
+    const stopAt = nh + 5.4;
+    target = Math.min(target, Math.max(0, (dn - stopAt) * 0.6));
+    if (dn < stopAt + 2 && c.v < 0.5) { c.stopT += dt; if (c.stopT > 1.2) { c.stopKey = nkey; c.stopT = 0; } }
+  }
   // 信号
   if (hasLight(node[0], node[1])) {
     const st = c.axis === 'v' ? ph.ns : ph.ew;
@@ -106,7 +136,7 @@ function updateCar(c, dt, t, player) {
   // 前の車
   for (const o of traffic) {
     if (o === c || !o.active || o.turn) continue;
-    if (o.axis === c.axis && o.line === c.line && o.dir === c.dir && o.lane === c.lane) {
+    if (o.axis === c.axis && o.line === c.line && o.dir === c.dir && Math.abs((o.ld ?? 0) - (c.ld ?? 0)) < 1.6) {
       const ds = (o.s - c.s) * c.dir;
       if (ds > 0 && ds < 22) target = Math.min(target, Math.max(0, (ds - 7) * 0.8));
     }
@@ -125,9 +155,11 @@ function updateCar(c, dt, t, player) {
   spinWheels(c, dt);
   // 交差点に入ったら曲がる
   if (dn <= nh + 0.5) {
-    const nx = chooseTurn(c, node);
+    const nx = (c.planKey === nkey && c.plan) || chooseTurn(c, node);
+    c.plan = null; c.planKey = -1;
     if (!nx) { c.dir *= -1; return; }
-    const h2 = headingOf(nx.axis, nx.dir), lv2 = leftVec(h2), ld2 = laneDist(nx.k, c.lane);
+    const h2 = headingOf(nx.axis, nx.dir), lv2 = leftVec(h2);
+    const ld2 = nx.k === 2 && G.armPocket(node[0], node[1], nx.axis === 'v' ? 0 : nx.dir, nx.axis === 'v' ? nx.dir : 0) ? 3.0 : laneDist(nx.k, c.lane);
     const p0 = [x, z];
     const nodeX = L(node[0]), nodeZ = L(node[1]);
     const s2 = (nx.axis === 'v' ? nodeZ : nodeX) + nx.dir * (G.nodeHalf(node[0], node[1]) + 0.5);
@@ -137,7 +169,7 @@ function updateCar(c, dt, t, player) {
     if (nx.axis === c.axis) p1 = [(p0[0] + p2[0]) / 2, (p0[1] + p2[1]) / 2];
     else p1 = c.axis === 'v' ? [p0[0], p2[1]] : [p2[0], p0[1]];
     const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + 0.01;
-    c.turn = { t: 0, p0, p1, p2, len, s2, next: { axis: nx.axis, dir: nx.dir, k: nx.k, line: line2 } };
+    c.turn = { t: 0, p0, p1, p2, len, s2, ld2, next: { axis: nx.axis, dir: nx.dir, k: nx.k, line: line2 } };
   }
 }
 function spinWheels(c, dt) { for (const w of c.m.userData.wheels) w.rotation.x += c.v * dt / 0.3; }
