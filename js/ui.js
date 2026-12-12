@@ -10,7 +10,7 @@ import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 
-export const APP_VERSION = '3.0.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.1.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -255,7 +255,7 @@ const APP_FN = {
 };
 
 // ---------- お店 ----------
-export function openShop(f) {
+export function openShop(f, startTab) {
   const c = CHAINS[f.chain];
   const tabs = [];
   if (c.buy && c.buy.length) tabs.push(['buy', '買う', 'cart']);
@@ -270,7 +270,7 @@ export function openShop(f) {
   if (c.kind === 'camp') tabs.unshift(['camp', 'キャンプ場', 'tent']);
   if (c.job) tabs.push(['job', 'バイト', 'briefcase']);
   if (!tabs.length) tabs.push(['info', '案内', 'info']);
-  openPanel({ title: c.n, icon: c.ic, color: c.color, tabs, render(b, t, re) { SHOP_TABS[t](b, f, c, re); } });
+  openPanel({ title: c.n, icon: c.ic, color: c.color, tabs, tab: tabs.some(x => x[0] === startTab) ? startTab : undefined, render(b, t, re) { SHOP_TABS[t](b, f, c, re); } });
 }
 const SHOP_TABS = {
   info(b, f, c) { b.innerHTML = `<div class="note">${esc(c.sub)}</div>`; },

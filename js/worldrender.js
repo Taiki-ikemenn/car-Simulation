@@ -133,6 +133,7 @@ function initMats() {
     g.fillStyle = '#ffffff'; tri(2); g.fill(); g.fillStyle = '#d42a2a'; tri(9); g.fill();
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 30px sans-serif'; g.fillText('止まれ', w / 2, 38);
   }), transparent: true, alphaTest: 0.4 });
+  MATS.mtn = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   MATS.sig = {};
   for (const d of ['ns', 'ew']) for (const c of ['r', 'y', 'g']) MATS.sig[d + c] = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: { r: 0xff2a1a, y: 0xffb000, g: 0x22ff88 }[c], emissiveIntensity: 0 });
 }
@@ -152,6 +153,12 @@ function initGeo() {
   GEO.pool = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   GEO.bush = new THREE.IcosahedronGeometry(0.5, 0).translate(0, 0.35, 0);
   GEO.plane = new THREE.PlaneGeometry(1, 1);
+  // 山（低ポリ、ふもとは緑・中腹は岩・てっぺんは雪）
+  { const gm = new THREE.ConeGeometry(0.5, 1, 11, 5).translate(0, 0.5, 0); const pos = gm.attributes.position, col = [];
+    for (let k = 0; k < pos.count; k++) { const y = pos.getY(k), x = pos.getX(k), z = pos.getZ(k), n = Math.sin(x * 37 + z * 23) * 0.5 + 0.5;
+      if (y > 0.02 && y < 0.98) { pos.setX(k, x * (1 + (n - 0.5) * 0.35)); pos.setZ(k, z * (1 + (n - 0.5) * 0.35)); pos.setY(k, y + (n - 0.5) * 0.06); }
+      const c = new THREE.Color(y > 0.78 ? 0xf4f6f8 : y > 0.5 ? (n > 0.5 ? 0x8a8478 : 0x6f7a5a) : (n > 0.5 ? 0x4f7d45 : 0x5f8f4a)); col.push(c.r, c.g, c.b); }
+    gm.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); gm.computeVertexNormals(); GEO.mtn = gm; }
 }
 // ---------- インスタンスのバッファ ----------
 class Inst {
@@ -179,12 +186,13 @@ const KEYMAP = {
   glass: ['box', 'glass'], office: ['box', 'office'], apart: ['box', 'apart'], house: ['box', 'house'], ware: ['box', 'ware'],
   plain: ['box', 'plain'], roof: ['roof', 'roof'], cyl: ['cyl', 'plain'], trunk: ['trunk', 'trunk'], crownA: ['crownA', 'crown'], crownB: ['crownB', 'crown'],
   lampPole: ['cyl', 'lampPole'], front: ['box', 'front'], bush: ['bush', 'bush'], beacon: ['sphere', 'beacon'], pool: ['pool', 'pool'], tri: ['tri', 'plain'], disk: ['disk', 'plain'], diskV: ['diskV', 'plain'], lampHead: ['box', 'lampHead'], neon: ['box', 'neon'], vend: ['box', 'vend'], ball: ['sphere', 'plain'],
-  arr1: ['pool', 'arr1'], arr2: ['pool', 'arr2'], arr3: ['pool', 'arr3'], arr4: ['pool', 'arr4'], arr5: ['pool', 'arr5'], arr6: ['pool', 'arr6'], arr7: ['pool', 'arr7'], roadTxt: ['pool', 'roadTxt'], stopPlate: ['plane', 'stopPlate'],
+  arr1: ['pool', 'arr1'], arr2: ['pool', 'arr2'], arr3: ['pool', 'arr3'], arr4: ['pool', 'arr4'], arr5: ['pool', 'arr5'], arr6: ['pool', 'arr6'], arr7: ['pool', 'arr7'], roadTxt: ['pool', 'roadTxt'], stopPlate: ['plane', 'stopPlate'], mtn: ['mtn', 'mtn'],
   sns_r: ['sphere', null], sns_y: ['sphere', null], sns_g: ['sphere', null], sew_r: ['sphere', null], sew_y: ['sphere', null], sew_g: ['sphere', null],
 };
 
 // ---------- 看板テクスチャ ----------
 const signTex = {};
+export function getSignTex(chain) { return getSign(chain); }
 function getSign(chain) {
   if (signTex[chain]) return signTex[chain];
   const c = CHAINS[chain];
@@ -439,6 +447,15 @@ function blockContent(ctx, bi, bj) {
   // 基本の地面
   let ground = zoneGround(zn);
   gb.quad(bx0, bz0, bx1, bz1, -0.2, COL.concrete, 0.02);
+  // 山（森の区画にたくさん）
+  if (zn === Z.FOREST && r(77) < 0.42) {
+    const W = lr.x1 - lr.x0, D = lr.z1 - lr.z0, s = Math.min(W, D);
+    gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.04, 0x4f7d45);
+    inst.add('mtn', (lr.x0 + lr.x1) / 2, 0, (lr.z0 + lr.z1) / 2, s * 1.05, 30 + r(78) * 55, s * 1.05, 0xffffff, r(79) * 6.28);
+    ctx.col.push({ x0: lr.x0 + 4, z0: lr.z0 + 4, x1: lr.x1 - 4, z1: lr.z1 - 4, h: 60 });
+    for (let k = 0; k < 6; k++) { const a = r(k + 80) * 6.28, d = s * 0.47; tree(inst, (lr.x0 + lr.x1) / 2 + Math.cos(a) * d, (lr.z0 + lr.z1) / 2 + Math.sin(a) * d, 0.9 + r(k + 90) * 0.5, 'B', treeColor(r(k + 95), zn, SEASON)); }
+    return;
+  }
   if (zn === Z.POND) {
     const m = 14;
     gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.08, COL.park);

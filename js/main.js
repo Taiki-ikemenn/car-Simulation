@@ -117,6 +117,55 @@ function toTitle() {
   if (player) player.visible = false;
   UI.refreshTitle();
 }
+// ---------- お店の中（全部のお店で共通の店内） ----------
+const SHOP_ROOM = { x: 9650, z: -9650 };
+const shopRoom = { f: null, g: null, signMat: null, stripeMat: null, boxes: [], hit(x, z) { return this.boxes.some(b => x > b[0] - 0.3 && x < b[2] + 0.3 && z > b[1] - 0.3 && z < b[3] + 0.3); } };
+function buildShopRoom() {
+  const g = new THREE.Group(), R = SHOP_ROOM; g.position.set(R.x, 0, R.z);
+  const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.7, emissive: o.e ?? 0x000000, emissiveIntensity: o.ei ?? 1, side: o.side ?? THREE.FrontSide });
+  const box = (w, h, d, m, x, y, z, solid) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y + h / 2, z); g.add(o); if (solid) shopRoom.boxes.push([R.x + x - w / 2, R.z + z - d / 2, R.x + x + w / 2, R.z + z + d / 2]); return o; };
+  const wall = M(0xf4f1ea, { side: THREE.BackSide });
+  const room = new THREE.Mesh(new THREE.BoxGeometry(14, 4.2, 18), wall); room.position.y = 2.1; g.add(room);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(14, 18), M(0xe2ded6, { r: 0.35 })); fl.rotation.x = -Math.PI / 2; fl.position.y = 0.01; g.add(fl);
+  for (let i = -6; i <= 6; i += 2) box(0.04, 0.005, 18, M(0xcfcac0), i, 0.012, 0);
+  for (const z of [-6, -1, 4]) for (const x of [-3.5, 3.5]) box(4.2, 0.06, 1.2, M(0xffffff, { e: 0xffffff, ei: 0.5 }), x, 4.12, z);
+  // 棚と商品
+  const cols = [0xff6a5a, 0x3aa0ff, 0xffd23a, 0x5adfa0, 0xff9f2d, 0xb07aff, 0xf4f4f0, 0x8a5a3a];
+  for (const x of [-4.5, -1, 2.5]) {
+    box(1.1, 1.7, 7, M(0xd8d4cc), x, 0, -2, true);
+    for (const sd of [-1, 1]) for (let lv = 0; lv < 3; lv++) for (let k = 0; k < 12; k++) box(0.22, 0.28, 0.42, M(cols[(k * 3 + lv + (x | 0)) % cols.length]), x + sd * 0.42, 0.28 + lv * 0.5, -5.2 + k * 0.55);
+  }
+  for (let k = 0; k < 6; k++) box(1.2, 2.1, 0.9, M(0xffffff, { e: 0xddeeff, ei: 0.35 }), -5.2 + k * 1.3, 0, -8.4, true);
+  // レジ
+  shopRoom.stripeMat = M(0xff9f2d);
+  box(3.4, 1.0, 1.0, M(0xe8e4dc), 3, 0, 4.2, true); box(3.4, 0.12, 1.02, shopRoom.stripeMat, 3, 0.85, 4.2);
+  box(0.5, 0.35, 0.4, M(0x2a2d32), 2.4, 1.0, 4.2); box(0.42, 0.28, 0.02, M(0x7ad0ff, { e: 0x3aa0ff, ei: 0.6 }), 2.4, 1.33, 4.0);
+  shopRoom.signMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), shopRoom.signMat); sign.position.set(3, 3.3, 3.2); g.add(sign);
+  // 従業員用ドア
+  box(1.1, 2.2, 0.08, M(0x7a8088), 5.2, 0, -8.95); box(0.5, 0.18, 0.02, M(0xffd23a), 5.2, 1.7, -8.9);
+  // 入口（自動ドア）
+  box(3, 2.4, 0.06, new THREE.MeshStandardMaterial({ color: 0x9ad0ff, transparent: true, opacity: 0.35 }), 0, 0, 8.97);
+  const l1 = new THREE.PointLight(0xffffff, 9, 26, 1.4); l1.position.set(0, 3.6, -3); g.add(l1);
+  const l2 = new THREE.PointLight(0xffffff, 7, 22, 1.4); l2.position.set(0, 3.6, 5); g.add(l2);
+  g.visible = false; scene.add(g); shopRoom.g = g;
+}
+function enterShop(f) {
+  if (!shopRoom.g) buildShopRoom();
+  fade(() => {
+    shopRoom.f = f; const c = CHAINS[f.chain];
+    shopRoom.stripeMat.color.set(c.color);
+    shopRoom.signMat.map = W.getSignTex(f.chain); shopRoom.signMat.needsUpdate = true;
+    shopRoom.g.visible = true;
+    P.x = SHOP_ROOM.x; P.z = SHOP_ROOM.z + 4.5; P.h = Math.PI; cam.yaw = 0;
+    UI.toast(`${f.name}へようこそ！レジで買い物、奥の従業員用ドアでバイトができます`, '', c.ic || 'store');
+  });
+}
+function exitShop() {
+  const f = shopRoom.f; if (!f) return;
+  AU.sfx('door');
+  fade(() => { shopRoom.f = null; shopRoom.g.visible = false; P.x = f.doorX; P.z = f.doorZ; P.h = Math.atan2(f.doorX - f.x, f.doorZ - f.z); });
+}
 // 島になって海になった場所にいたら、テントの前へ
 const inSea = (x, z) => G.zoneAtPos(x, z) === G.Z.SEA && !G.roadAt(x, z);
 async function startGame(state) {
@@ -681,7 +730,8 @@ function updateWalk(dt) {
     let dh = ang - P.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
     P.h += dh * Math.min(1, dt * 10);
     let nx = P.x + Math.sin(ang) * spd * dt, nz = P.z + Math.cos(ang) * spd * dt;
-    if (!G.blockedWater(nx, nz) && G.inBounds(nx, nz)) { const r = collideWalker(nx, nz); P.x = r.x; P.z = r.z; }
+    if (shopRoom.f) { const R = SHOP_ROOM; nx = Math.max(R.x - 6.4, Math.min(R.x + 6.4, nx)); nz = Math.max(R.z - 8.4, Math.min(R.z + 8.6, nz)); if (!shopRoom.hit(nx, nz)) { P.x = nx; P.z = nz; } }
+    else if (!G.blockedWater(nx, nz) && G.inBounds(nx, nz)) { const r = collideWalker(nx, nz); P.x = r.x; P.z = r.z; }
     // テント・自分の車
     for (const v of vehicles.values()) { if (v.def.type === 'bicycle') continue; const dx = P.x - v.x, dz = P.z - v.z, dd = Math.hypot(dx, dz), rr = v.len * 0.45; if (dd < rr) { P.x = v.x + dx / dd * rr; P.z = v.z + dz / dd * rr; } }
     if (tentModel) { const dx = P.x - G.TENT_POS.x, dz = P.z - G.TENT_POS.z; if (Math.abs(dx) < 1.7 && Math.abs(dz) < 1.7) { if (Math.abs(dx) > Math.abs(dz)) P.x = G.TENT_POS.x + Math.sign(dx) * 1.7; else P.z = G.TENT_POS.z + Math.sign(dz) * 1.7; } }
@@ -754,13 +804,20 @@ document.getElementById('handR').onclick = () => { if (mode === 'play') UI.openH
 function walkPrompts() {
   let p1 = null, p2 = null;
   doorRing.visible = false;
+  if (shopRoom.f) {
+    const f = shopRoom.f, R = SHOP_ROOM, c = CHAINS[f.chain];
+    if (Math.hypot(P.x - (R.x + 3), P.z - (R.z + 5.2)) < 2.4) p1 = ['レジで買い物・売り物', () => UI.openShop(f, 'buy')];
+    else if (Math.hypot(P.x - (R.x + 5.2), P.z - (R.z - 8.2)) < 2) p1 = [c.job ? 'バイトする（従業員用ドア）' : '従業員用ドア', () => { if (c.job) UI.openShop(f, 'job'); else UI.toast('このお店は今バイトをぼしゅうしていません', '', 'briefcase'); }];
+    else if (P.z > R.z + 7.4) p1 = ['外に出る', () => exitShop()];
+    showPrompt(p1 && p1[0], p1 && p1[1]); showPrompt2(null); return;
+  }
   // 車に乗る
   let nearCar = null, ncd = 4.2;
   for (const v of vehicles.values()) { const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < ncd) { ncd = d; nearCar = v; } }
   if (nearCar) p2 = nearCar.data.locked ? [`ロックを解除して乗る`, () => { nearCar.data.locked = false; AU.sfx('beep'); enterCar(nearCar); }] : [`${nearCar.def.n.replace(/（.*）/, '')} に乗る`, () => enterCar(nearCar)];
   // 施設の入口
   const f = nearbyFacility(P.x, P.z, 4.5);
-  if (f) { p1 = [`${f.name} に入る`, () => { AU.sfx('door'); UI.openShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
+  if (f) { p1 = [`${f.name} に入る`, () => { AU.sfx('door'); if (['gas', 'camp', 'field', 'house', 'hotel'].includes(CHAINS[f.chain].kind) || f.chain === 'camp') UI.openShop(f); else enterShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
   // 家
   for (const hid of HOUSES.map(h => h.id)) {
     const lot = G.HOUSE_LOTS[hid]; if (!lot) continue;
@@ -948,7 +1005,7 @@ function drawMinimap(x, z) {
 function collectSave() {
   if (curVeh) curVeh.data.pos = { x: curVeh.x, z: curVeh.z, h: curVeh.h };
   if (interior.active) saveDevices();
-  S.pos = { x: P.x, z: P.z, h: P.h, mode: sub === 'drive' ? 'drive' : sub === 'interior' ? 'interior' : 'walk', house: interior.active ? interior.house : null };
+  if (shopRoom.f) S.pos = { x: shopRoom.f.doorX, z: shopRoom.f.doorZ, h: P.h, mode: 'walk', house: null }; else S.pos = { x: P.x, z: P.z, h: P.h, mode: sub === 'drive' ? 'drive' : sub === 'interior' ? 'interior' : 'walk', house: interior.active ? interior.house : null };
   const c = GM.curCarObj(); S.carName = c ? GM.carDef(c).n : ''; S.homeName = GM.houseDef(S.home)?.n || ''; S.day = GM.dateOf().day;
   S.savedAt = Date.now();
   return S;
