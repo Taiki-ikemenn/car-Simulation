@@ -1,0 +1,866 @@
+// まちライフ ドライブ — メイン
+import * as THREE from 'three';
+import * as G from './worldgen.js';
+import * as W from './worldrender.js';
+import * as GM from './game.js';
+import { S } from './game.js';
+import { CARS, CHAINS, HOUSES, ITEMS, CROPS } from './data.js';
+import { buildCar, buildPlayer, animateChar, buildTent, labelSprite } from './models.js';
+import { Vehicle, collideWalker } from './vehicle.js';
+import { initNPC, updateNPC, nearestPed, trafficCollide, hideAllNPC, setPedMood } from './npc.js';
+import { input, initInput, pollInput, consume, resetInputFrame, setSensitivity } from './input.js';
+import { interior, initInterior, buildRoom, animateInterior, nearestInteract, roomCollide, applyState, setGhost, addItem, removeItem, setMainLight } from './interior.js';
+import { FURN_BY_ID, POWER } from './furniture.js';
+import * as ACT from './activities.js';
+import { drawMap, findRoute, nextTurn, routeLength } from './mapdraw.js';
+import * as SV from './save.js';
+import * as AU from './audio.js';
+import * as UI from './ui.js';
+import { hydrateIcons, icon } from './icons.js';
+
+// ---------- 画面 ----------
+const canvas = document.getElementById('c');
+if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) document.documentElement.classList.add('standalone');
+if (!('ontouchstart' in window) && !navigator.maxTouchPoints) document.body.classList.add('no-touch');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.5, 3200);
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+hydrateIcons();
+
+// ---------- 状態 ----------
+let mode = 'loading';      // loading | title | play
+let sub = 'walk';          // walk | drive | interior | edit | photo
+let paused = false;
+const P = { x: G.START_POS.x, z: G.START_POS.z, h: G.START_POS.rot, speed: 0, anim: null, animT: 0 };
+let player = null, vehicles = new Map(), curVeh = null, tentModel = null;
+const cam = { yaw: 0, pitch: 0.28, dist: 7, yawOff: 0, idle: 0, mode: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() };
+let gameT = 0, lastAuto = 0, lastToastArea = '', areaTimer = 0, routeTimer = 0;
+const nav = { target: null, route: null, label: '' };
+const job = { active: null };   // 配達バイト
+const houseMarks = new THREE.Group(); scene.add(houseMarks);
+const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 160, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0x3a9aff, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
+beam.visible = false; scene.add(beam);
+const doorRing = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.2, 28), new THREE.MeshBasicMaterial({ color: 0xff9f2d, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+doorRing.rotation.x = -Math.PI / 2; doorRing.visible = false; scene.add(doorRing);
+const headL = new THREE.SpotLight(0xfff2d8, 0, 60, 0.5, 0.5, 1.2); scene.add(headL); scene.add(headL.target);
+
+// ---------- 品質 ----------
+function applySettings() {
+  const st = S ? S.settings : { quality: 'mid', viewDist: 950, shadows: true, hud: 1, topPad: 0 };
+  const pr = { low: Math.min(devicePixelRatio, 1), mid: Math.min(devicePixelRatio, 1.3), high: Math.min(devicePixelRatio, 2) }[st.quality] || 1.25;
+  renderer.setPixelRatio(pr);
+  renderer.shadowMap.enabled = !!st.shadows && st.quality !== 'low';
+  if (W.env.sun) W.env.sun.castShadow = renderer.shadowMap.enabled;
+  W.setViewDist(st.viewDist); W.env.fogFar = st.viewDist + 120; camera.far = st.viewDist + 2400; camera.updateProjectionMatrix();
+  document.documentElement.style.setProperty('--hud', st.hud);
+  document.documentElement.style.setProperty('--user-top', (st.topPad || 0) + 'px');
+  document.body.classList.toggle('joy-right', st.joySide === 'right');
+  setSensitivity(st.sens);
+  Object.assign(AU.vol, { master: st.master, sfx: st.sfx, engine: st.engine, bgm: st.bgm }); AU.applyVol();
+  resize();
+}
+
+// ---------- 読み込み ----------
+const TIPS = ['ヒント：スマートウォッチ（画面下の時計）から、マップ・ショップ・家の家電操作などができます', 'ヒント：魚市場は魚と貝を高く買ってくれます', 'ヒント：ブレーキを押し続けるとバックします', 'ヒント：雨の日は傘があると気分が下がりません', 'ヒント：家具はぜんぶ無料！家の中で「家具をおく」から', 'ヒント：電気代はエアコンをつけっぱなしにすると上がります（でも安め）', 'ヒント：配達のバイトは車があると稼げます'];
+function setLoad(p, t) { document.getElementById('loadBar').style.width = (p * 100) + '%'; if (t) document.getElementById('loadText').textContent = t; }
+async function boot() {
+  document.getElementById('loadTip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  setLoad(0.05, '街の設計図をつくっています…');
+  await tick();
+  W.initWorld(scene); W.initSky(scene, renderer); initInterior();
+  initInput(canvas);
+  ACT.initActivities(scene, api);
+  UI.initUI(api);
+  applySettings();
+  setLoad(0.2, '建物を建てています…');
+  // とりあえず仮の状態（タイトル用）
+  GM.setState(SV.loadLocal() || GM.newGame());
+  await buildAround(S.pos.x, S.pos.z, 0.2, 0.75);
+  setLoad(0.8, '街の人たちを呼んでいます…'); await tick();
+  const cnt = { low: [14, 20], mid: [24, 34], high: [36, 50] }[S.settings.npcCount] || [24, 34];
+  initNPC(scene, { cars: cnt[0], peds: cnt[1] });
+  setLoad(0.95, 'たいアカウントに接続しています…'); await tick();
+  SV.initCloud((u) => UI.refreshTitle());
+  setLoad(1, '準備ができました');
+  setTimeout(() => { document.getElementById('loading').classList.add('hidden'); toTitle(); }, 300);
+  requestAnimationFrame(frame);
+}
+const tick = () => new Promise(r => setTimeout(r, 16));
+async function buildAround(x, z, p0 = 0, p1 = 1) {
+  for (let k = 0; k < 80; k++) {
+    const b = W.updateChunks(x, z, 2);
+    setLoad(p0 + (p1 - p0) * Math.min(1, k / 30));
+    if (!b) break;
+    await tick();
+  }
+}
+
+// ---------- タイトル ----------
+function toTitle() {
+  mode = 'title'; sub = 'walk'; paused = false; document.body.classList.remove('driving');
+  if (curVeh) { curVeh.data.pos = { x: curVeh.x, z: curVeh.z, h: curVeh.h }; curVeh = null; document.getElementById('driveBtns').classList.add('hidden'); document.getElementById('walkBtns').classList.remove('hidden'); document.getElementById('speedo').classList.add('hidden'); }
+  if (interior.active) { interior.active = false; setGhost(null); document.getElementById('editUI').classList.add('hidden'); document.getElementById('minimap').classList.remove('hidden'); }
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('title').classList.remove('hidden');
+  UI.closeAll(); ACT.endActivity(); hideAllNPC(); AU.engine(false); AU.bgm(false);
+  if (player) player.visible = false;
+  UI.refreshTitle();
+}
+async function startGame(state) {
+  GM.setState(state);
+  document.getElementById('title').classList.add('hidden');
+  const fade = document.getElementById('fade'); fade.classList.add('on');
+  AU.initAudio(); applySettings();
+  await tick();
+  // プレイヤー
+  if (player && player.parent) player.parent.remove(player);
+  player = buildPlayer(S.outfit); scene.add(player);
+  P.x = S.pos.x; P.z = S.pos.z; P.h = S.pos.h;
+  // 車
+  for (const v of vehicles.values()) scene.remove(v.model);
+  vehicles.clear(); curVeh = null;
+  for (const c of S.cars) spawnOwnedCar(c);
+  rebuildHouseMarks();
+  ACT.rebuildField();
+  W.setSeason(GM.seasonKey(GM.dateOf().mo)); W.rebuildAll();
+  document.getElementById('loading').classList.remove('hidden'); setLoad(0, '街を読みこんでいます…');
+  await buildAround(P.x, P.z, 0, 1);
+  document.getElementById('loading').classList.add('hidden');
+  mode = 'play'; sub = 'walk';
+  if (S.pos.mode === 'drive' && S.curCar && vehicles.get(S.curCar)) enterCar(vehicles.get(S.curCar), true);
+  if (S.pos.mode === 'interior' && S.pos.house) enterHome(S.pos.house, true);
+  document.getElementById('hud').classList.remove('hidden');
+  fade.classList.remove('on');
+  player.visible = sub !== 'drive';
+  if (S.settings.bgmOn) AU.bgm(true);
+  UI.toast(`${GM.dateOf().mo}月${GM.dateOf().d}日（${GM.WD[GM.dateOf().wd]}）　${S.profileName}さん、いらっしゃい！`, 'good', 'sun');
+  if (!S.tutorialDone) { S.tutorialDone = true; setTimeout(() => UI.openHelp('start'), 800); }
+}
+function spawnOwnedCar(c) {
+  const def = GM.carDef(c); if (!def) return;
+  const m = buildCar(def.type, c.color, { plate: c.plate });
+  const v = new Vehicle(def, m); v.uid = c.uid; v.data = c;
+  if (!c.pos) c.pos = { x: P.x + 4, z: P.z + 4, h: 0 };
+  v.place(c.pos.x, c.pos.z, c.pos.h);
+  scene.add(m); vehicles.set(c.uid, v);
+  const lb = labelSprite(def.n.replace(/（.*）/, ''), '#ffbd6b'); lb.position.y = def.type === 'bicycle' ? 1.6 : 2.3; lb.visible = false; m.add(lb); v.label = lb;
+  return v;
+}
+function rebuildHouseMarks() {
+  houseMarks.clear();
+  if (tentModel) scene.remove(tentModel);
+  tentModel = buildTent(0xff9f2d); tentModel.position.set(G.TENT_POS.x, 0, G.TENT_POS.z); scene.add(tentModel);
+  for (const h of HOUSES) {
+    const lot = G.HOUSE_LOTS[h.id]; if (!lot || h.id === 'tent') continue;
+    const own = S.houses.includes(h.id);
+    const lb = labelSprite(own ? `自宅：${h.n}` : `販売中：${h.n}`, own ? '#9effc8' : '#ffd38a');
+    lb.position.set(lot.doorX, 4, lot.doorZ); lb.scale.set(5, 1.25, 1); houseMarks.add(lb);
+  }
+}
+
+// ---------- 車の乗り降り ----------
+function enterCar(v, silent) {
+  curVeh = v; S.curCar = v.uid; sub = 'drive';
+  player.visible = false; v.label.visible = false;
+  cam.yawOff = 0; cam.dist = v.def.type === 'bicycle' ? 5 : 7.5;
+  document.getElementById('driveBtns').classList.remove('hidden'); document.getElementById('walkBtns').classList.add('hidden'); document.getElementById('speedo').classList.remove('hidden'); document.body.classList.add('driving');
+  if (!silent) AU.sfx('door');
+  if (v.def.type === 'bicycle') { player.visible = true; }
+}
+function exitCar() {
+  const v = curVeh; if (!v) return;
+  if (v.speedKmh > 8) { UI.toast('止まってから降りよう', 'bad', 'warn'); return; }
+  const side = [Math.cos(v.h), -Math.sin(v.h)];
+  let nx = v.x + side[0] * (v.wid / 2 + 0.8), nz = v.z + side[1] * (v.wid / 2 + 0.8);
+  const r = collideWalker(nx, nz); P.x = r.x; P.z = r.z; P.h = v.h;
+  v.data.pos = { x: v.x, z: v.z, h: v.h };
+  curVeh = null; sub = 'walk'; player.visible = true;
+  player.position.set(P.x, 0, P.z); player.rotation.set(0, P.h, 0);
+  document.getElementById('driveBtns').classList.add('hidden'); document.getElementById('walkBtns').classList.remove('hidden'); document.getElementById('speedo').classList.add('hidden'); document.body.classList.remove('driving');
+  AU.engine(false); AU.sfx('door'); headL.intensity = 0;
+}
+function callCar(uid) {
+  const c = S.cars.find(c => c.uid === uid); if (!c) return;
+  // 近くの道路にもってくる
+  let best = null;
+  for (let r = 4; r < 60 && !best; r += 3) for (let a = 0; a < 16; a++) { const x = P.x + Math.cos(a / 16 * Math.PI * 2) * r, z = P.z + Math.sin(a / 16 * Math.PI * 2) * r; if (G.roadAt(x, z) && !G.blockedWater(x, z)) { best = [x, z]; break; } }
+  if (!best) best = [P.x + 3, P.z + 3];
+  const v = vehicles.get(uid) || spawnOwnedCar(c);
+  const h = Math.abs((best[0] + G.HALF) % 100 - 50) > Math.abs((best[1] + G.HALF) % 100 - 50) ? 0 : Math.PI / 2;
+  v.place(best[0], best[1], h); c.pos = { x: best[0], z: best[1], h };
+  S.curCar = uid;
+}
+
+// ---------- 家に入る ----------
+function enterHome(id, silent) {
+  const h = GM.houseDef(id); if (!h) return;
+  if (curVeh) exitCar();
+  ACT.endActivity();
+  interior.size = h.room;
+  if (!S.dev[id]) S.dev[id] = [];
+  buildRoom(id, h.kind, S.furn[id] || [], S.dev[id]);
+  interior.items.forEach((it, i) => { it.idx = i; });
+  interior.active = true; sub = 'interior';
+  interior.scene.add(player);
+  P.ix = interior.door.x + 0.6; P.iz = interior.door.z - 0.6; P.ih = Math.PI;
+  cam.yaw = id === 'tent' ? 0 : -0.5; cam.pitch = id === 'tent' ? 0.95 : 0.62;
+  setMainLight(!!(S.dev[id].main));
+  hideAllNPC();
+  if (!silent) { AU.sfx('door'); UI.toast(`${h.n} に入りました`, 'good', 'house'); }
+  document.getElementById('minimap').classList.add('hidden');
+}
+function exitHome() {
+  const id = interior.house; const lot = G.HOUSE_LOTS[id];
+  saveDevices();
+  interior.active = false; sub = 'walk';
+  scene.add(player);
+  P.x = lot.doorX + (lot.face === 'E' ? 2 : lot.face === 'W' ? -2 : 0); P.z = lot.doorZ + (lot.face === 'S' ? 2 : lot.face === 'N' ? -2 : 0);
+  if (id === 'tent') { P.x = G.TENT_POS.x; P.z = G.TENT_POS.z + 3.6; }
+  setGhost(null);
+  document.getElementById('minimap').classList.remove('hidden');
+  document.getElementById('editUI').classList.add('hidden');
+  AU.sfx('door');
+}
+function saveDevices() {
+  const id = interior.house; if (!id) return;
+  S.furn[id] = interior.items.map(it => ({ id: it.p.id, x: +it.m.position.x.toFixed(2), z: +it.m.position.z.toFixed(2), r: +(it.m.rotation.y).toFixed(3) }));
+  const main = S.dev[id] && S.dev[id].main;
+  S.dev[id] = interior.items.map(it => it.state); S.dev[id].main = main;
+}
+// 家電を使う
+function useDevice(it) {
+  const s = it.state, a = it.def.act, id = interior.house;
+  const done = () => { applyState(it); saveDevices(); };
+  switch (a) {
+    case 'light': s.on = !s.on; AU.sfx('switch'); done(); break;
+    case 'tv': case 'pc':
+      if (!s.on) { s.on = true; s.ch = 0; AU.sfx('switch'); done(); }
+      else UI.dialog(it.def.n, a === 'tv' ? 'テレビを見ますか？' : 'パソコンで何をしますか？', [
+        [a === 'tv' ? 'チャンネルを変える' : 'ネットを見る', () => { s.ch = ((s.ch || 0) + 1) % 4; S.stats.mood = Math.min(100, S.stats.mood + 2); done(); }],
+        ...(a === 'pc' ? [['ネットで買い物', () => UI.openApp('shop')]] : []),
+        ['しばらく見る（30分）', () => { fastForward(30); S.stats.mood = Math.min(100, S.stats.mood + 8); UI.toast('のんびりできた', 'good', 'smile'); }],
+        ['電源を切る', () => { s.on = false; AU.sfx('switch'); done(); }], ['もどる', null]]);
+      break;
+    case 'ac': UI.openAC(id, it); break;
+    case 'fan': case 'heater': case 'kotatsu': case 'music': s.on = !s.on; AU.sfx('switch'); done(); if (a === 'kotatsu' && s.on) UI.toast('こたつ、あったかい…', 'good', 'flame'); break;
+    case 'aquarium': S.stats.mood = Math.min(100, S.stats.mood + 4); UI.toast('お魚を見て、心がおだやかになった', 'good', 'fish'); break;
+    case 'washer':
+      if (s.run) { UI.toast(`洗濯中です（あと${Math.ceil(s.left || 0)}分）`, '', 'washer'); break; }
+      s.run = true; s.left = 45; const det = GM.useOnce('detergent'); S.bills.water += 1;
+      AU.sfx('beep'); UI.toast(det ? '洗濯をはじめました（45分）' : '洗剤なしで洗濯をはじめました（洗剤があるとよりきれいに）', 'good', 'washer'); s.det = det; done(); break;
+    case 'bath':
+      if (!s.full) { s.full = true; S.bills.water += 1; S.bills.gas += 1; AU.sfx('water'); UI.toast('お風呂をわかしました', 'good', 'bath'); done(); }
+      else UI.dialog('お風呂', 'お風呂に入りますか？', [['入る（30分）', () => {
+        fade(() => { fastForward(30); S.stats.hyg = 100; let m = 10; if (GM.useOnce('bathsalt', { bathsalt: 1 })) m += 15; if (GM.has('shampoo')) m += 5; S.stats.mood = Math.min(100, S.stats.mood + m); s.full = false; done(); UI.toast('さっぱりした！', 'good', 'bath'); });
+      }], ['やめる', null]]);
+      break;
+    case 'toilet': S.bills.water += 0.2; AU.sfx('water'); S.stats.mood = Math.min(100, S.stats.mood + 1); UI.toast('すっきり', '', 'drop'); break;
+    case 'sink': S.bills.water += 0.1; AU.sfx('water'); S.stats.hyg = Math.min(100, S.stats.hyg + 10); UI.toast('顔を洗ってさっぱり', 'good', 'drop'); break;
+    case 'sleep': UI.sleepMenu(it.def.id === 'sp_sleepingbag' ? (GM.has('sleepingbag') ? 0.85 : 0.6) : it.def.cat === 'futon' ? 0.9 : 1); break;
+    case 'sit': S.stats.mood = Math.min(100, S.stats.mood + 2); UI.toast('ひとやすみ', '', 'sofa'); break;
+    case 'fridge': UI.openFridge(); break;
+    case 'cook': UI.openCook(it); break;
+    case 'micro': UI.openFridge(true); break;
+    case 'piano': UI.openPiano(); break;
+    case 'clock': { const d = GM.dateOf(); UI.toast(`いまは ${GM.fmtTime(d.h, d.mi)} です`, '', 'clock'); break; }
+    case 'mirror': case 'closet': UI.openApp('outfit'); break;
+    case 'view': S.stats.mood = Math.min(100, S.stats.mood + 1); UI.toast('すてきな絵', '', 'image'); break;
+    case 'water': if (s.day !== GM.dateOf().day) { s.day = GM.dateOf().day; S.stats.mood = Math.min(100, S.stats.mood + 2); UI.toast('植物に水をあげました', 'good', 'sprout'); done(); } else UI.toast('今日はもう水をあげました', '', 'sprout'); break;
+  }
+}
+function deviceLabel(it) {
+  const s = it.state, a = it.def.act;
+  return ({ light: s.on ? '電気を消す' : '電気をつける', tv: s.on ? 'テレビ' : 'テレビをつける', pc: s.on ? 'パソコン' : 'パソコンをつける', ac: 'エアコンを操作', fan: s.on ? '扇風機を止める' : '扇風機をつける', heater: s.on ? 'ヒーターを消す' : 'ヒーターをつける', kotatsu: s.on ? 'こたつを消す' : 'こたつに入る', music: s.on ? '音楽を止める' : '音楽をかける', aquarium: '水槽をながめる', washer: s.run ? '洗濯中…' : '洗濯する', bath: s.full ? 'お風呂に入る' : 'お風呂をわかす', toilet: 'トイレを使う', sink: '顔を洗う', sleep: 'ねる', sit: 'すわる', fridge: '冷蔵庫をあける', cook: '料理する', micro: '電子レンジで温める', piano: 'ピアノをひく', clock: '時計を見る', mirror: '鏡を見る（コーデ）', closet: 'クローゼット（コーデ）', view: '絵をながめる', water: '水やり' })[a] || '使う';
+}
+
+// ---------- 時間を進める（寝る・お風呂・バイトなど） ----------
+function fastForward(minutes, opts = {}) {
+  const before = GM.dateOf();
+  let left = minutes;
+  while (left > 0) { const st = Math.min(30, left); GM.tickStats(st, { sleeping: opts.sleeping, working: opts.working, indoor: true, comfort: 0 }); GM.tickUtilities(st); advanceDevices(st); S.min += st; left -= st; checkCalendar(before); }
+}
+function advanceDevices(dmin) {
+  for (const hid of S.houses) {
+    const dev = S.dev[hid]; if (!dev) continue;
+    dev.forEach((st, i) => {
+      if (st && st.run) { st.left = (st.left || 45) - dmin; if (st.left <= 0) { st.run = false; S.stats.hyg = Math.min(100, S.stats.hyg + (st.det ? 20 : 10)); UI.toast(`${GM.houseDef(hid).n}の洗濯が終わりました`, 'good', 'washer'); if (interior.active && interior.house === hid && interior.items[i]) { interior.items[i].state = st; applyState(interior.items[i]); } } }
+    });
+  }
+}
+let lastDay = -1, lastMonth = -1;
+function checkCalendar() {
+  const d = GM.dateOf();
+  if (lastDay === -1) { lastDay = d.day; lastMonth = d.mo; return; }
+  if (d.day !== lastDay) {
+    lastDay = d.day;
+    GM.fieldDailyGrowth(); ACT.rebuildField();
+    if (d.mo === 1 && d.d === 1) { GM.addMoney(10000, 'お年玉'); UI.toast('あけましておめでとう！お年玉 ¥10,000 をもらいました', 'gold', 'gift'); }
+    const ev = GM.activeEvents(d).filter(e => e.d1 === d.d);
+    for (const e of ev) UI.toast(`イベント：${e.n}　${e.desc}`, 'gold', e.ic);
+    const se = GM.seasonKey(d.mo); W.setSeason(se);
+  }
+  if (d.mo !== lastMonth) {
+    const prev = lastMonth; lastMonth = d.mo;
+    const r = GM.payMonthly(prev);
+    UI.toast(`${prev}月の生活費 ${GM.yen(r.total)} を支払いました（くわしくは家計簿アプリ）`, r.total > 0 ? '' : 'good', 'receipt');
+    W.rebuildAll();
+  }
+}
+function fade(fn) {
+  const f = document.getElementById('fade'); f.classList.add('on');
+  setTimeout(() => { fn(); setTimeout(() => f.classList.remove('on'), 250); }, 500);
+}
+function sleep(quality, hours) {
+  fade(() => {
+    const d = GM.dateOf();
+    let mins = hours ? hours * 60 : ((7 - d.hour + 24) % 24 || 24) * 60;
+    if (!hours && mins > 12 * 60) mins = 8 * 60;
+    mins = Math.max(60, Math.min(mins, 14 * 60));
+    fastForward(mins, { sleeping: true });
+    S.stats.sleep = Math.max(0, S.stats.sleep - mins / 60 * 14 * quality);
+    S.stats.mood = Math.min(100, S.stats.mood + (quality >= 0.9 ? 12 : 4));
+    AU.sfx('sleep');
+    const d2 = GM.dateOf();
+    UI.toast(`${GM.fmtTime(d2.h, d2.mi)} に目がさめました。${quality < 0.7 ? '少し体がいたい…' : 'よく眠れた！'}`, 'good', 'sun');
+    autosave(true);
+  });
+}
+
+// ---------- 配達バイト ----------
+function startDelivery(fac) {
+  if (!curVeh && !S.curCar) { UI.toast('配達には車か自転車が必要です（ディーラーで買えます）', 'bad', 'car'); return; }
+  let tx, tz, tries = 0;
+  do {
+    const a = Math.random() * Math.PI * 2, d = 500 + Math.random() * 1900;
+    tx = fac.doorX + Math.cos(a) * d; tz = fac.doorZ + Math.sin(a) * d; tries++;
+  } while ((tries < 40) && (!G.inBounds(tx, tz) || ![G.Z.RESIDENTIAL, G.Z.SUBURB, G.Z.COMMERCIAL, G.Z.DOWNTOWN].includes(G.zoneAtPos(tx, tz)) || G.roadAt(tx, tz) === 0 && false));
+  // 一番近い道のはしに
+  const i = Math.round((tx + G.HALF) / 100), j = G.blockOf(tz);
+  tx = G.L(i) + 9; tz = G.L(j) + 50;
+  const dist = Math.hypot(tx - fac.doorX, tz - fac.doorZ);
+  const limit = Math.round(dist / 7 + 90);
+  job.active = { fac, tx, tz, dist, limit, t: 0, wage: CHAINS[fac.chain].wage, n: (job.active ? job.active.n : 0) + 1 };
+  setNav(tx, tz, `配達先：${G.areaName(tx, tz).replace(/（.*）/, '')}`);
+  UI.toast(`荷物をのせました。${G.areaName(tx, tz)} まで届けてください（制限 ${Math.floor(limit / 60)}分${limit % 60}秒）`, 'good', 'truck');
+}
+function updateDelivery(dt) {
+  const j = job.active; if (!j) return;
+  j.t += dt;
+  const left = Math.max(0, j.limit - j.t);
+  const ob = document.getElementById('objective'); ob.classList.remove('hidden');
+  ob.innerHTML = `${icon('truck', 18)} 配達中　のこり ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}　${Math.round(Math.hypot(j.tx - P.x, j.tz - P.z))}m`;
+  if (Math.hypot(j.tx - (curVeh ? curVeh.x : P.x), j.tz - (curVeh ? curVeh.z : P.z)) < 14) {
+    const late = j.t > j.limit;
+    const pay = Math.round((j.wage * 0.5 + j.dist * 0.45) * (late ? 0.5 : 1) / 10) * 10;
+    GM.addMoney(pay, '配達のバイト'); S.jobs.deliveries++; S.jobs.earned += pay;
+    AU.sfx('coin');
+    UI.toast(`配達完了！ ${GM.yen(pay)} もらいました${late ? '（おくれたので半分）' : ''}`, 'gold', 'yen');
+    clearNav(); ob.classList.add('hidden');
+    const fac = j.fac; job.active = null;
+    UI.dialog('はやぶさ宅配', '次の荷物も運びますか？', [['運ぶ', () => startDelivery(fac)], ['今日はおわり', null]]);
+  }
+}
+export function cancelDelivery() { job.active = null; clearNav(); document.getElementById('objective').classList.add('hidden'); }
+
+// ---------- ナビ ----------
+function setNav(x, z, label = '目的地') {
+  nav.target = [x, z]; nav.label = label;
+  const from = curVeh ? [curVeh.x, curVeh.z] : [P.x, P.z];
+  nav.route = findRoute(from[0], from[1], x, z);
+  beam.visible = true; beam.position.set(x, 80, z);
+}
+function clearNav() { nav.target = null; nav.route = null; beam.visible = false; }
+
+// ---------- メインループ ----------
+let last = performance.now(), fpsT = 0, fpsN = 0, fps = 60;
+const tmpV = new THREE.Vector3();
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  fpsT += dt; fpsN++; if (fpsT > 1) { fps = fpsN / fpsT; fpsT = 0; fpsN = 0; }
+  gameT += dt;
+  pollInput();
+  if (mode === 'title') { titleCam(dt); render(); resetInputFrame(); input.pressed.clear(); return; }
+  if (mode !== 'play') { render(); return; }
+  handleButtons();
+  const blocking = UI.isBlocking() || paused;
+  if (!blocking) update(dt);
+  else if (curVeh) AU.engine(true, 800, 0, curVeh.def.ev, curVeh.def.type === 'bicycle');
+  render();
+  resetInputFrame(); input.pressed.clear();
+}
+function handleButtons() {
+  if (consume('pause')) { if (UI.isBlocking()) UI.closeAll(); else UI.openPause(); }
+  if (UI.isBlocking()) return;
+  if (consume('map')) UI.openMap();
+  if (consume('watch')) UI.openWatch();
+  if (consume('bag')) UI.openApp('bag');
+  if (consume('photo')) UI.openApp('camera');
+}
+function render() {
+  if (interior.active) renderer.render(interior.scene, camera);
+  else renderer.render(scene, camera);
+}
+function titleCam(dt) {
+  const t = gameT * 0.05;
+  const cx = S.pos.x, cz = S.pos.z;
+  camera.position.set(cx + Math.cos(t) * 140, 70 + Math.sin(t * 0.7) * 15, cz + Math.sin(t) * 140);
+  camera.lookAt(cx, 10, cz);
+  W.updateChunks(cx, cz, 1);
+  const d = GM.dateOf();
+  W.updateSky(16.4, camera, { x: cx, z: cz }, 0, gameT);
+}
+
+function update(dt) {
+  // ---- 時間 ----
+  const d0 = GM.dateOf();
+  const dmin = dt * GM.gameMinPerSec();
+  const weather = GM.weatherOf(d0);
+  const evs = GM.activeEvents(d0);
+  let comfort = 0;
+  if (sub === 'interior') {
+    const out = GM.outsideTemp(d0);
+    const ac = interior.items.find(it => it.def.act === 'ac' && it.state.on);
+    const heat = interior.items.some(it => (it.def.act === 'heater' || it.def.act === 'kotatsu') && it.state.on);
+    const target = ac ? (S.acTemp[interior.house] || 24) : out + (heat ? 8 : 0) + (interior.house === 'tent' ? 0 : 3);
+    interior.roomTemp += (target - interior.roomTemp) * Math.min(1, dmin * 0.03);
+    comfort = 8 - Math.abs(interior.roomTemp - 23) * 0.8 + Math.min(12, interior.items.length / 3) + (interior.mainOn || d0.hour > 6 && d0.hour < 18 ? 2 : -4);
+    if (interior.items.some(it => it.def.act === 'music' && it.state.on)) comfort += 4;
+  } else {
+    const t = GM.outsideTemp(d0); comfort = -Math.max(0, Math.abs(t - 21) - 6) * 0.6;
+    const zn = G.zoneAtPos(P.x, P.z); if (zn === G.Z.PARK || zn === G.Z.BEACH || zn === G.Z.CAMP) comfort += 4;
+  }
+  GM.tickStats(dmin, { driving: sub === 'drive', indoor: sub === 'interior', weather, comfort, event: evs.length > 0 });
+  GM.tickUtilities(dmin); advanceDevices(dmin);
+  S.min += dmin; S.played += dt;
+  checkCalendar();
+  const d = GM.dateOf();
+
+  // ---- サブモード ----
+  if (sub === 'drive') updateDrive(dt);
+  else if (sub === 'walk') updateWalk(dt);
+  else if (sub === 'interior') updateInterior(dt);
+  ACT.updateActivity(dt, P);
+  updateDelivery(dt);
+
+  // ---- 世界 ----
+  const fx = curVeh ? curVeh.x : P.x, fz = curVeh ? curVeh.z : P.z;
+  if (!interior.active) {
+    W.updateChunks(fx, fz, 1);
+    const wv = weather === 'rain' || weather === 'snow' ? 1 : weather === 'cloud' ? 0.4 : 0;
+    const fw = evs.some(e => e.ic === 'fireworks') && d.hour >= 19 && d.hour < 21;
+    const sky = W.updateSky(d.hour, camera, { x: fx, z: fz }, wv, gameT, fw);
+    const playersForNPC = [{ x: fx, z: fz, car: !!curVeh, speed: curVeh ? Math.abs(curVeh.vf) : P.speed }];
+    updateNPC(dt, gameT, { x: fx, z: fz }, playersForNPC, d.hour);
+    if (sub !== 'drive') ACT.updateBugs(dt, P.x, P.z, gameT); else ACT.updateBugs(dt, fx, fz, gameT);
+    ACT.animateField(dt);
+    document.getElementById('rain').style.opacity = wv >= 1 ? '1' : '0';
+    // ヘッドライト
+    const autoOn = S.settings.autoLights && sky.night > 0.35;
+    if (curVeh) {
+      if (autoOn && !curVeh._manual) curVeh.lightsOn = true; else if (!autoOn && !curVeh._manual) curVeh.lightsOn = false;
+      headL.intensity = curVeh.lightsOn && curVeh.def.type !== 'bicycle' ? 60 : 0;
+      headL.position.set(curVeh.x + Math.sin(curVeh.h) * 2, 1.0, curVeh.z + Math.cos(curVeh.h) * 2);
+      headL.target.position.set(curVeh.x + Math.sin(curVeh.h) * 25, 0, curVeh.z + Math.cos(curVeh.h) * 25);
+    }
+    // 火（キャンプファイヤー）のゆらぎ
+    doorRing.material.opacity = 0.5 + Math.sin(gameT * 4) * 0.3;
+    beam.material.opacity = 0.2 + Math.sin(gameT * 3) * 0.08;
+    // 車のラベル
+    for (const v of vehicles.values()) if (v.label) v.label.visible = v !== curVeh && Math.hypot(v.x - P.x, v.z - P.z) < 25;
+    // エリア名
+    areaTimer -= dt;
+    if (areaTimer <= 0) {
+      areaTimer = 1.5;
+      const nm = G.areaName(fx, fz);
+      if (nm !== lastToastArea) { lastToastArea = nm; const el = document.getElementById('areaName'); el.textContent = nm; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 3000); }
+    }
+    // ルートの再計算
+    routeTimer -= dt;
+    if (nav.target && routeTimer <= 0) {
+      routeTimer = 2;
+      const t = nextTurn(nav.route, fx, fz);
+      if (!t || t.off > 45) nav.route = findRoute(fx, fz, nav.target[0], nav.target[1]);
+      if (Math.hypot(nav.target[0] - fx, nav.target[1] - fz) < 15 && !job.active) { UI.toast('目的地に着きました', 'good', 'flag'); clearNav(); }
+    }
+    drawMinimap(fx, fz);
+  } else {
+    const out = Math.max(0, Math.min(1, Math.sin((d.hour - 6) / 12 * Math.PI) * 1.4));
+    animateInterior(dt, d.hour, d.hour > 5 && d.hour < 19 ? Math.max(0.15, out) : 0.05);
+  }
+  // 眠気が強いと画面がぼんやり
+  document.getElementById('vignette').style.opacity = S.stats.sleep > 75 ? (S.stats.sleep - 75) / 25 : 0;
+  updateHUD(d, weather);
+  // 自動保存
+  if (gameT - lastAuto > 30) autosave();
+  // 空腹・眠気のお知らせ
+  warnStats();
+}
+let warned = {};
+function warnStats() {
+  const s = S.stats;
+  if (s.hunger < 15 && !warned.h) { warned.h = 1; UI.toast('おなかがすいた…何か食べよう（もちもの → 食べる）', 'bad', 'food'); } else if (s.hunger > 30) warned.h = 0;
+  if (s.sleep > 85 && !warned.s) { warned.s = 1; UI.toast('とても眠い…家やホテルで寝よう', 'bad', 'zzz'); } else if (s.sleep < 70) warned.s = 0;
+  if (s.hyg < 15 && !warned.g) { warned.g = 1; UI.toast('お風呂に入りたい…（家のお風呂か銭湯）', 'bad', 'bath'); } else if (s.hyg > 30) warned.g = 0;
+}
+
+// ---------- 運転 ----------
+function updateDrive(dt) {
+  const v = curVeh;
+  const cd = v.data;
+  if (consume('gear')) { v.dir = v.dir === 1 ? -1 : 1; v._forceR = v.dir === -1; AU.sfx('click'); }
+  if (consume('lights')) { v._manual = true; v.lightsOn = !v.lightsOn; AU.sfx('switch'); }
+  if (consume('horn')) AU.sfx(v.def.type === 'bicycle' ? 'bike' : 'horn');
+  if (consume('cam')) cam.mode = (cam.mode + 1) % 4;
+  if (consume('enter')) { exitCar(); return; }
+  const inp = { gas: input.gas, brake: input.brake, mx: input.mx, hand: input.hand, forceR: v._forceR };
+  if (v.def.type === 'bicycle' && S.stats.hunger < 5) inp.gas *= 0.4;
+  const r = v.update(dt, inp, { fuel: cd.fuel, engineOn: true });
+  if (v.dir === 1) v._forceR = false;
+  if (v.def.fuel) { cd.fuel = Math.max(0, cd.fuel - v.fuelUse * (v.def.ev ? 0.35 : 1)); if (cd.fuel <= 0 && !warned.f) { warned.f = 1; UI.toast(v.def.ev ? 'バッテリーがなくなりました。充電スタンドへ' : 'ガス欠です！ガソリンスタンドへ（車庫アプリで給油の出張サービスも呼べます）', 'bad', 'fuel'); } if (cd.fuel > 1) warned.f = 0; }
+  cd.odo = (cd.odo || 0) + Math.abs(v.vf) * dt;
+  // NPC 車との衝突
+  const hit = trafficCollide(v.x, v.z, v.wid * 0.5);
+  if (hit) { v.x += hit.nx * hit.pen; v.z += hit.nz * hit.pen; const vn = v.vx * hit.nx + v.vz * hit.nz; if (vn < 0) { v.vx -= 1.4 * vn * hit.nx; v.vz -= 1.4 * vn * hit.nz; v.impact = Math.max(v.impact, Math.min(1, -vn / 12)); } hit.car.v = 0; }
+  if (v.impact > 0.12) { AU.sfx('crash'); cd.cond = Math.max(0, (cd.cond ?? 100) - v.impact * 6); api.vibrate(60); cam.shake = v.impact * 0.6; S.stats.mood = Math.max(0, S.stats.mood - v.impact * 4); }
+  P.x = v.x; P.z = v.z; P.h = v.h;
+  cd.pos = { x: v.x, z: v.z, h: v.h };
+  if (v.def.type === 'bicycle') { player.position.set(v.x - Math.sin(v.h) * 0.15, 0.55, v.z - Math.cos(v.h) * 0.15); player.rotation.set(0, v.h, 0); animateChar(player, Math.abs(v.vf) * 0.6, dt); player.userData.legs.forEach((l, k) => l.rotation.x = Math.sin(v.wheelRot + k * Math.PI) * 0.8); }
+  AU.engine(true, v.rpm, input.gas, v.def.ev, v.def.type === 'bicycle');
+  // カメラ
+  if (Math.abs(input.camDX) + Math.abs(input.camDY) > 0) { cam.yawOff -= input.camDX * 0.006 * S.settings.sens; cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.camDY * 0.004 * (S.settings.invertY ? -1 : 1), 0.02, 1.2); cam.idle = 0; }
+  else { cam.idle += dt; if (cam.idle > 2) cam.yawOff *= Math.max(0, 1 - dt * 2); }
+  cam.dist = THREE.MathUtils.clamp(cam.dist + input.zoom, 3.5, 22);
+  const back = v.dir === -1 && v.vf < -1 ? Math.PI : 0;
+  const yaw = v.h + Math.PI + cam.yawOff;
+  const L = v.len;
+  if (cam.mode === 2) { // 運転席
+    camera.position.set(v.x + Math.sin(v.h) * 0.2 - Math.cos(v.h) * 0.35, (v.model.userData.dims.H || 1.4) * 0.82, v.z + Math.cos(v.h) * 0.2 + Math.sin(v.h) * 0.35);
+    camera.lookAt(v.x + Math.sin(v.h + cam.yawOff) * 20, 1.0, v.z + Math.cos(v.h + cam.yawOff) * 20);
+  } else if (cam.mode === 3) { // 上から
+    camera.position.lerp(tmpV.set(v.x - Math.sin(v.h) * 6, 38, v.z - Math.cos(v.h) * 6), Math.min(1, dt * 4));
+    camera.lookAt(v.x, 0, v.z);
+  } else {
+    const dist = (cam.mode === 1 ? cam.dist * 1.7 : cam.dist) + L * 0.3 + Math.abs(v.vf) * 0.05;
+    const tx = v.x + Math.sin(yaw) * dist * Math.cos(cam.pitch), tz = v.z + Math.cos(yaw) * dist * Math.cos(cam.pitch), ty = 1.2 + dist * Math.sin(cam.pitch);
+    tmpV.set(tx, Math.max(0.8, ty), tz);
+    camera.position.lerp(tmpV, Math.min(1, dt * 6));
+    camera.lookAt(v.x, 1.1, v.z);
+  }
+  if (cam.shake > 0) { camera.position.x += (Math.random() - 0.5) * cam.shake; camera.position.y += (Math.random() - 0.5) * cam.shake; cam.shake *= 0.85; }
+  camera.fov = 60 + Math.min(14, Math.abs(v.vf) * 0.25); camera.updateProjectionMatrix();
+  // 給油などのプロンプト
+  const near = nearbyFacility(v.x, v.z, 20);
+  if (near && near.kind === 'gas' && v.speedKmh < 5) showPrompt('給油・洗車する', () => UI.openShop(near), null);
+  else if (near && v.speedKmh < 3) showPrompt(`${near.name} に入る（降ります）`, () => { exitCar(); UI.openShop(near); }, null);
+  else showPrompt(null);
+  showPrompt2(v.speedKmh < 8 ? '降りる' : null, () => exitCar());
+}
+function nearbyFacility(x, z, r) {
+  let best = null, bd = r;
+  for (const f of W.loadedFacilities()) { const d = Math.hypot(f.doorX - x, f.doorZ - z); if (d < bd) { bd = d; best = f; } }
+  return best;
+}
+
+// ---------- 歩き ----------
+function updateWalk(dt) {
+  const busy = ACT.act.mode;
+  let mx = input.mx, my = input.my;
+  if (busy) { mx = 0; my = 0; }
+  // カメラ
+  if (Math.abs(input.camDX) + Math.abs(input.camDY) > 0) { cam.yaw -= input.camDX * 0.006 * S.settings.sens; cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.camDY * 0.004 * (S.settings.invertY ? -1 : 1), -0.1, 1.25); }
+  cam.dist = THREE.MathUtils.clamp(cam.dist + input.zoom, 2.5, 16);
+  const mag = Math.min(1, Math.hypot(mx, my));
+  const tired = S.stats.hunger < 5 || S.stats.sleep > 95;
+  const run = input.run && !tired;
+  let spd = 0;
+  if (mag > 0.1) {
+    const ang = Math.atan2(mx, my) + cam.yaw + Math.PI;  // カメラから見た向き
+    spd = (run ? 5.2 : 2.1) * mag;
+    let dh = ang - P.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+    P.h += dh * Math.min(1, dt * 10);
+    let nx = P.x + Math.sin(ang) * spd * dt, nz = P.z + Math.cos(ang) * spd * dt;
+    if (!G.blockedWater(nx, nz) && G.inBounds(nx, nz)) { const r = collideWalker(nx, nz); P.x = r.x; P.z = r.z; }
+    // テント・自分の車
+    for (const v of vehicles.values()) { if (v.def.type === 'bicycle') continue; const dx = P.x - v.x, dz = P.z - v.z, dd = Math.hypot(dx, dz), rr = v.len * 0.45; if (dd < rr) { P.x = v.x + dx / dd * rr; P.z = v.z + dz / dd * rr; } }
+    if (tentModel) { const dx = P.x - G.TENT_POS.x, dz = P.z - G.TENT_POS.z; if (Math.abs(dx) < 1.7 && Math.abs(dz) < 1.7) { if (Math.abs(dx) > Math.abs(dz)) P.x = G.TENT_POS.x + Math.sign(dx) * 1.7; else P.z = G.TENT_POS.z + Math.sign(dz) * 1.7; } }
+  }
+  P.speed = spd;
+  player.position.set(P.x, 0, P.z); player.rotation.set(0, P.h, 0);
+  playerAnimUpdate(dt, spd);
+  // カメラ（三人称）
+  const yaw = cam.yaw;
+  const tx = P.x + Math.sin(yaw) * cam.dist * Math.cos(cam.pitch), tz = P.z + Math.cos(yaw) * cam.dist * Math.cos(cam.pitch);
+  tmpV.set(tx, 1.5 + cam.dist * Math.sin(cam.pitch), tz);
+  // 建物にめりこまないように
+  for (const b of W.collidersNear(tmpV.x, tmpV.z, 1)) if (tmpV.x > b.x0 && tmpV.x < b.x1 && tmpV.z > b.z0 && tmpV.z < b.z1 && tmpV.y < b.h) { tmpV.lerp(new THREE.Vector3(P.x, 1.5, P.z), 0.6); }
+  camera.position.lerp(tmpV, Math.min(1, dt * 8));
+  camera.lookAt(P.x, 1.3, P.z);
+  if (camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
+  if (busy) { if (consume('act')) ACT.activityPress(); showPrompt(null); showPrompt2(null); return; }
+  walkPrompts();
+}
+function playerAnimUpdate(dt, spd) {
+  if (P.anim) {
+    P.animT -= dt; const u = player.userData;
+    if (P.anim === 'dig') u.arms.forEach(a => a.rotation.x = -1.2 + Math.sin(P.animT * 14) * 0.6);
+    if (P.anim === 'net') u.arms[1].rotation.x = -2.5 + (0.6 - P.animT) * 5;
+    if (P.animT <= 0) P.anim = null;
+    return;
+  }
+  const fishing = ACT.act.mode === 'fish';
+  animateChar(player, spd, dt, fishing ? -1.1 : 0);
+}
+// 歩いているときにできること
+function walkPrompts() {
+  let p1 = null, p2 = null;
+  doorRing.visible = false;
+  // 車に乗る
+  let nearCar = null, ncd = 4.2;
+  for (const v of vehicles.values()) { const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < ncd) { ncd = d; nearCar = v; } }
+  if (nearCar) p2 = [`${nearCar.def.n.replace(/（.*）/, '')} に乗る`, () => enterCar(nearCar)];
+  // 施設の入口
+  const f = nearbyFacility(P.x, P.z, 4.5);
+  if (f) { p1 = [`${f.name} に入る`, () => { AU.sfx('door'); UI.openShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
+  // 家
+  for (const hid of HOUSES.map(h => h.id)) {
+    const lot = G.HOUSE_LOTS[hid]; if (!lot) continue;
+    const d = Math.hypot(lot.doorX - P.x, lot.doorZ - P.z);
+    if (d < (hid === 'tent' ? 4 : 5)) {
+      if (S.houses.includes(hid)) p1 = [hid === 'tent' ? 'テントに入る' : '家に入る', () => enterHome(hid)];
+      else p1 = ['物件を見る', () => UI.openHouseInfo(hid)];
+      doorRing.visible = true; doorRing.position.set(lot.doorX, 0.2, lot.doorZ);
+    }
+  }
+  // NPC
+  if (!p1) { const ped = nearestPed(P.x, P.z, 2.6); if (ped) p1 = [`${ped.name}（${ped.sp.n}）と話す`, () => UI.talkNPC(ped)]; }
+  // 虫
+  if (!p1) { const bg = ACT.nearestBug(P.x, P.z); if (bg) p1 = [GM.has('bugnet') ? `${bg.b.n} を捕まえる` : `${bg.b.n}がいる（虫取り網が必要）`, () => { if (GM.has('bugnet')) ACT.catchBug(bg); else UI.toast('虫取り網はホームセンターで買えます', 'bad', 'net'); }]; }
+  // 畑
+  if (!p1 && S.field) {
+    const tt = ACT.nearestTile(P.x, P.z);
+    if (tt) { const a = ACT.tileAction(tt); p1 = [a.label, () => { if (a.info) return; if (a.need && a.need !== 'seed' && !GM.has(a.need)) { UI.toast(`${ITEMS[a.need].n}が必要です（ホームセンター）`, 'bad', 'warn'); return; } a.fn(); }]; }
+  }
+  // 釣り・潮干狩り
+  if (!p1) {
+    const spot = ACT.canFishAt(P.x, P.z, P.h);
+    if (G.isTidalFlat(P.x, P.z) && (GM.has('rake') || GM.has('shovel'))) p1 = ['潮干狩りをする', () => ACT.startClam()];
+    else if (spot) p1 = ['釣りをする', () => { if (!GM.has('fishing_set')) { UI.toast('釣りセットがありません', 'bad', 'rod'); return; } ACT.startFishing(spot, P); }];
+    else if (G.isTidalFlat(P.x, P.z)) p1 = ['ここで潮干狩りができます（熊手が必要）', () => UI.toast('熊手はホームセンターや釣具店で買えます', '', 'shell')];
+  }
+  showPrompt(p1 && p1[0], p1 && p1[1]);
+  showPrompt2(p2 && p2[0], p2 && p2[1]);
+}
+let promptFn = null, prompt2Fn = null;
+function showPrompt(text, fn) {
+  const el = document.getElementById('prompt');
+  if (!text) { el.classList.add('hidden'); promptFn = null; consume('act'); return; }
+  el.classList.remove('hidden'); document.getElementById('promptText').textContent = text; promptFn = fn;
+  if (consume('act') && fn) fn();
+}
+function showPrompt2(text, fn) {
+  const el = document.getElementById('prompt2');
+  if (!text) { el.classList.add('hidden'); prompt2Fn = null; consume('enter'); return; }
+  el.classList.remove('hidden'); document.getElementById('prompt2Text').textContent = text; prompt2Fn = fn;
+  if (consume('enter') && fn) fn();
+}
+
+// ---------- 家の中 ----------
+let editState = { def: null, sel: null, rot: 0 };
+function updateInterior(dt) {
+  let mx = input.mx, my = input.my;
+  if (Math.abs(input.camDX) + Math.abs(input.camDY) > 0) { cam.yaw -= input.camDX * 0.006 * S.settings.sens; cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.camDY * 0.004, 0.15, 1.3); }
+  const mag = Math.min(1, Math.hypot(mx, my)); let spd = 0;
+  if (mag > 0.1) {
+    const ang = Math.atan2(mx, my) + cam.yaw + Math.PI;
+    spd = 1.8 * mag;
+    let dh = ang - P.ih; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+    P.ih += dh * Math.min(1, dt * 10);
+    [P.ix, P.iz] = roomCollide(P.ix + Math.sin(ang) * spd * dt, P.iz + Math.cos(ang) * spd * dt);
+  }
+  player.position.set(P.ix, 0, P.iz); player.rotation.set(0, P.ih, 0);
+  animateChar(player, spd, dt);
+  const dist = Math.min(interior.kind === 'tent' ? 3.2 : 5.5, Math.max(interior.w, interior.d) * 0.6);
+  const ch = interior.h || 2.5;
+  tmpV.set(P.ix + Math.sin(cam.yaw) * dist * Math.cos(cam.pitch), Math.min(ch - 0.15, 1.4 + dist * Math.sin(cam.pitch)), P.iz + Math.cos(cam.yaw) * dist * Math.cos(cam.pitch));
+  tmpV.x = THREE.MathUtils.clamp(tmpV.x, -interior.w / 2 + 0.2, interior.w / 2 - 0.2); tmpV.z = THREE.MathUtils.clamp(tmpV.z, -interior.d / 2 + 0.2, interior.d / 2 - 0.2);
+  camera.position.lerp(tmpV, Math.min(1, dt * 8)); camera.lookAt(P.ix, 1.0, P.iz);
+  // 配置モード
+  if (sub === 'interior' && interior.editing) {
+    const g = interior.ghost;
+    if (g) {
+      const fx = P.ix + Math.sin(P.ih) * 1.3, fz = P.iz + Math.cos(P.ih) * 1.3;
+      g.position.set(Math.round(fx * 4) / 4, 0, Math.round(fz * 4) / 4); g.rotation.y = editState.rot;
+      g.position.x = THREE.MathUtils.clamp(g.position.x, -interior.w / 2 + 0.2, interior.w / 2 - 0.2); g.position.z = THREE.MathUtils.clamp(g.position.z, -interior.d / 2 + 0.2, interior.d / 2 - 0.2);
+    }
+    showPrompt(null); showPrompt2('配置をおわる', () => endEdit());
+    return;
+  }
+  // 使えるもの
+  let p1 = null, p2 = ['外に出る', () => exitHome()];
+  const dd = Math.hypot(P.ix - interior.door.x, P.iz - interior.door.z);
+  const it = nearestInteract(P.ix, P.iz);
+  if (it) p1 = [`${deviceLabel(it)}（${it.def.n.replace(/^.*の/, '')}）`, () => useDevice(it)];
+  const sw = interior.mainSwitch;
+  if (interior.kind !== 'tent' && Math.hypot(P.ix - sw.x, P.iz - sw.z) < 1.2) p1 = [interior.mainOn ? '部屋の電気を消す' : '部屋の電気をつける', () => { setMainLight(!interior.mainOn); S.dev[interior.house].main = interior.mainOn; AU.sfx('switch'); }];
+  if (dd > 1.6 && !it) p2 = ['家具をおく・動かす', () => startEdit()];
+  showPrompt(p1 && p1[0], p1 && p1[1]);
+  showPrompt2(p2 && p2[0], p2 && p2[1]);
+}
+function startEdit() {
+  interior.editing = true; editState = { def: null, sel: null, rot: 0 };
+  document.getElementById('editUI').classList.remove('hidden');
+  document.getElementById('editName').textContent = 'カタログから家具を選ぶか、近くの家具を動かせます（全部無料）';
+}
+function endEdit() {
+  interior.editing = false; setGhost(null);
+  document.getElementById('editUI').classList.add('hidden');
+  saveDevices();
+}
+function editPick(def) { editState.def = def; editState.sel = null; setGhost(def); document.getElementById('editName').textContent = `${def.n}　→「置く」で配置`; }
+function initEditButtons() {
+  document.getElementById('eCatalog').onclick = () => UI.openCatalog(editPick);
+  document.getElementById('eRotate').onclick = () => { editState.rot += Math.PI / 2; AU.sfx('click'); };
+  document.getElementById('ePlace').onclick = () => {
+    const g = interior.ghost; if (!g) { UI.toast('先にカタログから家具を選んでください', 'bad', 'grid'); return; }
+    const p = { id: g.userData.def.id, x: g.position.x, z: g.position.z, r: editState.rot };
+    const it = addItem(p, editState.sel ? editState.sel.state : {});
+    AU.sfx('buy');
+    if (editState.sel) { setGhost(null); editState.sel = null; editState.def = null; document.getElementById('editName').textContent = '動かしました'; }
+    saveDevices();
+  };
+  document.getElementById('ePick').onclick = () => {
+    if (interior.ghost) { UI.toast('いま持っている家具を先に置いてください', 'bad', 'move'); return; }
+    let best = null, bd = 2.2;
+    for (const it of interior.items) { const d = Math.hypot(it.m.position.x - P.ix, it.m.position.z - P.iz); if (d < bd) { bd = d; best = it; } }
+    if (!best) { UI.toast('近くに家具がありません', 'bad', 'move'); return; }
+    editState.sel = best; editState.rot = best.m.rotation.y; removeItem(best); setGhost(best.def);
+    document.getElementById('editName').textContent = `${best.def.n} を持っています　→「置く」`;
+  };
+  document.getElementById('eDelete').onclick = () => {
+    if (interior.ghost) { setGhost(null); editState.sel = null; document.getElementById('editName').textContent = '片づけました'; saveDevices(); return; }
+    let best = null, bd = 2.2;
+    for (const it of interior.items) { const d = Math.hypot(it.m.position.x - P.ix, it.m.position.z - P.iz); if (d < bd) { bd = d; best = it; } }
+    if (best) { removeItem(best); AU.sfx('close'); saveDevices(); document.getElementById('editName').textContent = `${best.def.n} を片づけました`; }
+  };
+  document.getElementById('eDone').onclick = () => endEdit();
+}
+
+// ---------- HUD ----------
+let lastMoney = null;
+function updateHUD(d, weather) {
+  const s = S.stats;
+  document.getElementById('hMoney').textContent = GM.yen(S.money);
+  if (lastMoney !== null && S.money > lastMoney) { const c = document.getElementById('hMoneyCard'); c.classList.remove('up'); void c.offsetWidth; c.classList.add('up'); }
+  lastMoney = S.money;
+  document.getElementById('hDate').textContent = `${d.mo}/${d.d}(${GM.WD[d.wd]})`;
+  document.getElementById('hTime').textContent = GM.fmtTime(d.h, d.mi, S.settings.clock24) + (S.settings.fps ? `  ${Math.round(fps)}fps` : '');
+  const wx = document.getElementById('hWeather');
+  if (wx.dataset.w !== weather) { wx.dataset.w = weather; wx.innerHTML = icon({ sun: 'sun', cloud: 'cloud', rain: 'rain', snow: 'snow' }[weather], 16) + ' ' + GM.WEATHER_NAMES[weather]; }
+  const bar = (id, v, inv) => { const el = document.getElementById(id); const val = inv ? 100 - v : v; el.style.width = val + '%'; el.style.background = val < 20 ? 'var(--bad)' : val < 45 ? 'var(--acc)' : 'var(--good)'; };
+  bar('sHunger', s.hunger); bar('sSleep', s.sleep, true); bar('sHyg', s.hyg); bar('sMood', s.mood);
+  const ml = GM.moodLevel(); const mi = document.getElementById('sMoodIcon');
+  if (mi.dataset.l != ml) { mi.dataset.l = ml; mi.innerHTML = icon(['frown', 'meh', 'smile'][ml], 15); }
+  document.getElementById('wbTime').textContent = GM.fmtTime(d.h, d.mi, S.settings.clock24);
+  document.getElementById('wbDay').textContent = `${d.day}日目`;
+  if (curVeh) {
+    const sp = curVeh.speedKmh;
+    document.getElementById('spdVal').textContent = Math.round(S.settings.speedUnit === 'mph' ? sp / 1.609 : sp);
+    document.getElementById('spdUnit').textContent = S.settings.speedUnit === 'mph' ? 'mph' : 'km/h';
+    document.getElementById('gearVal').textContent = curVeh.dir === -1 ? 'R' : (curVeh.def.type === 'bicycle' ? '' : 'D' + (typeof curVeh.gear === 'number' ? curVeh.gear : ''));
+    document.getElementById('gearBtn').textContent = curVeh.dir === -1 ? 'R' : 'D';
+    document.getElementById('rpmBar').style.width = Math.min(100, curVeh.rpm / 70) + '%';
+    const cd = curVeh.data; document.getElementById('fuelBar').style.width = (curVeh.def.fuel ? cd.fuel / curVeh.def.fuel * 100 : 100) + '%';
+  }
+}
+// ---------- ミニマップ ----------
+const mm = document.getElementById('mm'), mmc = mm.getContext('2d');
+let mmTick = 0;
+function drawMinimap(x, z) {
+  if (++mmTick % 2) return;
+  const rot = S.settings.minimapRotate ? -(curVeh ? curVeh.h : P.h) + Math.PI : 0;
+  const scale = curVeh && Math.abs(curVeh.vf) > 15 ? 0.55 : 0.8;
+  const marks = [];
+  for (const hid of S.houses) { const l = G.HOUSE_LOTS[hid]; if (l) marks.push([l.doorX, l.doorZ, '#3ad68a', 'house', 8]); }
+  for (const v of vehicles.values()) if (v !== curVeh) marks.push([v.x, v.z, '#ffbd6b', 'square', 5]);
+  if (nav.target) marks.push([nav.target[0], nav.target[1], '#2a8aff', 'pin', 8]);
+  if (S.field) marks.push([S.field.loc.x, S.field.loc.z, '#7a5a3a', 'square', 6]);
+  drawMap(mmc, x, z, scale, 320, 320, rot, { route: nav.route, facilities: W.loadedFacilities(), marks, labels: false });
+  mm.parentElement.querySelector('.mm-arrow').style.transform = `translate(-50%,-60%) rotate(${S.settings.minimapRotate ? 0 : -(curVeh ? curVeh.h : P.h) + Math.PI}rad)`;
+  const n = document.getElementById('mmN');
+  const rr = 66; n.style.left = (71 + Math.sin(-rot + Math.PI) * -rr * 0 + Math.sin(rot) * rr * 0) + 'px';
+  const ang = rot; n.style.left = (80 - 9 + Math.sin(-ang) * -70) + 'px'; n.style.top = (80 - 9 - Math.cos(-ang) * 70) + 'px';
+}
+
+// ---------- 保存 ----------
+function collectSave() {
+  if (curVeh) curVeh.data.pos = { x: curVeh.x, z: curVeh.z, h: curVeh.h };
+  if (interior.active) saveDevices();
+  S.pos = { x: P.x, z: P.z, h: P.h, mode: sub === 'drive' ? 'drive' : sub === 'interior' ? 'interior' : 'walk', house: interior.active ? interior.house : null };
+  const c = GM.curCarObj(); S.carName = c ? GM.carDef(c).n : ''; S.homeName = GM.houseDef(S.home)?.n || ''; S.day = GM.dateOf().day;
+  S.savedAt = Date.now();
+  return S;
+}
+async function autosave(cloudToo = false) {
+  lastAuto = gameT;
+  const data = collectSave();
+  SV.saveLocal(data); SV.cloud.dirty = true;
+  if (SV.cloud.user) { const r = await SV.saveCloud(data, cloudToo === 'force'); if (r.ok && cloudToo) UI.toast('たいアカウントに保存しました', 'good', 'cloudup'); }
+}
+async function saveNow() {
+  const data = collectSave(); SV.saveLocal(data);
+  if (SV.cloud.user) { const r = await SV.saveCloud(data, true); UI.toast(r.ok ? 'たいアカウントに保存しました' : '保存できませんでした：' + r.reason, r.ok ? 'good' : 'bad', 'cloudup'); }
+  else UI.toast('この端末に保存しました（たいアカウントでログインするとクラウドにも保存できます）', 'good', 'download');
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') { const data = collectSave(); SV.saveLocal(data); if (SV.cloud.user && Date.now() - SV.cloud.lastCloud > 60000) SV.saveCloud(data, true); } });
+
+// ---------- 写真 ----------
+function takePhoto() {
+  render();
+  const src = renderer.domElement;
+  const w = Math.min(1280, src.width), h = Math.round(src.height * w / src.width);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(src, 0, 0, w, h);
+  const url = c.toDataURL('image/jpeg', 0.85);
+  const d = GM.dateOf();
+  SV.addPhoto(url, { place: G.areaName(P.x, P.z), date: `${d.mo}/${d.d} ${GM.fmtTime(d.h, d.mi)}` });
+  AU.sfx('shutter');
+  const f = document.getElementById('flash'); f.style.opacity = 0.9; setTimeout(() => f.style.opacity = 0, 80);
+  return url;
+}
+
+// ---------- UI に渡す API ----------
+const api = {
+  get S() { return S; }, get P() { return P; }, get sub() { return sub; }, get curVeh() { return curVeh; }, get vehicles() { return vehicles; }, get nav() { return nav; }, get job() { return job; }, get fps() { return fps; }, interior,
+  toast: (...a) => UI.toast(...a),
+  vibrate: (ms) => { if (S && S.settings.vibrate && navigator.vibrate) navigator.vibrate(ms); },
+  playerAnim: (a) => { P.anim = a; P.animT = 0.6; },
+  startGame, toTitle, saveNow, autosave, applySettings, collectSave,
+  enterCar: (uid) => { const v = vehicles.get(uid); if (v) enterCar(v); },
+  callCar: (uid) => { callCar(uid); UI.toast('車を近くの道路に持ってきました', 'good', 'car'); },
+  spawnOwnedCar, removeCar: (uid) => { const v = vehicles.get(uid); if (v) { scene.remove(v.model); vehicles.delete(uid); if (curVeh === v) { exitCar(); } } },
+  refreshCar: (uid) => { const v = vehicles.get(uid); if (!v) return; const pos = { x: v.x, z: v.z, h: v.h }; scene.remove(v.model); vehicles.delete(uid); const c = S.cars.find(c => c.uid === uid); c.pos = pos; const nv = spawnOwnedCar(c); if (curVeh === v) { curVeh = nv; nv.label.visible = false; } },
+  placeNewCar: (uid, fac) => { const c = S.cars.find(c => c.uid === uid); const fx = Math.sin(fac.rot), fz = Math.cos(fac.rot); c.pos = { x: fac.doorX + fx * 8 + Math.cos(fac.rot) * 6, z: fac.doorZ + fz * 8 - Math.sin(fac.rot) * 6, h: fac.rot + Math.PI / 2 }; spawnOwnedCar(c); S.curCar = uid; },
+  enterHome, exitHome, sleep, fastForward, fade,
+  startDelivery, cancelDelivery,
+  setNav, clearNav,
+  takePhoto, rebuildHouseMarks,
+  rebuildPlayer: () => { const vis = player.visible; const parent = player.parent; parent.remove(player); player = buildPlayer(S.outfit); parent.add(player); player.visible = vis; },
+  rebuildField: () => ACT.rebuildField(), plant: (tt, seed) => ACT.plant(tt, seed), chooseSeed: (tt) => UI.chooseSeed(tt),
+  useDevice, saveDevices, applyState,
+  setPaused: (p) => { paused = p; },
+  teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); P.x = x; P.z = z; hideAllNPC(); },
+  rebuildWorld: () => W.rebuildAll(),
+  setPedMood,
+};
+window.__game = { api, GM, G, W, UI, get S() { return S; }, P, cam, camera, scene, renderer, THREE };
+initEditButtons();
+boot().catch(e => { console.error(e); document.getElementById('loadText').textContent = 'エラーが発生しました：' + e.message; });

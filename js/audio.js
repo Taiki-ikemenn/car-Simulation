@@ -1,0 +1,95 @@
+// 音：エンジン音・効果音・BGM（すべて Web Audio で合成。音声ファイルなし）
+let ac, master, sfxG, engG, bgmG, eng = null, started = false;
+export const vol = { master: 0.8, sfx: 0.8, engine: 0.6, bgm: 0.35 };
+export function initAudio() {
+  if (started) { if (ac.state === 'suspended') ac.resume(); return; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.connect(ac.destination);
+    sfxG = ac.createGain(); sfxG.connect(master);
+    engG = ac.createGain(); engG.connect(master);
+    bgmG = ac.createGain(); bgmG.connect(master);
+    applyVol(); started = true;
+  } catch {}
+}
+export function applyVol() { if (!started) return; master.gain.value = vol.master; sfxG.gain.value = vol.sfx; engG.gain.value = vol.engine; bgmG.gain.value = vol.bgm * 0.5; }
+function tone(f, t0, dur, type = 'sine', g = 0.2, dest = sfxG, f2) {
+  const o = ac.createOscillator(), gn = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t0); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+  gn.gain.setValueAtTime(0, t0); gn.gain.linearRampToValueAtTime(g, t0 + 0.01); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(gn); gn.connect(dest); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+function noise(dur, g = 0.2, freq = 1000, q = 1, t0 = ac.currentTime) {
+  const b = ac.createBuffer(1, ac.sampleRate * dur, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = ac.createBufferSource(); s.buffer = b;
+  const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+  const gn = ac.createGain(); gn.gain.setValueAtTime(g, t0); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  s.connect(f); f.connect(gn); gn.connect(sfxG); s.start(t0);
+}
+export function sfx(name) {
+  if (!started) return; const t = ac.currentTime;
+  switch (name) {
+    case 'click': tone(880, t, 0.06, 'triangle', 0.12); break;
+    case 'open': tone(520, t, 0.08, 'sine', 0.12); tone(780, t + 0.06, 0.1, 'sine', 0.12); break;
+    case 'close': tone(700, t, 0.07, 'sine', 0.1); tone(460, t + 0.05, 0.09, 'sine', 0.1); break;
+    case 'coin': tone(1320, t, 0.08, 'square', 0.08); tone(1760, t + 0.07, 0.25, 'square', 0.08); break;
+    case 'buy': tone(660, t, 0.1, 'triangle', 0.15); tone(880, t + 0.08, 0.1, 'triangle', 0.15); tone(1320, t + 0.16, 0.2, 'triangle', 0.15); break;
+    case 'error': tone(220, t, 0.18, 'square', 0.08); tone(180, t + 0.15, 0.22, 'square', 0.08); break;
+    case 'horn': tone(392, t, 0.45, 'sawtooth', 0.12); tone(494, t, 0.45, 'sawtooth', 0.1); break;
+    case 'bike': tone(2600, t, 0.08, 'sine', 0.12); tone(2600, t + 0.12, 0.08, 'sine', 0.12); break;
+    case 'splash': noise(0.5, 0.35, 900, 0.7); break;
+    case 'bite': tone(1200, t, 0.05, 'square', 0.1); tone(1200, t + 0.09, 0.05, 'square', 0.1); break;
+    case 'catch': [784, 988, 1175, 1568].forEach((f, i) => tone(f, t + i * 0.08, 0.18, 'triangle', 0.14)); break;
+    case 'dig': noise(0.18, 0.3, 400, 1.5); break;
+    case 'crash': noise(0.45, 0.5, 300, 0.6); tone(90, t, 0.3, 'square', 0.15, sfxG, 50); break;
+    case 'door': tone(300, t, 0.12, 'triangle', 0.15, sfxG, 200); noise(0.1, 0.12, 2000, 2, t + 0.1); break;
+    case 'switch': tone(1500, t, 0.03, 'square', 0.08); break;
+    case 'beep': tone(1000, t, 0.12, 'sine', 0.12); break;
+    case 'scan': tone(1800, t, 0.07, 'square', 0.07); break;
+    case 'level': [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, t + i * 0.1, 0.3, 'triangle', 0.13)); break;
+    case 'eat': for (let i = 0; i < 3; i++) noise(0.06, 0.25, 1800, 3, t + i * 0.15); break;
+    case 'sleep': [523, 440, 349].forEach((f, i) => tone(f, t + i * 0.3, 0.5, 'sine', 0.12)); break;
+    case 'water': noise(1.2, 0.15, 1500, 0.5); break;
+    case 'shutter': noise(0.05, 0.4, 3000, 1); noise(0.06, 0.3, 2000, 1, t + 0.08); break;
+    case 'fanfare': [523, 523, 784, 659, 784, 1047].forEach((f, i) => tone(f, t + i * 0.12, 0.25, 'square', 0.07)); break;
+  }
+}
+// ピアノ（家具のピアノで遊ぶ）
+export function pianoNote(n) { if (!started) return; const f = 261.63 * Math.pow(2, n / 12), t = ac.currentTime; tone(f, t, 1.2, 'triangle', 0.18); tone(f * 2, t, 0.6, 'sine', 0.05); }
+// エンジン
+export function engine(on, rpm = 800, load = 0, ev = false, bicycle = false) {
+  if (!started) return;
+  if (!on || bicycle) { if (eng) { eng.g.gain.setTargetAtTime(0, ac.currentTime, 0.1); } return; }
+  if (!eng) {
+    const o1 = ac.createOscillator(), o2 = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+    o1.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 700; g.gain.value = 0;
+    o1.connect(f); o2.connect(f); f.connect(g); g.connect(engG); o1.start(); o2.start();
+    eng = { o1, o2, f, g };
+  }
+  const t = ac.currentTime;
+  if (ev) { eng.o1.type = 'sine'; eng.o2.type = 'sine'; eng.o1.frequency.setTargetAtTime(200 + rpm * 0.12, t, 0.05); eng.o2.frequency.setTargetAtTime(400 + rpm * 0.24, t, 0.05); eng.f.frequency.setTargetAtTime(2500, t, 0.1); eng.g.gain.setTargetAtTime(0.02 + load * 0.03, t, 0.1); return; }
+  eng.o1.type = 'sawtooth'; eng.o2.type = 'square';
+  const base = rpm / 60 * 2;
+  eng.o1.frequency.setTargetAtTime(base, t, 0.04); eng.o2.frequency.setTargetAtTime(base * 0.5, t, 0.04);
+  eng.f.frequency.setTargetAtTime(400 + rpm * 0.25 + load * 600, t, 0.06);
+  eng.g.gain.setTargetAtTime(0.05 + load * 0.07, t, 0.08);
+}
+// やさしいBGM（コード進行をくりかえす）
+let bgmTimer = null, bgmOn = false;
+export function bgm(on) {
+  if (!started) return;
+  if (on === bgmOn) return; bgmOn = on;
+  if (!on) { clearInterval(bgmTimer); bgmTimer = null; return; }
+  const chords = [[261.6, 329.6, 392, 493.9], [220, 261.6, 329.6, 392], [174.6, 220, 261.6, 329.6], [196, 246.9, 293.7, 349.2]];
+  let step = 0;
+  const play = () => {
+    const t = ac.currentTime, c = chords[Math.floor(step / 4) % 4];
+    c.forEach((f, i) => tone(f, t + i * 0.02, 1.9, 'sine', 0.035, bgmG));
+    tone(c[0] / 2, t, 1.9, 'triangle', 0.05, bgmG);
+    const mel = [c[2], c[3], c[1] * 2, c[2]][step % 4];
+    if (step % 2 === 0) tone(mel * 2, t + 0.5, 0.6, 'triangle', 0.025, bgmG);
+    step++;
+  };
+  play(); bgmTimer = setInterval(play, 2000);
+}

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>まちライフ ドライブ</title>
+<meta name="description" content="広い街を自由にドライブ。バイト・釣り・農業・虫取り・家づくりができる3D生活シミュレーター">
+<meta name="theme-color" content="#121214">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="まちドライブ">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{ "imports": { "three": "./lib/three.module.min.js" } }</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="vignette"></div>
+<div id="rain"></div>
+
+<!-- ===== HUD ===== -->
+<div id="hud" class="hidden">
+  <div class="hud-tl">
+    <div class="hcard money" id="hMoneyCard"><span data-icon="yen" data-size="18"></span><b id="hMoney">¥0</b></div>
+    <div class="hcard clock"><span id="hDate"></span><b id="hTime"></b><span id="hWeather" class="wx"></span></div>
+    <div class="stats">
+      <div class="stat" title="おなか"><span data-icon="food" data-size="15"></span><i><em id="sHunger"></em></i></div>
+      <div class="stat" title="眠気（少ないほど元気）"><span data-icon="zzz" data-size="15"></span><i><em id="sSleep"></em></i></div>
+      <div class="stat" title="清潔"><span data-icon="hygiene" data-size="15"></span><i><em id="sHyg"></em></i></div>
+      <div class="stat" title="気分"><span id="sMoodIcon" data-icon="smile" data-size="15"></span><i><em id="sMood"></em></i></div>
+    </div>
+  </div>
+  <div class="hud-tr">
+    <button class="rbtn" data-tap="map" title="マップ"><span data-icon="map"></span></button>
+    <button class="rbtn" data-tap="bag" title="もちもの"><span data-icon="bag"></span></button>
+    <button class="rbtn" data-tap="pause" title="ポーズ"><span data-icon="pause"></span></button>
+  </div>
+  <div id="minimap"><canvas id="mm" width="320" height="320"></canvas><div class="mm-arrow"></div><div class="mm-n" id="mmN">N</div></div>
+  <div id="areaName"></div>
+  <div id="objective" class="hidden"></div>
+  <div id="speedo" class="hidden">
+    <div class="spd"><b id="spdVal">0</b><span id="spdUnit">km/h</span></div>
+    <div class="gear" id="gearVal">D</div>
+    <div class="rpm"><i id="rpmBar"></i></div>
+    <div class="fuel"><span data-icon="fuel" data-size="14"></span><i><em id="fuelBar"></em></i></div>
+  </div>
+  <button id="prompt" class="hidden" data-tap="act"><span class="k">E</span><span id="promptText">調べる</span></button>
+  <button id="prompt2" class="hidden" data-tap="enter"><span class="k">F</span><span id="prompt2Text">乗る</span></button>
+
+  <div id="ctrl">
+    <div id="joy"><div id="joyRing"></div><div id="joyKnob"></div></div>
+    <div id="driveBtns" class="hidden">
+      <button class="pedal brake" data-hold="brake"><span data-icon="minus"></span><small>ブレーキ</small></button>
+      <button class="pedal gas" data-hold="gas"><span data-icon="up"></span><small>アクセル</small></button>
+      <button class="sbtn hand" data-hold="hand"><span data-icon="hand" data-size="18"></span><small>サイド</small></button>
+      <div class="sbtns">
+        <button class="sbtn" data-tap="horn"><span data-icon="horn" data-size="18"></span></button>
+        <button class="sbtn" data-tap="lights"><span data-icon="headlight" data-size="18"></span></button>
+        <button class="sbtn" data-tap="gear"><b id="gearBtn">D</b></button>
+        <button class="sbtn" data-tap="cam"><span data-icon="camera" data-size="18"></span></button>
+        <button class="sbtn" data-tap="enter"><span data-icon="door" data-size="18"></span></button>
+      </div>
+    </div>
+    <div id="walkBtns">
+      <button class="abtn run" data-hold="run"><span data-icon="run"></span><small>走る</small></button>
+    </div>
+  </div>
+  <button id="watchBtn" data-tap="watch"><div class="wface"><b id="wbTime">8:00</b><small id="wbDay">1日目</small></div></button>
+</div>
+
+<!-- ===== 釣り・作業 UI ===== -->
+<div id="actUI" class="hidden"></div>
+<!-- ===== 家具配置 UI ===== -->
+<div id="editUI" class="hidden">
+  <div class="edit-top"><b id="editName">家具を選んでください</b></div>
+  <div class="edit-btns">
+    <button class="btn" id="eCatalog"><span data-icon="grid" data-size="18"></span> カタログ</button>
+    <button class="btn" id="eRotate"><span data-icon="rotate" data-size="18"></span> 回転</button>
+    <button class="btn primary" id="ePlace"><span data-icon="check" data-size="18"></span> 置く</button>
+    <button class="btn" id="ePick"><span data-icon="move" data-size="18"></span> 近くのを動かす</button>
+    <button class="btn danger" id="eDelete"><span data-icon="trash" data-size="18"></span> 片づける</button>
+    <button class="btn" id="eDone"><span data-icon="close" data-size="18"></span> 終わる</button>
+  </div>
+</div>
+
+<!-- ===== 会話 ===== -->
+<div id="dialog" class="hidden">
+  <div class="dlg-box">
+    <div class="dlg-name" id="dlgName"></div>
+    <div class="dlg-text" id="dlgText"></div>
+    <div class="dlg-opts" id="dlgOpts"></div>
+  </div>
+</div>
+
+<!-- ===== パネル（ショップ・マップ・ヘルプ・アプリ） ===== -->
+<div id="panel" class="modal hidden">
+  <div class="panel-box">
+    <div class="panel-head">
+      <button class="ibtn" id="panelBack"><span data-icon="back"></span></button>
+      <div class="panel-title"><span id="panelIcon"></span><h2 id="panelTitle"></h2></div>
+      <div class="panel-money" id="panelMoney"></div>
+      <button class="ibtn" id="panelClose"><span data-icon="close"></span></button>
+    </div>
+    <div class="panel-tabs" id="panelTabs"></div>
+    <div class="panel-body" id="panelBody"></div>
+  </div>
+</div>
+
+<!-- ===== スマートウォッチ ===== -->
+<div id="watch" class="modal hidden">
+  <div class="watch-dev">
+    <div class="watch-strap top"></div>
+    <div class="watch-body">
+      <div class="watch-screen">
+        <div class="watch-face">
+          <div class="wf-row"><small>現実</small><b id="wReal">--:--</b></div>
+          <div class="wf-big"><b id="wGame">08:00</b><small id="wGameDate"></small></div>
+          <div class="wf-row"><span id="wWeather"></span><span id="wTemp"></span><span id="wMood"></span></div>
+        </div>
+        <div class="watch-apps" id="watchApps"></div>
+      </div>
+      <div class="watch-crown"></div>
+    </div>
+    <div class="watch-strap bottom"></div>
+    <button class="btn watch-close" id="watchClose"><span data-icon="close" data-size="18"></span> 閉じる</button>
+  </div>
+</div>
+
+<!-- ===== タイトル ===== -->
+<div id="title" class="screen hidden">
+  <div class="title-inner">
+    <div class="logo">
+      <div class="logo-mark"><span data-icon="car" data-size="44"></span></div>
+      <div><h1>まちライフ<span>ドライブ</span></h1><p>広い街をドライブして、はたらいて、くらそう</p></div>
+    </div>
+    <div class="title-menu" id="titleMenu"></div>
+    <div class="title-acc" id="titleAcc"></div>
+  </div>
+  <div class="title-foot">v1.0　・　たいアカウント対応</div>
+</div>
+
+<!-- ===== 読み込み ===== -->
+<div id="loading" class="screen">
+  <div class="load-box">
+    <div class="logo-mark spin"><span data-icon="wheel" data-size="44"></span></div>
+    <div class="load-text" id="loadText">街をつくっています…</div>
+    <div class="load-bar"><i id="loadBar"></i></div>
+    <div class="load-tip" id="loadTip"></div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<div id="fade"></div>
+<div id="flash"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

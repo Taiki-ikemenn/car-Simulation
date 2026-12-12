@@ -1,0 +1,335 @@
+// ワールドの「設計図」：ゾーン・道路・施設・当たり判定（描画はしない）
+import { CHAINS, HOUSES } from './data.js';
+
+export const HALF = 10000;      // 20km 四方
+export const P = 100;           // 1 ブロック 100m
+export const N = 200;           // 200 x 200 ブロック
+export const L = i => -HALF + i * P;
+export const blockOf = v => Math.max(0, Math.min(N - 1, Math.floor((v + HALF) / P)));
+
+export const Z = { SEA:0, RIVER:1, BEACH:2, DOWNTOWN:3, COMMERCIAL:4, RESIDENTIAL:5, SUBURB:6, FARM:7, FOREST:8, PARK:9, PORT:10, POND:11, CAMP:12 };
+export const ZONE_NAMES = ['海','川','砂浜','都心','商業地','住宅街','郊外','農地','森・山','公園','港・工業地','池','キャンプ場'];
+export const ZONE_COLORS = ['#3f7fb8','#4f93c9','#e8d7a8','#8a8f99','#a8a39a','#c9c2b0','#b9c99a','#c7b27a','#4f7d45','#7fbf62','#8c8c88','#5aa0d0','#8fc46a'];
+
+export function hash(i, j, s = 0) {
+  let h = (i * 374761393 + j * 668265263 + s * 982451653) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+function smooth(t) { return t * t * (3 - 2 * t); }
+export function noise(x, y, s = 0) {
+  const xi = Math.floor(x), yi = Math.floor(y), xf = smooth(x - xi), yf = smooth(y - yi);
+  const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
+  return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
+}
+export function fbm(x, y, s = 0) { return noise(x, y, s) * 0.55 + noise(x * 2.1, y * 2.1, s + 7) * 0.3 + noise(x * 4.3, y * 4.3, s + 13) * 0.15; }
+
+// ---- 地形の形 ----
+export const coastZ = x => 7000 + 350 * Math.sin(x / 1700) + 200 * Math.sin(x / 530 + 2);
+export const riverX = z => 1800 + 700 * Math.sin(z / 2600) + 300 * Math.sin(z / 1100 + 1);
+const C0 = [0, -800];
+const SUBS = [[-6200, -5200], [6000, -3500], [-5200, 3600], [5600, 4000], [-1500, 5200]];
+const dist = (x, z, c) => Math.hypot(x - c[0], z - c[1]);
+
+const zone = new Uint8Array(N * N);
+export const zoneAt = (bi, bj) => (bi < 0 || bj < 0 || bi >= N || bj >= N) ? Z.FOREST : zone[bj * N + bi];
+export const zoneAtPos = (x, z) => zoneAt(blockOf(x), blockOf(z));
+export const isWaterZone = zn => zn === Z.SEA || zn === Z.RIVER || zn === Z.POND;
+export const isUrban = zn => zn === Z.DOWNTOWN || zn === Z.COMMERCIAL || zn === Z.RESIDENTIAL || zn === Z.PORT;
+export const isRural = zn => zn === Z.FARM || zn === Z.FOREST;
+
+function computeZones() {
+  for (let bj = 0; bj < N; bj++) for (let bi = 0; bi < N; bi++) {
+    const cx = L(bi) + 50, cz = L(bj) + 50;
+    const n1 = fbm(cx / 1500, cz / 1500, 1);
+    let zn;
+    const cz0 = coastZ(cx);
+    if (bi === 0 || bj === 0 || bi === N - 1 || bj === N - 1) zn = Z.FOREST;
+    else if (cz > cz0) zn = Z.SEA;
+    else if (Math.abs(cx - riverX(cz)) < 58) zn = Z.RIVER;
+    else if (cz > cz0 - 230) zn = (cx > 3200 && cx < 6800) ? Z.PORT : Z.BEACH;
+    else if (cx > 3000 && cx < 7200 && cz > cz0 - 900) zn = Z.PORT;
+    else {
+      const d0 = dist(cx, cz, C0);
+      let u = Math.max(0, 1 - d0 / 6800);
+      for (const s of SUBS) u = Math.max(u, 0.66 * Math.max(0, 1 - dist(cx, cz, s) / 2900));
+      u += (n1 - 0.5) * 0.22;
+      if (d0 < 2500 + (n1 - 0.5) * 500) zn = Z.DOWNTOWN;
+      else if (u > 0.42) zn = Z.COMMERCIAL;
+      else if (u > 0.16) zn = Z.RESIDENTIAL;
+      else if (cz < -7700 + (n1 - 0.5) * 1000 || cx > 9000) zn = Z.FOREST;
+      else if (cx < -6000 + (n1 - 0.5) * 1500) zn = n1 > 0.68 ? Z.FOREST : Z.FARM;
+      else zn = n1 > 0.6 ? Z.FARM : (n1 < 0.24 ? Z.FOREST : Z.SUBURB);
+      // 公園
+      const pn = noise(cx / 700, cz / 700, 9);
+      if (zn !== Z.FOREST && zn !== Z.FARM && pn > 0.8) zn = Z.PARK;
+    }
+    zone[bj * N + bi] = zn;
+  }
+  // 中央公園（都心のオアシス）
+  for (let bj = 72; bj < 77; bj++) for (let bi = 106; bi < 113; bi++) zone[bj * N + bi] = Z.PARK;
+  // 公園や森の中に池
+  for (let bj = 1; bj < N - 1; bj++) for (let bi = 1; bi < N - 1; bi++) {
+    const zn = zone[bj * N + bi];
+    if ((zn === Z.PARK && hash(bi, bj, 31) < 0.14) || ((zn === Z.FOREST || zn === Z.FARM) && hash(bi, bj, 32) < 0.01)) zone[bj * N + bi] = Z.POND;
+  }
+  zone[74 * N + 109] = Z.POND;
+}
+computeZones();
+
+// ---- 道路 ----
+// 縦の線 i（x=L(i)）の、行 bj にある区間 / 横の線 j（z=L(j)）の、列 bi にある区間
+export const isArterial = idx => idx % 10 === 0;
+function segKind(a, b, idx) {
+  // a, b は区間の両側のゾーン。0=なし 1=田舎道 2=普通 3=幹線
+  if (idx <= 0 || idx >= N) return 0;
+  const wa = isWaterZone(a), wb = isWaterZone(b);
+  if (a === Z.SEA && b === Z.SEA) return 0;
+  if (wa && wb) return (isArterial(idx) || idx % 3 === 0) && a !== Z.SEA && b !== Z.SEA ? (isArterial(idx) ? 3 : 2) : 0;
+  if ((a === Z.SEA) || (b === Z.SEA)) return idx % 2 === 0 ? 2 : 0;
+  if (isArterial(idx)) return 3;
+  if (isUrban(a) || isUrban(b) || a === Z.PARK || b === Z.PARK) return 2;
+  if (a === Z.BEACH || b === Z.BEACH || a === Z.CAMP || b === Z.CAMP) return idx % 2 === 0 ? 2 : 0;
+  if (a === Z.SUBURB || b === Z.SUBURB) return idx % 2 === 0 ? 2 : 0;
+  if (a === Z.FARM || b === Z.FARM) return idx % 4 === 0 ? 1 : 0;
+  if (a === Z.FOREST || b === Z.FOREST) return idx % 5 === 0 ? 1 : 0;
+  return idx % 4 === 0 ? 1 : 0;
+}
+const vSeg = new Uint8Array((N + 1) * N), hSeg = new Uint8Array((N + 1) * N);
+for (let i = 0; i <= N; i++) for (let bj = 0; bj < N; bj++) vSeg[i * N + bj] = segKind(zoneAt(i - 1, bj), zoneAt(i, bj), i);
+for (let j = 0; j <= N; j++) for (let bi = 0; bi < N; bi++) hSeg[j * N + bi] = segKind(zoneAt(bi, j - 1), zoneAt(bi, j), j);
+export const vRoad = (i, bj) => (i < 0 || i > N || bj < 0 || bj >= N) ? 0 : vSeg[i * N + bj];
+export const hRoad = (j, bi) => (j < 0 || j > N || bi < 0 || bi >= N) ? 0 : hSeg[j * N + bi];
+export const ROAD_HALF = [0, 4, 7, 13];      // 道路の半分の幅（歩道込み）
+export const WALK_W = [0, 0, 2.5, 3.2];      // 歩道の幅
+export function nodeHalf(i, j) {
+  return Math.max(ROAD_HALF[vRoad(i, j - 1)], ROAD_HALF[vRoad(i, j)], ROAD_HALF[hRoad(j, i - 1)], ROAD_HALF[hRoad(j, i)]);
+}
+export function nodeDegree(i, j) {
+  return (vRoad(i, j - 1) > 0) + (vRoad(i, j) > 0) + (hRoad(j, i - 1) > 0) + (hRoad(j, i) > 0);
+}
+// 区画（建物を建てられる範囲）
+export function lotRect(bi, bj) {
+  const l = ROAD_HALF[vRoad(bi, bj)] || 1.5, r = ROAD_HALF[vRoad(bi + 1, bj)] || 1.5;
+  const t = ROAD_HALF[hRoad(bj, bi)] || 1.5, b = ROAD_HALF[hRoad(bj + 1, bi)] || 1.5;
+  return { x0: L(bi) + l + 1, x1: L(bi + 1) - r - 1, z0: L(bj) + t + 1, z1: L(bj + 1) - b - 1 };
+}
+// その地点が道路の上か（橋も含む）。戻り値: 道の種類 0..3
+export function roadAt(x, z) {
+  const bi = blockOf(x), bj = blockOf(z);
+  const fx = x - L(bi), fz = z - L(bj);
+  const ni = fx < 50 ? bi : bi + 1, nj = fz < 50 ? bj : bj + 1;
+  const dx = Math.abs(x - L(ni)), dz = Math.abs(z - L(nj));
+  // 交差点
+  const nh = nodeHalf(ni, nj);
+  if (dx < nh && dz < nh && nodeDegree(ni, nj) > 0) return Math.max(vRoad(ni, nj - 1), vRoad(ni, nj), hRoad(nj, ni - 1), hRoad(nj, ni)) || 1;
+  const v = vRoad(ni, bj); if (v && dx < ROAD_HALF[v]) return v;
+  const h = hRoad(nj, bi); if (h && dz < ROAD_HALF[h]) return h;
+  return 0;
+}
+// 車道の上か（歩道を除く）
+export function carriageAt(x, z) {
+  const k = roadAt(x, z);
+  if (!k) return 0;
+  return k;
+}
+
+// ---- キャンプ場（スタート地点） ----
+const campZ = 5600, campX0 = riverX(campZ) + 120;
+export const CAMP = { bi: blockOf(campX0), bj: blockOf(campZ) };
+for (let dj = 0; dj < 2; dj++) for (let di = 0; di < 2; di++) {
+  const bi = CAMP.bi + di, bj = CAMP.bj + dj;
+  if (!isWaterZone(zoneAt(bi, bj))) zone[bj * N + bi] = Z.CAMP;
+}
+// テントの位置（キャンプ場ブロックの中）
+export const TENT_POS = { x: L(CAMP.bi) + 40, z: L(CAMP.bj) + 60 };
+export const START_POS = { x: L(CAMP.bi) + 52, z: L(CAMP.bj) + 52, rot: Math.PI };
+// 道路をもう一度（キャンプ場を反映）
+for (let i = 0; i <= N; i++) for (let bj = 0; bj < N; bj++) vSeg[i * N + bj] = segKind(zoneAt(i - 1, bj), zoneAt(i, bj), i);
+for (let j = 0; j <= N; j++) for (let bi = 0; bi < N; bi++) hSeg[j * N + bi] = segKind(zoneAt(bi, j - 1), zoneAt(bi, j), j);
+
+// ---- 施設 ----
+const W = (o) => { const a = []; for (const k in o) for (let i = 0; i < o[k]; i++) a.push(k); return a; };
+const POOL = {
+  [Z.DOWNTOWN]: W({conv_a:6,conv_b:6,conv_c:4,cafe:5,burger:4,diner:3,ramen:3,sushi:2,yakiniku:2,cloth_a:3,cloth_b:3,elec:2,drug:3,book:2,hotel:2,capsule:2,super_c:2,realty:1,delivery:1,pizza:1}),
+  [Z.COMMERCIAL]: W({conv_a:6,conv_b:5,conv_c:5,super_a:3,super_b:3,super_c:1,home_a:2,home_b:2,gas_a:3,gas_b:2,drug:3,diner:3,ramen:2,burger:2,cafe:2,cloth_a:2,cloth_b:1,dealer:2,recycle:2,elec:1,sento:2,delivery:2,pizza:1,realty:1,book:1,sushi:1,yakiniku:1,capsule:1}),
+  [Z.RESIDENTIAL]: W({conv_a:5,conv_b:4,conv_c:4,super_a:3,super_b:1,drug:2,sento:2,gas_a:1,gas_b:1,cafe:1,diner:1,ramen:1,recycle:1}),
+  [Z.SUBURB]: W({conv_a:3,conv_b:2,conv_c:2,gas_a:2,gas_b:2,home_a:2,home_b:1,farmstand:2,dealer:1,super_b:1,bugshop:1,diner:1}),
+  [Z.FARM]: W({farmstand:4,conv_c:1,gas_b:1,home_b:1}),
+  [Z.PORT]: W({tackle:3,delivery:2,gas_a:1,conv_a:1,diner:1,fishmarket:1}),
+  [Z.BEACH]: W({tackle:2,conv_b:1,park_shop:2,cafe:1}),
+  [Z.PARK]: W({park_shop:1}),
+  [Z.FOREST]: W({bugshop:1,park_shop:1}),
+};
+const CHANCE = {[Z.DOWNTOWN]:0.42,[Z.COMMERCIAL]:0.36,[Z.RESIDENTIAL]:0.09,[Z.SUBURB]:0.06,[Z.FARM]:0.035,[Z.PORT]:0.12,[Z.BEACH]:0.1,[Z.PARK]:0.18,[Z.FOREST]:0.01};
+const FIXED = new Map();   // "bi,bj" -> chain
+const keyOf = (bi, bj) => bi + ',' + bj;
+
+// 施設の「正面」：道路のある側（幹線優先）
+function faceOf(bi, bj) {
+  const opts = [
+    ['S', hRoad(bj + 1, bi)], ['N', hRoad(bj, bi)], ['E', vRoad(bi + 1, bj)], ['W', vRoad(bi, bj)],
+  ].filter(o => o[1] > 0).sort((a, b) => b[1] - a[1] || (hash(bi, bj, a[0].charCodeAt(0)) - 0.5));
+  return opts.length ? opts[0][0] : null;
+}
+const facCache = new Map();
+export function facilityAt(bi, bj) {
+  const k = keyOf(bi, bj);
+  if (facCache.has(k)) return facCache.get(k);
+  let chain = FIXED.get(k) || null;
+  const zn = zoneAt(bi, bj);
+  if (!chain && !isWaterZone(zn) && zn !== Z.CAMP && !HOUSE_BLOCKS.has(k)) {
+    const pool = POOL[zn];
+    if (pool && hash(bi, bj, 77) < (CHANCE[zn] || 0)) chain = pool[Math.floor(hash(bi, bj, 78) * pool.length)];
+    if (zn === Z.SUBURB && !chain && L(bj) < -5800 && hash(bi, bj, 79) < 0.08) chain = 'bugshop';
+  }
+  if (zn === Z.CAMP && bi === CAMP.bi && bj === CAMP.bj) chain = 'camp';
+  let f = null;
+  const face = chain ? faceOf(bi, bj) : null;
+  if (chain && face) f = makeFacility(chain, bi, bj, face);
+  facCache.set(k, f);
+  return f;
+}
+const SIZE = { conv:[18,14,6.2], super:[42,30,8], home:[54,38,9], tackle:[16,12,6], fishmarket:[56,26,10], farmstand:[22,14,6], bugshop:[16,12,6], recycle:[30,22,7], cloth:[24,18,8], elec:[44,32,12], drug:[26,20,6], book:[22,16,6], cafe:[14,12,6], burger:[18,14,6], diner:[16,13,6], gas:[16,10,5], dealer:[34,22,8], realty:[14,11,6], cityhall:[60,40,32], delivery:[36,24,9], sento:[20,16,7], hotel:[22,20,34], camp:[12,9,4], kiosk:[8,6,3.6] };
+function makeFacility(chain, bi, bj, face) {
+  const c = CHAINS[chain];
+  const lr = lotRect(bi, bj);
+  let [w, d, h] = SIZE[c.kind] || [18, 14, 6];
+  if (chain === 'capsule') h = 18;
+  const zn = zoneAt(bi, bj);
+  const setback = (zn === Z.DOWNTOWN) ? 2 : (c.kind === 'gas' ? 16 : (['super','home','elec','dealer','recycle','delivery','conv','farmstand','drug'].includes(c.kind) ? 18 : 4));
+  const cx = (lr.x0 + lr.x1) / 2, cz = (lr.z0 + lr.z1) / 2;
+  const alongOff = (hash(bi, bj, 5) - 0.5) * 20;
+  let x, z, rot, ex, ez;
+  // rot: 建物の正面が向く方向（ラジアン、+Z が 0）
+  if (face === 'S') { rot = 0; x = cx + alongOff; z = lr.z1 - setback - d / 2; ex = x; ez = lr.z1 + 1; }
+  if (face === 'N') { rot = Math.PI; x = cx + alongOff; z = lr.z0 + setback + d / 2; ex = x; ez = lr.z0 - 1; }
+  if (face === 'E') { rot = Math.PI / 2; x = lr.x1 - setback - d / 2; z = cz + alongOff; ex = lr.x1 + 1; ez = z; }
+  if (face === 'W') { rot = -Math.PI / 2; x = lr.x0 + setback + d / 2; z = cz + alongOff; ex = lr.x0 - 1; ez = z; }
+  // 正面玄関のすぐ前（入口判定点）
+  const fx = Math.sin(rot), fz = Math.cos(rot);
+  const doorX = x + fx * (d / 2 + 2), doorZ = z + fz * (d / 2 + 2);
+  const rotated = face === 'E' || face === 'W';
+  const bw = rotated ? d : w, bd = rotated ? w : d;
+  return { id: `f${bi}_${bj}`, chain, kind: c.kind, name: c.n, bi, bj, x, z, w, d, h, rot, face, doorX, doorZ, roadX: ex, roadZ: ez,
+    box: { x0: x - bw / 2, x1: x + bw / 2, z0: z - bd / 2, z1: z + bd / 2 } };
+}
+
+// 近くに必ずある施設（スタート地点の周り）
+function placeNear(chain, cbi, cbj, wantZones, startR = 2) {
+  for (let r = startR; r < 40; r++) {
+    const cand = [];
+    for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+      const bi = cbi + di, bj = cbj + dj, k = keyOf(bi, bj), zn = zoneAt(bi, bj);
+      if (FIXED.has(k) || HOUSE_BLOCKS.has(k) || isWaterZone(zn) || zn === Z.CAMP) continue;
+      if (wantZones && !wantZones.includes(zn)) continue;
+      if (!faceOf(bi, bj)) continue;
+      cand.push([bi, bj]);
+    }
+    if (cand.length) { const [bi, bj] = cand[Math.floor(hash(cbi, r, chain.length) * cand.length)]; FIXED.set(keyOf(bi, bj), chain); return [bi, bj]; }
+  }
+  return null;
+}
+// ---- 売っている家の場所 ----
+export const HOUSE_BLOCKS = new Map();   // "bi,bj" -> houseId
+export const HOUSE_LOTS = {};            // houseId -> {bi,bj,x,z,doorX,doorZ}
+function placeHouse(id, cbi, cbj, zones) {
+  for (let r = 2; r < 70; r++) {
+    for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+      const bi = cbi + di, bj = cbj + dj, k = keyOf(bi, bj);
+      if (!zones.includes(zoneAt(bi, bj)) || HOUSE_BLOCKS.has(k) || FIXED.has(k)) continue;
+      const face = faceOf(bi, bj); if (!face) continue;
+      if (hash(bi, bj, id.length * 3) < 0.6) continue;
+      HOUSE_BLOCKS.set(k, id);
+      const lr = lotRect(bi, bj), cx = (lr.x0 + lr.x1) / 2, cz = (lr.z0 + lr.z1) / 2;
+      const off = { S:[0, 1], N:[0, -1], E:[1, 0], W:[-1, 0] }[face];
+      const half = (lr.x1 - lr.x0) / 2;
+      HOUSE_LOTS[id] = { id, bi, bj, face, x: cx, z: cz, doorX: cx + off[0] * (half - 4), doorZ: cz + off[1] * (half - 4), lr };
+      return;
+    }
+  }
+}
+HOUSE_LOTS.tent = { id: 'tent', bi: CAMP.bi, bj: CAMP.bj, x: TENT_POS.x, z: TENT_POS.z, doorX: TENT_POS.x, doorZ: TENT_POS.z + 3.2, face: 'S' };
+placeHouse('apt_1k', CAMP.bi, CAMP.bj - 4, [Z.RESIDENTIAL]);
+placeHouse('kominka', CAMP.bi - 30, CAMP.bj - 20, [Z.FARM]);
+placeHouse('cottage', CAMP.bi + 6, CAMP.bj + 10, [Z.BEACH]);
+placeHouse('mansion_2ldk', 105, 88, [Z.DOWNTOWN]);
+placeHouse('house', CAMP.bi - 8, CAMP.bj - 10, [Z.RESIDENTIAL, Z.SUBURB]);
+placeHouse('tower', 99, 91, [Z.DOWNTOWN]);
+placeHouse('villa', CAMP.bi + 30, CAMP.bj - 40, [Z.SUBURB, Z.RESIDENTIAL]);
+
+// 固定施設：市役所（都心）とスタート地点のまわり
+FIXED.set(keyOf(100, 92), 'cityhall');
+for (const [ch, zs] of [['conv_a'], ['tackle'], ['home_a'], ['super_a'], ['dealer'], ['realty'], ['gas_a'], ['bugshop'], ['farmstand'], ['sento'], ['diner'], ['fishmarket', [Z.PORT]], ['conv_b'], ['recycle'], ['delivery'], ['drug'], ['cloth_a'], ['capsule']]) {
+  placeNear(ch, CAMP.bi, CAMP.bj, zs || null, 2);
+}
+
+// ---- 範囲内の施設を集める ----
+export function facilitiesIn(bi0, bj0, bi1, bj1) {
+  const out = [];
+  for (let bj = Math.max(0, bj0); bj <= Math.min(N - 1, bj1); bj++) for (let bi = Math.max(0, bi0); bi <= Math.min(N - 1, bi1); bi++) {
+    const f = facilityAt(bi, bj); if (f) out.push(f);
+  }
+  return out;
+}
+export function nearestFacilities(x, z, filter, max = 8, radiusBlocks = 40) {
+  const bi = blockOf(x), bj = blockOf(z);
+  const list = facilitiesIn(bi - radiusBlocks, bj - radiusBlocks, bi + radiusBlocks, bj + radiusBlocks).filter(filter);
+  list.forEach(f => f._d = Math.hypot(f.doorX - x, f.doorZ - z));
+  return list.sort((a, b) => a._d - b._d).slice(0, max);
+}
+export function findFacilityById(id) {
+  const m = /^f(\d+)_(\d+)$/.exec(id); if (!m) return null;
+  return facilityAt(+m[1], +m[2]);
+}
+
+// ---- 当たり判定に使う「通れない場所」 ----
+// 水の上（橋以外）
+export function blockedWater(x, z) {
+  const zn = zoneAtPos(x, z);
+  if (zn === Z.POND) {
+    const bi = blockOf(x), bj = blockOf(z), m = 14;
+    return x > L(bi) + m && x < L(bi + 1) - m && z > L(bj) + m && z < L(bj + 1) - m;
+  }
+  if (!isWaterZone(zn)) {
+    // 砂浜から海へは、海岸線より先は入れない
+    return z > coastZ(x) - 2 && zn !== Z.PORT ? true : false;
+  }
+  return !roadAt(x, z);
+}
+export function inBounds(x, z) { return Math.abs(x) < HALF - 120 && Math.abs(z) < HALF - 120; }
+
+// 季節とゾーンから虫・魚の場所の種類
+export function waterKind(x, z) {
+  const zn = zoneAtPos(x, z);
+  if (zn === Z.SEA || zn === Z.PORT || zn === Z.BEACH) return 'sea';
+  if (zn === Z.RIVER) return 'river';
+  if (zn === Z.POND) return 'pond';
+  if (z > coastZ(x) - 10) return 'sea';
+  return null;
+}
+export function bugZone(x, z) {
+  const zn = zoneAtPos(x, z);
+  if (zn === Z.FOREST) return 'forest';
+  if (zn === Z.PARK || zn === Z.CAMP) return 'park';
+  if (zn === Z.FARM || zn === Z.SUBURB) return 'field';
+  // 川の近く
+  for (const [dx, dz] of [[30, 0], [-30, 0], [0, 30], [0, -30]]) if (zoneAtPos(x + dx, z + dz) === Z.RIVER || zoneAtPos(x + dx, z + dz) === Z.POND) return 'river';
+  return null;
+}
+export function isTidalFlat(x, z) {
+  const zn = zoneAtPos(x, z);
+  const c = coastZ(x);
+  return zn === Z.BEACH && z > c - 70 && z < c;
+}
+export function areaName(x, z) {
+  const zn = zoneAtPos(x, z);
+  const bi = blockOf(x), bj = blockOf(z);
+  const towns = ['さくら町','みなと町','ひかり台','あおば','かえで坂','しらかば','ほたる野','つばさ','あさひ','みどり丘','はなみずき','こはる','ゆめが丘','かざぐるま','ひだまり'];
+  const t = towns[(Math.floor(bi / 12) * 7 + Math.floor(bj / 12) * 3) % towns.length];
+  const chome = 1 + (bi + bj) % 5;
+  return `${t}${chome}丁目（${ZONE_NAMES[zn]}）`;
+}

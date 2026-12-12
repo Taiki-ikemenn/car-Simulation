@@ -1,0 +1,409 @@
+// ゲームデータ（すべて架空の店名・車名です）
+// 価格は円。eat=空腹回復, sleep=眠気変化(マイナスで眠気が取れる), mood=気分, hyg=清潔
+
+export const ITEMS = {};
+function add(cat, list) {
+  for (const it of list) { it.cat = cat; ITEMS[it.id] = it; }
+}
+
+// ---- 食べ物（コンビニ・スーパー・飲食店共通の品） ----
+add('food', [
+  {id:'onigiri_sake', n:'おにぎり（鮭）', ic:'onigiri', p:160, eat:18, mood:2},
+  {id:'onigiri_tuna', n:'おにぎり（ツナマヨ）', ic:'onigiri', p:150, eat:18, mood:3},
+  {id:'onigiri_ume', n:'おにぎり（梅）', ic:'onigiri', p:140, eat:16, mood:1},
+  {id:'onigiri_mentai', n:'おにぎり（明太子）', ic:'onigiri', p:180, eat:18, mood:3},
+  {id:'bento_makunouchi', n:'幕の内弁当', ic:'bento', p:598, eat:55, mood:6},
+  {id:'bento_karaage', n:'からあげ弁当', ic:'bento', p:550, eat:58, mood:7},
+  {id:'bento_noriben', n:'のり弁当', ic:'bento', p:430, eat:50, mood:4},
+  {id:'bento_hamburg', n:'ハンバーグ弁当', ic:'bento', p:620, eat:58, mood:8},
+  {id:'sandwich', n:'ミックスサンド', ic:'bread', p:298, eat:24, mood:3},
+  {id:'cupnoodle', n:'カップ麺', ic:'food', p:198, eat:30, mood:4},
+  {id:'melonpan', n:'メロンパン', ic:'bread', p:140, eat:16, mood:4},
+  {id:'karaage_bou', n:'からあげ棒', ic:'food', p:220, eat:14, mood:5},
+  {id:'oden', n:'おでんセット', ic:'food', p:320, eat:28, mood:6},
+  {id:'nikuman', n:'肉まん', ic:'food', p:170, eat:16, mood:4},
+  {id:'coffee_s', n:'ホットコーヒー', ic:'coffee', p:120, eat:2, sleep:-12, mood:3},
+  {id:'tea', n:'緑茶ペットボトル', ic:'bottle', p:150, eat:3, mood:2},
+  {id:'sports', n:'スポーツドリンク', ic:'bottle', p:160, eat:3, mood:2},
+  {id:'energy', n:'エナジードリンク', ic:'bottle', p:230, eat:2, sleep:-30, mood:2},
+  {id:'pudding', n:'とろけるプリン', ic:'food', p:180, eat:8, mood:8},
+  {id:'icecream', n:'バニラアイス', ic:'food', p:150, eat:6, mood:8},
+  {id:'chips', n:'ポテトチップス', ic:'food', p:160, eat:8, mood:6},
+  {id:'choco', n:'板チョコ', ic:'food', p:120, eat:6, mood:6},
+  {id:'salad', n:'グリーンサラダ', ic:'leaf', p:328, eat:12, mood:3, hyg:0},
+  {id:'yakisoba', n:'ソース焼きそば', ic:'food', p:450, eat:45, mood:5},
+  {id:'pasta_c', n:'たらこパスタ', ic:'food', p:480, eat:45, mood:5},
+  {id:'gyudon_c', n:'牛丼（コンビニ）', ic:'bento', p:520, eat:52, mood:5},
+  {id:'dorayaki', n:'どら焼き', ic:'food', p:160, eat:10, mood:6},
+  {id:'daifuku', n:'いちご大福', ic:'food', p:210, eat:10, mood:7},
+  {id:'milk_tea', n:'ミルクティー', ic:'bottle', p:160, eat:4, mood:3},
+  {id:'water', n:'天然水', ic:'drop', p:110, eat:2, mood:1},
+  // スーパーの惣菜・食材
+  {id:'croquette', n:'コロッケ（惣菜）', ic:'food', p:98, eat:12, mood:3},
+  {id:'sushi_pack', n:'にぎり寿司パック', ic:'fish', p:698, eat:45, mood:10},
+  {id:'tonkatsu', n:'ロースかつ（惣菜）', ic:'food', p:398, eat:30, mood:6},
+  {id:'bread_loaf', n:'食パン', ic:'bread', p:180, eat:20, mood:2, ing:1},
+  {id:'banana', n:'バナナ', ic:'apple', p:158, eat:14, mood:3},
+  {id:'apple', n:'りんご', ic:'apple', p:198, eat:12, mood:4},
+  {id:'mikan', n:'みかん（袋）', ic:'apple', p:398, eat:14, mood:5},
+  {id:'yogurt', n:'ヨーグルト', ic:'food', p:158, eat:8, mood:3},
+  {id:'juice', n:'オレンジジュース', ic:'bottle', p:198, eat:6, mood:4},
+  {id:'udon_frozen', n:'冷凍うどん5玉', ic:'food', p:248, eat:40, mood:3, ing:1},
+  {id:'gyoza_frozen', n:'冷凍ぎょうざ', ic:'food', p:248, eat:30, mood:5, ing:1},
+  {id:'pasta_big', n:'大容量パスタ1kg', ic:'food', p:298, eat:45, mood:3, ing:1},
+  {id:'wagyu', n:'黒毛和牛ステーキ', ic:'food', p:3980, eat:60, mood:25, ing:1},
+  {id:'fruit_set', n:'フルーツ盛り合わせ', ic:'apple', p:2480, eat:25, mood:18},
+  {id:'melon', n:'マスクメロン', ic:'apple', p:4980, eat:30, mood:22},
+  {id:'cheese', n:'カマンベールチーズ', ic:'food', p:780, eat:12, mood:8},
+  {id:'eel', n:'うなぎの蒲焼き', ic:'fish', p:1980, eat:40, mood:16},
+  // 飲食店メニュー
+  {id:'cafe_latte', n:'カフェラテ', ic:'coffee', p:480, eat:4, sleep:-15, mood:8},
+  {id:'cake', n:'ショートケーキ', ic:'food', p:520, eat:14, mood:12},
+  {id:'cafe_sand', n:'クラブハウスサンド', ic:'bread', p:780, eat:35, mood:9},
+  {id:'pancake', n:'ふわふわパンケーキ', ic:'food', p:980, eat:30, mood:15},
+  {id:'burger', n:'チーズバーガー', ic:'food', p:390, eat:28, mood:6},
+  {id:'fries', n:'フライドポテト', ic:'food', p:290, eat:16, mood:5},
+  {id:'burger_set', n:'バーガーセット', ic:'food', p:750, eat:50, mood:9},
+  {id:'teishoku', n:'しょうが焼き定食', ic:'bento', p:850, eat:70, mood:10},
+  {id:'ramen', n:'しょうゆラーメン', ic:'food', p:880, eat:60, mood:11},
+  {id:'curry', n:'カツカレー', ic:'food', p:950, eat:70, mood:10},
+  {id:'sushi_set', n:'特上寿司', ic:'fish', p:2800, eat:60, mood:22},
+  {id:'yakiniku', n:'焼肉食べ放題', ic:'flame', p:3800, eat:100, mood:30},
+  {id:'gyudon', n:'牛丼（並）', ic:'bento', p:460, eat:55, mood:6},
+]);
+
+// ---- 食材（家のキッチンで料理） ----
+add('ingredient', [
+  {id:'rice', n:'お米 5kg', ic:'onigiri', p:2280, uses:20},
+  {id:'egg', n:'たまご 10個', ic:'food', p:268, uses:10},
+  {id:'milk', n:'牛乳', ic:'bottle', p:228, uses:4},
+  {id:'pork', n:'豚こま肉', ic:'food', p:398, uses:2},
+  {id:'chicken', n:'鶏もも肉', ic:'food', p:348, uses:2},
+  {id:'beef', n:'牛こま肉', ic:'food', p:598, uses:2},
+  {id:'salmon', n:'鮭の切り身', ic:'fish', p:358, uses:2},
+  {id:'cabbage', n:'キャベツ', ic:'leaf', p:198, uses:4},
+  {id:'carrot', n:'にんじん', ic:'sprout', p:138, uses:3},
+  {id:'onion', n:'たまねぎ', ic:'seed', p:168, uses:3},
+  {id:'potato', n:'じゃがいも', ic:'seed', p:198, uses:3},
+  {id:'tomato', n:'トマト', ic:'apple', p:248, uses:2},
+  {id:'tofu', n:'とうふ', ic:'box', p:88, uses:1},
+  {id:'miso', n:'みそ', ic:'box', p:298, uses:10},
+  {id:'curry_roux', n:'カレールー', ic:'box', p:228, uses:2},
+  {id:'noodle', n:'中華めん', ic:'food', p:158, uses:1},
+  {id:'natto', n:'なっとう', ic:'box', p:98, uses:3},
+]);
+
+// ---- 料理レシピ（家のコンロ） ----
+export const RECIPES = [
+  {id:'r_tkg', n:'たまごかけごはん', need:{rice:1, egg:1}, eat:35, mood:6, min:5},
+  {id:'r_miso', n:'みそ汁とごはん', need:{rice:1, miso:1, tofu:1}, eat:45, mood:9, min:15},
+  {id:'r_curry', n:'手作りカレー', need:{rice:1, curry_roux:1, potato:1, carrot:1, onion:1, pork:1}, eat:85, mood:20, min:40},
+  {id:'r_yasaiitame', n:'野菜炒め定食', need:{rice:1, cabbage:1, carrot:1, pork:1}, eat:70, mood:14, min:20},
+  {id:'r_oyakodon', n:'親子丼', need:{rice:1, chicken:1, egg:1, onion:1}, eat:75, mood:16, min:20},
+  {id:'r_gyudon', n:'手作り牛丼', need:{rice:1, beef:1, onion:1}, eat:75, mood:15, min:20},
+  {id:'r_salmon', n:'焼き鮭定食', need:{rice:1, salmon:1, miso:1}, eat:70, mood:15, min:20},
+  {id:'r_ramen', n:'おうちラーメン', need:{noodle:1, egg:1, cabbage:1}, eat:60, mood:12, min:15},
+  {id:'r_omurice', n:'オムライス', need:{rice:1, egg:1, chicken:1, tomato:1}, eat:75, mood:18, min:25},
+  {id:'r_steak', n:'和牛ステーキ', need:{wagyu:1, rice:1}, eat:85, mood:35, min:20},
+  {id:'r_natto', n:'なっとうごはん', need:{rice:1, natto:1}, eat:38, mood:5, min:3},
+  {id:'r_udon', n:'かけうどん', need:{udon_frozen:1}, eat:45, mood:7, min:8},
+  {id:'r_gyoza', n:'焼きぎょうざ', need:{gyoza_frozen:1, rice:1}, eat:60, mood:12, min:12},
+  {id:'r_pasta', n:'トマトパスタ', need:{pasta_big:1, tomato:1, onion:1}, eat:65, mood:13, min:15},
+  {id:'r_toast', n:'チーズトースト', need:{bread_loaf:1, cheese:1}, eat:30, mood:9, min:5},
+  {id:'r_fishset', n:'釣った魚の塩焼き', need:{rice:1, anyfish:1}, eat:65, mood:20, min:20},
+];
+
+// ---- 道具 ----
+add('tool', [
+  {id:'fishing_set', n:'釣りセット', ic:'rod', p:0, nosell:1, desc:'最初から持っている釣りセット。お店では買えません'},
+  {id:'hoe', n:'クワ', ic:'hoe', p:1980, desc:'畑をたがやします'},
+  {id:'can', n:'じょうろ', ic:'drop', p:780, desc:'作物に水をあげます'},
+  {id:'bugnet', n:'虫取り網', ic:'net', p:980, desc:'虫を捕まえます（かんたん）'},
+  {id:'bugcage', n:'虫かご', ic:'box', p:680, desc:'虫を入れておけます（なくても捕まえられます）'},
+  {id:'rake', n:'潮干狩り用の熊手', ic:'shell', p:580, desc:'砂浜で貝をほります'},
+  {id:'bucket', n:'バケツ', ic:'bucket', p:398, desc:'貝や魚を入れて運びます'},
+  {id:'shovel', n:'スコップ', ic:'shovel', p:1280, desc:'たくさんの貝を一度にほれます'},
+  {id:'fertilizer', n:'肥料', ic:'sprout', p:698, use:1, desc:'作物の成長が少し早くなります'},
+  {id:'bait', n:'釣りエサ（イソメ）', ic:'bug', p:330, use:1, desc:'魚がかかりやすくなります（10回分）'},
+  {id:'lure', n:'ルアーセット', ic:'fish', p:1480, desc:'大物が少しかかりやすくなります'},
+  {id:'cooler', n:'クーラーボックス', ic:'box', p:2980, desc:'魚が高く売れるようになります（鮮度キープ）'},
+  {id:'lantern', n:'LEDランタン', ic:'bulb', p:2980, desc:'夜の虫取りで虫が見つけやすくなります'},
+  {id:'toolkit', n:'カー用品工具セット', ic:'wrench', p:3980, desc:'車の調子を少し回復します'},
+  {id:'detergent', n:'洗たく洗剤', ic:'washer', p:398, use:1, desc:'洗濯機で使います（20回分）'},
+  {id:'shampoo', n:'シャンプー', ic:'hygiene', p:598, use:1, desc:'お風呂の気分アップが大きくなります'},
+  {id:'bathsalt', n:'入浴剤', ic:'bath', p:298, use:1, desc:'お風呂で気分が大きく上がります'},
+  {id:'umbrella', n:'ビニール傘', ic:'rain', p:550, desc:'雨の日に気分が下がりにくくなります'},
+  {id:'sleepingbag', n:'高級寝袋', ic:'bed', p:4980, desc:'テントでもぐっすり眠れます'},
+  {id:'game_console', n:'ゲーム機', ic:'gamepad', p:32980, desc:'家で遊ぶと気分が大きく上がります'},
+  {id:'earphones', n:'ワイヤレスイヤホン', ic:'music', p:3980, desc:'運転中の気分が上がりやすくなります'},
+  {id:'camera_lens', n:'カメラレンズ', ic:'camera', p:12800, desc:'カメラアプリで望遠ができるようになります'},
+  {id:'novel', n:'小説', ic:'book', p:1200, desc:'家で読むと気分が上がります'},
+  {id:'magazine', n:'車の雑誌', ic:'book', p:680, desc:'読むと気分が上がります'},
+  {id:'fish_book', n:'さかな図鑑', ic:'book', p:2200, desc:'釣れた魚の説明が見られます'},
+  {id:'bug_book', n:'こんちゅう図鑑', ic:'book', p:2200, desc:'捕まえた虫の説明が見られます'},
+  {id:'flower_bouquet', n:'花束', ic:'flower', p:1650, desc:'NPCにプレゼントすると仲良くなれます'},
+  {id:'gift_sweets', n:'菓子折り', ic:'gift', p:1080, desc:'NPCにプレゼントすると仲良くなれます'},
+]);
+
+// ---- 種 ----
+export const CROPS = {
+  cabbage_s:  {n:'キャベツ', seed:198, days:5, yield:2, sell:180, color:0x8fd14f},
+  tomato_s:   {n:'トマト', seed:298, days:6, yield:5, sell:90, color:0xe0412e},
+  eggplant_s: {n:'ナス', seed:298, days:6, yield:4, sell:80, color:0x5b2a86},
+  cucumber_s: {n:'きゅうり', seed:248, days:4, yield:5, sell:60, color:0x3f9b3a},
+  potato_s:   {n:'じゃがいも', seed:398, days:7, yield:6, sell:70, color:0xc9a265},
+  corn_s:     {n:'とうもろこし', seed:298, days:7, yield:3, sell:160, color:0xf2d43b},
+  strawberry_s:{n:'いちご', seed:498, days:8, yield:8, sell:90, color:0xf03e5a},
+  sunflower_s:{n:'ひまわり', seed:198, days:6, yield:1, sell:400, color:0xffc91f},
+  radish_s:   {n:'ダイコン', seed:198, days:5, yield:1, sell:260, color:0xf3f3ee},
+  rice_s:     {n:'お米（苗）', seed:598, days:10, yield:4, sell:420, color:0xd8c46a},
+  carrot_s:   {n:'にんじん', seed:198, days:5, yield:4, sell:70, color:0xf08a24},
+  watermelon_s:{n:'スイカ', seed:598, days:9, yield:1, sell:1500, color:0x2f8f3a},
+  pumpkin_s:  {n:'かぼちゃ', seed:398, days:8, yield:2, sell:380, color:0xe58a1a},
+  edamame_s:  {n:'えだまめ', seed:248, days:5, yield:3, sell:150, color:0x7fbf3f},
+};
+add('seed', Object.entries(CROPS).map(([id,c]) => ({id, n:c.n+'の種', ic:'seed', p:c.seed})));
+add('crop', Object.entries(CROPS).map(([id,c]) => ({id:id.replace('_s','_c'), n:c.n, ic:'sprout', p:Math.round(c.sell*1.6), sell:c.sell})));
+
+// ---- 魚 ----
+// w: 'sea'|'river'|'pond'  t: 'day'|'night'|'any'  s: 季節(1春2夏3秋4冬, 0=通年)
+export const FISH = [
+  {id:'aji', n:'アジ', w:'sea', t:'any', s:0, r:30, sell:120, cm:[15,30]},
+  {id:'saba', n:'サバ', w:'sea', t:'day', s:3, r:22, sell:180, cm:[25,40]},
+  {id:'iwashi', n:'イワシ', w:'sea', t:'any', s:0, r:30, sell:60, cm:[10,20]},
+  {id:'kasago', n:'カサゴ', w:'sea', t:'night', s:0, r:14, sell:450, cm:[15,28]},
+  {id:'mebaru', n:'メバル', w:'sea', t:'night', s:1, r:12, sell:380, cm:[15,30]},
+  {id:'suzuki', n:'スズキ', w:'sea', t:'any', s:0, r:8, sell:900, cm:[40,90]},
+  {id:'kurodai', n:'クロダイ', w:'sea', t:'any', s:0, r:6, sell:1200, cm:[30,55]},
+  {id:'madai', n:'マダイ', w:'sea', t:'day', s:1, r:4, sell:2500, cm:[35,70]},
+  {id:'hirame', n:'ヒラメ', w:'sea', t:'any', s:4, r:4, sell:2200, cm:[40,80]},
+  {id:'karei', n:'カレイ', w:'sea', t:'day', s:4, r:10, sell:600, cm:[20,40]},
+  {id:'tachiuo', n:'タチウオ', w:'sea', t:'night', s:3, r:7, sell:800, cm:[70,120]},
+  {id:'ika', n:'アオリイカ', w:'sea', t:'night', s:3, r:7, sell:700, cm:[20,40]},
+  {id:'tako', n:'マダコ', w:'sea', t:'day', s:2, r:6, sell:1000, cm:[30,60]},
+  {id:'buri', n:'ブリ', w:'sea', t:'day', s:4, r:2, sell:3000, cm:[70,100]},
+  {id:'maguro', n:'クロマグロ', w:'sea', t:'day', s:0, r:0.4, sell:15000, cm:[100,200]},
+  {id:'fugu', n:'クサフグ', w:'sea', t:'any', s:0, r:12, sell:30, cm:[10,20]},
+  {id:'hata', n:'キジハタ', w:'sea', t:'night', s:2, r:3, sell:1800, cm:[25,45]},
+  {id:'oikawa', n:'オイカワ', w:'river', t:'day', s:0, r:28, sell:60, cm:[8,15]},
+  {id:'ugui', n:'ウグイ', w:'river', t:'any', s:0, r:22, sell:80, cm:[15,30]},
+  {id:'ayu', n:'アユ', w:'river', t:'day', s:2, r:10, sell:500, cm:[15,25]},
+  {id:'yamame', n:'ヤマメ', w:'river', t:'day', s:1, r:7, sell:700, cm:[15,30]},
+  {id:'iwana', n:'イワナ', w:'river', t:'day', s:3, r:5, sell:800, cm:[20,40]},
+  {id:'nijimasu', n:'ニジマス', w:'river', t:'any', s:0, r:12, sell:400, cm:[25,45]},
+  {id:'namazu', n:'ナマズ', w:'river', t:'night', s:2, r:8, sell:600, cm:[30,70]},
+  {id:'unagi', n:'ウナギ', w:'river', t:'night', s:2, r:3, sell:2500, cm:[40,80]},
+  {id:'koi', n:'コイ', w:'pond', t:'any', s:0, r:20, sell:300, cm:[30,80]},
+  {id:'funa', n:'フナ', w:'pond', t:'any', s:0, r:26, sell:100, cm:[15,30]},
+  {id:'bass', n:'ブラックバス', w:'pond', t:'any', s:0, r:14, sell:500, cm:[25,55]},
+  {id:'gill', n:'ブルーギル', w:'pond', t:'day', s:0, r:22, sell:40, cm:[10,20]},
+  {id:'zarigani', n:'アメリカザリガニ', w:'pond', t:'any', s:2, r:16, sell:50, cm:[8,14]},
+  {id:'raigyo', n:'ライギョ', w:'pond', t:'day', s:2, r:4, sell:900, cm:[50,90]},
+  {id:'boots', n:'古い長ぐつ', w:'any', t:'any', s:0, r:3, sell:0, junk:1},
+  {id:'can_junk', n:'空き缶', w:'any', t:'any', s:0, r:3, sell:10, junk:1},
+];
+add('fish', FISH.map(f => ({id:'f_'+f.id, n:f.n, ic:f.junk?'trash':'fish', p:f.sell*2, sell:f.sell})));
+
+// ---- 貝・磯の生き物（潮干狩り） ----
+export const CLAMS = [
+  {id:'asari', n:'アサリ', r:55, sell:30},
+  {id:'hamaguri', n:'ハマグリ', r:12, sell:150},
+  {id:'mategai', n:'マテガイ', r:12, sell:80},
+  {id:'bakagai', n:'バカガイ', r:10, sell:60},
+  {id:'kani', n:'コメツキガニ', r:8, sell:40},
+  {id:'sakuragai', n:'サクラガイ', r:3, sell:300},
+  {id:'stone', n:'きれいな小石', r:6, sell:5},
+];
+add('clam', CLAMS.map(c => ({id:'c_'+c.id, n:c.n, ic:'shell', p:c.sell*2, sell:c.sell})));
+
+// ---- 虫 ----
+// z: 'forest'|'park'|'field'|'river'  t, s は魚と同じ
+export const BUGS = [
+  {id:'kabuto', n:'カブトムシ', z:'forest', t:'night', s:2, r:10, sell:800, col:0x4a2a12, k:'beetle'},
+  {id:'nokogiri', n:'ノコギリクワガタ', z:'forest', t:'night', s:2, r:8, sell:1200, col:0x5a2e10, k:'stag'},
+  {id:'miyama', n:'ミヤマクワガタ', z:'forest', t:'any', s:2, r:5, sell:1800, col:0x3d2a18, k:'stag'},
+  {id:'ookuwa', n:'オオクワガタ', z:'forest', t:'night', s:2, r:1, sell:8000, col:0x111111, k:'stag'},
+  {id:'kanabun', n:'カナブン', z:'forest', t:'day', s:2, r:14, sell:60, col:0x2f6b3a, k:'beetle'},
+  {id:'tamamushi', n:'タマムシ', z:'forest', t:'day', s:2, r:3, sell:900, col:0x1fa36a, k:'beetle'},
+  {id:'monshiro', n:'モンシロチョウ', z:'field', t:'day', s:1, r:25, sell:30, col:0xf6f6f0, k:'butterfly'},
+  {id:'ageha', n:'アゲハチョウ', z:'park', t:'day', s:2, r:12, sell:120, col:0xf2d23b, k:'butterfly'},
+  {id:'oomurasaki', n:'オオムラサキ', z:'forest', t:'day', s:2, r:3, sell:1500, col:0x5b3aa8, k:'butterfly'},
+  {id:'aburazemi', n:'アブラゼミ', z:'park', t:'day', s:2, r:24, sell:40, col:0x6b4a2a, k:'cicada'},
+  {id:'minmin', n:'ミンミンゼミ', z:'park', t:'day', s:2, r:16, sell:60, col:0x3a6b4a, k:'cicada'},
+  {id:'shiokara', n:'シオカラトンボ', z:'river', t:'day', s:2, r:18, sell:50, col:0x7fa8d8, k:'dragonfly'},
+  {id:'oniyanma', n:'オニヤンマ', z:'river', t:'day', s:2, r:4, sell:600, col:0x1c1c1c, k:'dragonfly'},
+  {id:'akatombo', n:'アキアカネ', z:'field', t:'day', s:3, r:20, sell:60, col:0xd8402a, k:'dragonfly'},
+  {id:'batta', n:'トノサマバッタ', z:'field', t:'day', s:0, r:22, sell:30, col:0x6f9b35, k:'grasshopper'},
+  {id:'kamakiri', n:'オオカマキリ', z:'field', t:'day', s:3, r:9, sell:150, col:0x5fa040, k:'mantis'},
+  {id:'tentou', n:'ナナホシテントウ', z:'park', t:'day', s:1, r:18, sell:40, col:0xe22a2a, k:'ladybug'},
+  {id:'hotaru', n:'ゲンジボタル', z:'river', t:'night', s:2, r:10, sell:300, col:0xd8ff6a, k:'firefly'},
+  {id:'koorogi', n:'エンマコオロギ', z:'field', t:'night', s:3, r:20, sell:30, col:0x2a1a10, k:'grasshopper'},
+  {id:'suzumushi', n:'スズムシ', z:'park', t:'night', s:3, r:10, sell:200, col:0x2a2010, k:'grasshopper'},
+  {id:'kirigirisu', n:'キリギリス', z:'field', t:'day', s:2, r:8, sell:180, col:0x4f8a2a, k:'grasshopper'},
+  {id:'dango', n:'ダンゴムシ', z:'park', t:'any', s:0, r:20, sell:10, col:0x555560, k:'ladybug'},
+];
+add('bug', BUGS.map(b => ({id:'b_'+b.id, n:b.n, ic:'bug', p:b.sell*2, sell:b.sell})));
+
+// ---- 服（コーデ） ----
+const COLORS = [['ホワイト',0xf4f4f0],['ブラック',0x26262a],['ネイビー',0x23345e],['レッド',0xd83a3a],['オレンジ',0xff9f2d],['イエロー',0xf2d23b],['ミント',0x7fd8b8],['スカイ',0x7fbfff],['ピンク',0xf7a6c4],['ラベンダー',0xb9a3e8],['ベージュ',0xd9c4a0],['カーキ',0x7a7a4a],['ブラウン',0x7a4a2a],['グレー',0x8a8a92]];
+export const CLOTHES = [];
+for (const [slot, label, base] of [['top','Tシャツ',1990],['top2','パーカー',3990],['bottom','パンツ',2990],['hat','キャップ',1990],['shoes','スニーカー',4990]]) {
+  for (const [cn, col] of COLORS) {
+    const id = `cl_${slot}_${col.toString(16)}`;
+    const s = slot === 'top2' ? 'top' : slot;
+    CLOTHES.push({id, n:`${cn}の${label}`, slot:s, col, style: slot === 'top2' ? 'hoodie' : 'basic'});
+    ITEMS[id] = {id, n:`${cn}の${label}`, ic: s==='hat'?'hat':s==='shoes'?'walk':'shirt', p: base, cat:'clothes', slot:s, col, style: slot==='top2'?'hoodie':'basic'};
+  }
+}
+
+// ---- 店（チェーンごとに品ぞろえが違います） ----
+// kind: 施設の種類。job: バイトの種類。buy: 売っている物。sell: 買い取る物のカテゴリ
+export const CHAINS = {
+  conv_a: {kind:'conv', n:'まいにちマート', color:'#2f9e6a', sub:'24時間営業', ic:'store', job:'register', wage:1150,
+    buy:['onigiri_sake','onigiri_tuna','onigiri_mentai','bento_karaage','bento_hamburg','sandwich','cupnoodle','karaage_bou','nikuman','coffee_s','tea','energy','pudding','icecream','chips','water','umbrella','magazine','gift_sweets']},
+  conv_b: {kind:'conv', n:'ルミナスストア', color:'#2b6fd6', sub:'からあげが自慢', ic:'store', job:'register', wage:1160,
+    buy:['onigiri_ume','onigiri_tuna','bento_makunouchi','bento_noriben','yakisoba','pasta_c','oden','melonpan','coffee_s','milk_tea','sports','choco','dorayaki','daifuku','icecream','water','umbrella','novel']},
+  conv_c: {kind:'conv', n:'こもれびストア', color:'#e0742a', sub:'できたてのお弁当', ic:'store', job:'register', wage:1140,
+    buy:['onigiri_sake','onigiri_ume','gyudon_c','bento_hamburg','salad','sandwich','cupnoodle','nikuman','oden','coffee_s','tea','energy','pudding','chips','choco','water','umbrella']},
+  super_a: {kind:'super', n:'やさいの森', color:'#4caf50', sub:'新鮮な野菜と食材', ic:'cart', job:'sort', wage:1100,
+    buy:['rice','egg','milk','pork','chicken','beef','salmon','cabbage','carrot','onion','potato','tomato','tofu','miso','curry_roux','noodle','natto','bread_loaf','banana','apple','yogurt','juice','croquette','tonkatsu','sushi_pack'], sellCat:['crop']},
+  super_b: {kind:'super', n:'ドカ盛り業務スーパー', color:'#c62828', sub:'大容量でお得', ic:'cart', job:'sort', wage:1120,
+    buy:['rice','egg','pork','chicken','udon_frozen','gyoza_frozen','pasta_big','cabbage','onion','potato','tofu','curry_roux','noodle','croquette','juice','water','chips'], disc:0.88},
+  super_c: {kind:'super', n:'グランマルシェ', color:'#6d4c41', sub:'こだわりの高級食材', ic:'cart', job:'register', wage:1200,
+    buy:['wagyu','fruit_set','melon','cheese','eel','salmon','beef','egg','milk','tomato','sushi_pack','bread_loaf','apple','mikan','yogurt','juice','flower_bouquet','gift_sweets'], prem:1.15},
+  home_a: {kind:'home', n:'ドッシリホーム', color:'#ef6c00', sub:'ホームセンター', ic:'hammer', job:'sort', wage:1120,
+    buy:['hoe','can','bugnet','bugcage','rake','bucket','shovel','fertilizer','bait','lantern','toolkit','detergent','umbrella','sleepingbag', ...Object.keys(CROPS)]},
+  home_b: {kind:'home', n:'くらしのDIY館', color:'#00897b', sub:'園芸と工具の専門店', ic:'hammer', job:'sort', wage:1100,
+    buy:['hoe','can','fertilizer','rake','bucket','shovel','bugnet','toolkit','detergent','shampoo','bathsalt', 'tomato_s','cucumber_s','eggplant_s','strawberry_s','watermelon_s','pumpkin_s','edamame_s','sunflower_s','rice_s']},
+  tackle: {kind:'tackle', n:'つりぐのウミネコ', color:'#0277bd', sub:'釣具店', ic:'rod', job:'register', wage:1080,
+    buy:['bait','lure','cooler','bucket','rake','fish_book'], sellCat:['fish']},
+  fishmarket: {kind:'fishmarket', n:'みなと魚市場', color:'#01579b', sub:'魚と貝を高く買い取ります', ic:'fish', job:'sort', wage:1250,
+    buy:['salmon','sushi_pack','eel'], sellCat:['fish','clam'], sellBonus:1.15},
+  farmstand: {kind:'farmstand', n:'JAこしがや直売所', color:'#689f38', sub:'作物を買い取ります・畑レンタル', ic:'sprout', job:'sort', wage:1100,
+    buy:['cabbage','carrot','tomato','potato','onion','rice', ...Object.keys(CROPS).slice(0,6)], sellCat:['crop'], sellBonus:1.2},
+  bugshop: {kind:'bugshop', n:'むしむしハウス', color:'#8d6e63', sub:'昆虫ショップ・虫の買い取り', ic:'bug', job:'register', wage:1050,
+    buy:['bugnet','bugcage','lantern','bug_book'], sellCat:['bug'], sellBonus:1.1},
+  recycle: {kind:'recycle', n:'もったいないリサイクル', color:'#546e7a', sub:'なんでも買い取ります（少し安め）', ic:'sell', job:'sort', wage:1050,
+    buy:['magazine','novel','umbrella','game_console'], sellCat:['fish','clam','bug','crop','tool','clothes'], sellBonus:0.6},
+  cloth_a: {kind:'cloth', n:'ゆるっとウェア', color:'#ad1457', sub:'ベーシック服', ic:'shirt', job:'sort', wage:1100, buyCat:'clothes_a'},
+  cloth_b: {kind:'cloth', n:'STREET PARADE', color:'#283593', sub:'ストリート服', ic:'hat', job:'register', wage:1120, buyCat:'clothes_b'},
+  elec: {kind:'elec', n:'デンキのヒカリ', color:'#fbc02d', sub:'家電量販店', ic:'plug', job:'register', wage:1150,
+    buy:['game_console','earphones','camera_lens','lantern']},
+  drug: {kind:'drug', n:'すこやかドラッグ', color:'#7cb342', sub:'ドラッグストア', ic:'pill', job:'register', wage:1120,
+    buy:['energy','sports','water','shampoo','bathsalt','detergent','chips','choco','yogurt','juice']},
+  book: {kind:'book', n:'ほんのいずみ書店', color:'#5d4037', sub:'本屋さん', ic:'book', job:'sort', wage:1050,
+    buy:['novel','magazine','fish_book','bug_book']},
+  cafe: {kind:'cafe', n:'カフェ ふわり', color:'#8d6e63', sub:'カフェ', ic:'coffee', job:'recipe', wage:1180,
+    buy:['cafe_latte','cake','cafe_sand','pancake','coffee_s']},
+  burger: {kind:'burger', n:'もぐもぐバーガー', color:'#e53935', sub:'ファストフード', ic:'food', job:'recipe', wage:1130,
+    buy:['burger','fries','burger_set','juice','icecream']},
+  diner: {kind:'diner', n:'まんぷく食堂', color:'#f57c00', sub:'定食屋', ic:'bento', job:'recipe', wage:1200,
+    buy:['teishoku','curry','gyudon','ramen']},
+  ramen: {kind:'diner', n:'らーめん ゆげ', color:'#bf360c', sub:'ラーメン店', ic:'food', job:'recipe', wage:1180, buy:['ramen','gyudon']},
+  sushi: {kind:'diner', n:'回転すし まわる海', color:'#0288d1', sub:'寿司', ic:'fish', job:'recipe', wage:1250, buy:['sushi_set','sushi_pack']},
+  yakiniku: {kind:'diner', n:'焼肉 じゅうじゅう', color:'#4e342e', sub:'焼肉店', ic:'flame', job:'recipe', wage:1300, buy:['yakiniku']},
+  gas_a: {kind:'gas', n:'ハヤテ石油', color:'#d32f2f', sub:'ガソリンスタンド', ic:'fuel', job:'fuel', wage:1200, buy:[]},
+  gas_b: {kind:'gas', n:'みどりエネルギー', color:'#388e3c', sub:'ガソリン・EV充電', ic:'fuel', job:'fuel', wage:1180, buy:[]},
+  dealer: {kind:'dealer', n:'カーランド', color:'#37474f', sub:'新車・中古車ディーラー', ic:'car', job:'register', wage:1300, buy:[]},
+  realty: {kind:'realty', n:'すまいる不動産', color:'#00796b', sub:'家の購入・賃貸', ic:'house', buy:[]},
+  cityhall: {kind:'cityhall', n:'しやくしょ（市役所）', color:'#455a64', sub:'税金・料金の確認', ic:'bank', buy:[]},
+  delivery: {kind:'delivery', n:'はやぶさ宅配', color:'#1565c0', sub:'配達ドライバー募集中', ic:'truck', job:'drive', wage:1500, buy:[]},
+  pizza: {kind:'delivery', n:'ピザ・マルゲリ', color:'#c62828', sub:'ピザ配達', ic:'food', job:'drive', wage:1300, buy:['burger_set']},
+  sento: {kind:'sento', n:'銭湯 まつのゆ', color:'#3949ab', sub:'銭湯（520円）', ic:'bath', job:'sort', wage:1080, buy:[]},
+  capsule: {kind:'hotel', n:'カプセルホテル ねむり', color:'#5e35b1', sub:'一晩 3,500円', ic:'bed', job:'register', wage:1150, buy:[]},
+  hotel: {kind:'hotel', n:'シティホテル ルナ', color:'#4527a0', sub:'一晩 12,000円', ic:'bed', job:'register', wage:1250, buy:[]},
+  camp: {kind:'camp', n:'かわらキャンプ場', color:'#558b2f', sub:'テントが張れます', ic:'tent', buy:['bait','water','onigiri_sake','cupnoodle']},
+  park_shop: {kind:'kiosk', n:'こうえん売店', color:'#9e9d24', sub:'売店', ic:'store', job:'register', wage:1050, buy:['icecream','water','tea','dorayaki','bugnet']},
+};
+// 服屋の品ぞろえ
+CHAINS.cloth_a.buy = CLOTHES.filter((c,i) => c.style==='basic' && (c.slot==='top'||c.slot==='bottom')).map(c=>c.id);
+CHAINS.cloth_b.buy = CLOTHES.filter(c => c.style==='hoodie' || c.slot==='hat' || c.slot==='shoes').map(c=>c.id);
+
+// ---- 車 ----
+// spd: 最高速km/h, acc: 0-100加速の目安(秒), fuel: タンクL, eff: 燃費km/L, type: モデル形状
+export const CARS = [
+  {id:'bicycle', n:'ママチャリ', maker:'サイクルハウス', p:19800, spd:28, acc:12, fuel:0, eff:0, type:'bicycle', seats:1, desc:'燃料いらず。のんびり移動'},
+  {id:'poko_used', n:'ポコ（中古・10年落ち）', maker:'ミナト自動車', p:380000, spd:120, acc:16, fuel:30, eff:18, type:'kei', seats:4, used:1, desc:'お手頃な中古の軽自動車'},
+  {id:'leafy_used', n:'リーフィ（中古）', maker:'ソラ自動車', p:520000, spd:150, acc:13, fuel:40, eff:17, type:'compact', seats:5, used:1, desc:'走りやすい中古コンパクト'},
+  {id:'hakobi', n:'ハコビ（軽トラ）', maker:'ミナト自動車', p:980000, spd:115, acc:17, fuel:34, eff:16, type:'kei_truck', seats:2, desc:'荷台つき。農業のおともに'},
+  {id:'poko', n:'ポコ', maker:'ミナト自動車', p:1380000, spd:130, acc:14, fuel:27, eff:24, type:'kei', seats:4, desc:'丸くてかわいい軽自動車'},
+  {id:'leafy', n:'リーフィ', maker:'ソラ自動車', p:1890000, spd:170, acc:11, fuel:40, eff:21, type:'compact', seats:5, desc:'街乗りにちょうどいいコンパクトカー'},
+  {id:'altis', n:'アルティス', maker:'ソラ自動車', p:3200000, spd:200, acc:8.5, fuel:50, eff:16, type:'sedan', seats:5, desc:'上品なセダン'},
+  {id:'famiel', n:'ファミール', maker:'カエデモーターズ', p:3480000, spd:175, acc:10.5, fuel:55, eff:14, type:'minivan', seats:7, desc:'家族みんなで乗れるミニバン'},
+  {id:'landhawk', n:'ランドホーク', maker:'カエデモーターズ', p:4280000, spd:190, acc:9, fuel:60, eff:12, type:'suv', seats:5, desc:'力強いSUV'},
+  {id:'volte', n:'ボルテ（電気自動車）', maker:'ヒカリEV', p:4800000, spd:180, acc:6.5, fuel:60, eff:7, type:'ev', seats:5, ev:1, desc:'静かで速い電気自動車。家で充電できます'},
+  {id:'strada', n:'ストラーダ GT', maker:'ハヤブサ', p:6800000, spd:260, acc:4.8, fuel:65, eff:10, type:'sports', seats:2, desc:'低くて速いスポーツカー'},
+  {id:'van', n:'ハコバン', maker:'ミナト自動車', p:2600000, spd:150, acc:13, fuel:55, eff:11, type:'van', seats:2, desc:'配達バイトにぴったりのバン'},
+  {id:'regalia', n:'レガリア', maker:'ノーブル', p:12000000, spd:250, acc:5.5, fuel:80, eff:9, type:'luxury', seats:5, desc:'最高級セダン'},
+  {id:'fulmine', n:'フルミネ', maker:'ハヤブサ', p:28000000, spd:330, acc:2.9, fuel:80, eff:6, type:'super', seats:2, desc:'夢のスーパーカー'},
+];
+export const CAR_COLORS = [0xf4f4f2,0x1b1b1f,0xc8ccd2,0xd22f2f,0x1f5fbf,0xff9f2d,0x2f8f5a,0xf2d23b,0xf7a6c4,0x7fd8d0,0x5a3a8a,0x8a6a4a];
+
+// ---- 家 ----
+// lot: 'camp'|'res'|'down'|'farm'|'beach'  room: 室内サイズ[w,d]
+export const HOUSES = [
+  {id:'tent', n:'テント', p:0, kind:'tent', room:[4.4,4.4], lot:'camp', tax:0, desc:'最初から持っているテント。キャンプ場に張ってあります'},
+  {id:'apt_1k', n:'コーポさくら（1K）', p:3800000, rent:42000, kind:'apt', room:[6,8], lot:'res', desc:'駅近のワンルーム'},
+  {id:'kominka', n:'田園の古民家', p:6500000, rent:38000, kind:'kominka', room:[12,10], lot:'farm', desc:'畑が近い広い古民家（畑3マスつき）', field:9},
+  {id:'cottage', n:'海辺のコテージ', p:12000000, kind:'cottage', room:[10,8], lot:'beach', desc:'海と釣り場がすぐそば'},
+  {id:'mansion_2ldk', n:'グランシティ（2LDK）', p:18000000, rent:98000, kind:'mansion', room:[11,9], lot:'down', desc:'都心のマンション'},
+  {id:'house', n:'一戸建て（4LDK）', p:25000000, kind:'house', room:[14,11], lot:'res', desc:'庭つきの一戸建て'},
+  {id:'tower', n:'スカイタワー最上階', p:68000000, kind:'tower', room:[16,12], lot:'down', desc:'都心の夜景が見えるタワーマンション'},
+  {id:'villa', n:'丘の上の大豪邸', p:150000000, kind:'villa', room:[22,16], lot:'res', desc:'プールつきの大豪邸'},
+];
+
+// ---- バイト（ミニゲーム）----
+export const JOB_TYPES = {
+  register: {n:'レジ打ち', ic:'register', desc:'お客さんの商品を正しく打って、おつりを渡します'},
+  sort: {n:'品出し・仕分け', ic:'box', desc:'商品を正しい棚に並べます'},
+  recipe: {n:'調理・ドリンク作り', ic:'chef', desc:'注文どおりの順番で材料を入れます'},
+  fuel: {n:'給油スタッフ', ic:'fuel', desc:'お客さんの車に正しい燃料を入れます'},
+  drive: {n:'配達ドライバー', ic:'truck', desc:'荷物を制限時間内に届けます（車が必要）'},
+};
+
+// ---- 光熱費・税金（かなり安め） ----
+export const BILLS = {
+  elecBase: 600, elecPerKwh: 6,   // 電気
+  waterBase: 400, waterPerUse: 8, // 水道
+  gasBase: 400, gasPerUse: 10,    // ガス
+  residentTax: 1200,              // 住民税（月）
+  propertyRate: 0.0004,           // 固定資産税（家の価格×率 / 月）
+  carTax: 800,                    // 自動車税（1台あたり/月）
+  campFee: 2000,                  // キャンプ場利用料（月）
+  fieldRent: 1000,                // 畑レンタル（月）
+};
+export const FUEL_PRICE = {regular: 168, high: 179, ev: 35};
+
+// ---- イベント（ゲーム内カレンダー） ----
+export const EVENTS = [
+  {m:4, d1:1, d2:10, n:'お花見シーズン', ic:'flower', desc:'公園の桜が満開。公園を散歩すると気分が上がります'},
+  {m:5, d1:3, d2:5, n:'ゴールデンウィークセール', ic:'tag', desc:'全部のスーパーで10%オフ', sale:0.9},
+  {m:6, d1:1, d2:30, n:'梅雨', ic:'rain', desc:'雨の日が多くなります。カエルの声が聞こえるかも'},
+  {m:7, d1:20, d2:31, n:'夏休みスタート', ic:'sun', desc:'虫取りのベストシーズン'},
+  {m:8, d1:1, d2:31, n:'虫取り大会', ic:'bug', desc:'むしむしハウスで虫が1.5倍の値段で売れます', bugBonus:1.5},
+  {m:8, d1:15, d2:15, n:'みなと花火大会', ic:'fireworks', desc:'夜、海の上で花火が上がります'},
+  {m:9, d1:15, d2:23, n:'お月見', ic:'moon', desc:'夜空がきれいに見えます'},
+  {m:10, d1:31, d2:31, n:'ハロウィン', ic:'gift', desc:'NPCがお菓子をくれることがあります'},
+  {m:11, d1:1, d2:30, n:'紅葉シーズン', ic:'leaf', desc:'公園と山の木が赤や黄色に色づきます'},
+  {m:12, d1:20, d2:25, n:'クリスマス', ic:'star', desc:'街がイルミネーションで光ります'},
+  {m:12, d1:31, d2:31, n:'大みそか', ic:'bell', desc:'一年おつかれさま'},
+  {m:1, d1:1, d2:3, n:'お正月', ic:'gift', desc:'お年玉 10,000円がもらえます（1月1日）'},
+  {m:2, d1:14, d2:14, n:'バレンタイン', ic:'heart', desc:'チョコが半額'},
+  {m:0, d1:5, d2:5, n:'毎月5日 釣り大会', ic:'fish', desc:'魚市場で魚が1.5倍の値段で売れます', fishBonus:1.5},
+  {m:0, d1:20, d2:20, n:'毎月20日 ポイントデー', ic:'star', desc:'コンビニの商品が5%オフ', convSale:0.95},
+];
+
+// ---- NPC ----
+export const NPC_SPECIES = [
+  {k:'usagi', n:'うさぎ'}, {k:'kuma', n:'くま'}, {k:'neko', n:'ねこ'}, {k:'inu', n:'いぬ'},
+  {k:'hiyoko', n:'ひよこ'}, {k:'pengin', n:'ペンギン'}, {k:'panda', n:'パンダ'}, {k:'kitsune', n:'きつね'},
+  {k:'hitsuji', n:'ひつじ'}, {k:'risu', n:'りす'}, {k:'tanuki', n:'たぬき'}, {k:'koala', n:'コアラ'},
+];
+export const NPC_NAMES = ['もちこ','ふわり','ぽてと','まろん','こむぎ','しらたま','きなこ','ぷりん','おもち','あずき','みるく','ここあ','わたあめ','ぽぽ','るる','ちゃちゃ','もなか','ゆず','すもも','くるみ','らむね','ころん','ぴの','まめた','たると','べにお','そら','ほっぷ','ぺこ','むぎ','のあ','りんご','ばにら','かすたど','ぽんず','うめ','さくら','つむぎ','はるる','ぴよた'];
+export const NPC_LINES = {
+  happy: ['今日はいい天気だね！','ドライブ楽しんでる？','この街、広くて迷っちゃうよね','新しいお店ができたらしいよ','あなたの車、すてき！','夕焼けの海がきれいなんだって'],
+  normal: ['こんにちは〜','お仕事帰り？','どこに行くの？','おなかすいたなあ','最近ちょっと忙しいの','川で魚が釣れるらしいよ'],
+  sad: ['はあ…ちょっと疲れちゃった','雨だとしょんぼりしちゃう','今日はついてないなあ','おなかぺこぺこ…'],
+  night: ['夜の街もきれいだね','そろそろ眠くなってきた…','夜は森でカブトムシが見つかるかも','夜景を見に行こうかな'],
+  hint: ['魚市場は魚を高く買ってくれるよ','ホームセンターでクワと種が買えるよ','電気代はエアコンをつけっぱなしにすると上がるよ','直売所で畑を借りられるよ','ガソリンが減ったらスタンドへ！','スマートウォッチでいろんなことができるよ','銭湯でさっぱりすると気分が上がるよ'],
+};

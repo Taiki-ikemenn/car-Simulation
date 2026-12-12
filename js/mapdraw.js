@@ -1,0 +1,131 @@
+// 地図の描画（ミニマップと全体マップで共通）＋ 道のりの探索（ナビ）
+import * as G from './worldgen.js';
+import { CHAINS } from './data.js';
+const { L, P, N } = G;
+
+let base = null; // 全体の縮小画像（1ブロック = 6px）
+const BS = 6;
+export function baseMap() {
+  if (base) return base;
+  base = document.createElement('canvas'); base.width = N * BS; base.height = N * BS;
+  const g = base.getContext('2d');
+  for (let bj = 0; bj < N; bj++) for (let bi = 0; bi < N; bi++) { g.fillStyle = G.ZONE_COLORS[G.zoneAt(bi, bj)]; g.fillRect(bi * BS, bj * BS, BS, BS); }
+  g.lineCap = 'square';
+  for (const k of [1, 2, 3]) {
+    g.strokeStyle = k === 3 ? '#ffe08a' : k === 2 ? '#ffffff' : '#e8dcc0'; g.lineWidth = k === 3 ? 2.6 : k === 2 ? 1.2 : 0.8;
+    g.beginPath();
+    for (let i = 0; i <= N; i++) for (let bj = 0; bj < N; bj++) if (G.vRoad(i, bj) === k) { g.moveTo(i * BS, bj * BS); g.lineTo(i * BS, (bj + 1) * BS); }
+    for (let j = 0; j <= N; j++) for (let bi = 0; bi < N; bi++) if (G.hRoad(j, bi) === k) { g.moveTo(bi * BS, j * BS); g.lineTo((bi + 1) * BS, j * BS); }
+    g.stroke();
+  }
+  return base;
+}
+export const KIND_COLOR = { conv: '#2fae6a', super: '#5ab84c', home: '#ef7c10', tackle: '#1f8ad8', fishmarket: '#0a5aa8', farmstand: '#7aa83a', bugshop: '#9a6a4a', recycle: '#6a7a88', cloth: '#c83a8a', elec: '#e8b020', drug: '#8ac84a', book: '#7a5a4a', cafe: '#a07a5a', burger: '#e84a3a', diner: '#f08a2a', gas: '#e83a3a', dealer: '#4a5a6a', realty: '#1a9a8a', cityhall: '#5a6a7a', delivery: '#2a6ad8', sento: '#4a5ad8', hotel: '#6a4ad8', camp: '#5a9a3a', kiosk: '#a8a83a' };
+export const KIND_NAMES = { conv: 'コンビニ', super: 'スーパー', home: 'ホームセンター', tackle: '釣具店', fishmarket: '魚市場', farmstand: '直売所', bugshop: '昆虫ショップ', recycle: 'リサイクル', cloth: '服屋', elec: '家電', drug: 'ドラッグストア', book: '本屋', cafe: 'カフェ', burger: 'ファストフード', diner: '飲食店', gas: 'ガソリンスタンド', dealer: '車ディーラー', realty: '不動産', cityhall: '市役所', delivery: '配達の会社', sento: '銭湯', hotel: 'ホテル', camp: 'キャンプ場', kiosk: '売店' };
+
+// ctx に (cx,cz) を中心、scale(px/m) で描く。rot=回転（ラジアン）
+export function drawMap(ctx, cx, cz, scale, w, h, rot = 0, o = {}) {
+  ctx.save();
+  ctx.fillStyle = '#3f7fb8'; ctx.fillRect(0, 0, w, h);
+  ctx.translate(w / 2, h / 2); ctx.rotate(rot); ctx.scale(scale, scale); ctx.translate(-cx, -cz);
+  const R = Math.hypot(w, h) / 2 / scale;
+  const bi0 = Math.max(0, G.blockOf(cx - R)), bi1 = Math.min(N - 1, G.blockOf(cx + R)), bj0 = Math.max(0, G.blockOf(cz - R)), bj1 = Math.min(N - 1, G.blockOf(cz + R));
+  if (scale < 0.07) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(baseMap(), -G.HALF, -G.HALF, N * P, N * P);
+  } else {
+    for (let bj = bj0; bj <= bj1; bj++) for (let bi = bi0; bi <= bi1; bi++) { ctx.fillStyle = G.ZONE_COLORS[G.zoneAt(bi, bj)]; ctx.fillRect(L(bi) - 0.5, L(bj) - 0.5, P + 1, P + 1); }
+    // 建物の気配（施設）
+    ctx.lineCap = 'butt';
+    for (const k of [1, 2, 3]) {
+      ctx.strokeStyle = k === 3 ? '#ffe08a' : k === 2 ? '#ffffff' : '#efe6d0';
+      ctx.lineWidth = G.ROAD_HALF[k] * 2 * (scale > 0.5 ? 1 : 1.6);
+      ctx.beginPath();
+      for (let i = bi0; i <= bi1 + 1; i++) for (let bj = bj0; bj <= bj1; bj++) if (G.vRoad(i, bj) === k) { ctx.moveTo(L(i), L(bj) - (k === 3 ? G.ROAD_HALF[3] : 0)); ctx.lineTo(L(i), L(bj + 1) + (k === 3 ? G.ROAD_HALF[3] : 0)); }
+      for (let j = bj0; j <= bj1 + 1; j++) for (let bi = bi0; bi <= bi1; bi++) if (G.hRoad(j, bi) === k) { ctx.moveTo(L(bi) - (k === 3 ? G.ROAD_HALF[3] : 0), L(j)); ctx.lineTo(L(bi + 1) + (k === 3 ? G.ROAD_HALF[3] : 0), L(j)); }
+      ctx.stroke();
+    }
+  }
+  // ルート
+  if (o.route && o.route.length > 1) {
+    ctx.strokeStyle = '#2a8aff'; ctx.lineWidth = Math.max(5, 4 / scale); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(o.route[0][0], o.route[0][1]); for (const p of o.route) ctx.lineTo(p[0], p[1]); ctx.stroke();
+  }
+  // 施設
+  if (o.facilities && scale > 0.035) {
+    const r = Math.max(3, 4.5 / scale) * (scale > 0.25 ? 1.2 : 1);
+    for (const f of o.facilities) {
+      if (o.filter && !o.filter(f)) continue;
+      ctx.fillStyle = KIND_COLOR[f.kind] || '#888'; ctx.beginPath(); ctx.arc(f.x, f.z, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = r * 0.3; ctx.stroke();
+      if (scale > 0.35 && o.labels) { ctx.save(); ctx.translate(f.x, f.z); ctx.rotate(-rot); ctx.scale(1 / scale, 1 / scale); ctx.fillStyle = '#111'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3; ctx.strokeText(f.name, 0, -r * scale - 4); ctx.fillText(f.name, 0, -r * scale - 4); ctx.restore(); }
+    }
+  }
+  // 目印（家・車・目的地）
+  const mark = (x, z, col, shape = 'circle', size = 7, label = '') => {
+    ctx.save(); ctx.translate(x, z); ctx.rotate(-rot); ctx.scale(1 / scale, 1 / scale);
+    ctx.fillStyle = col; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    if (shape === 'house') { ctx.moveTo(0, -size * 1.3); ctx.lineTo(size * 1.1, -size * 0.2); ctx.lineTo(size * 0.8, size); ctx.lineTo(-size * 0.8, size); ctx.lineTo(-size * 1.1, -size * 0.2); ctx.closePath(); }
+    else if (shape === 'pin') { ctx.arc(0, -size, size, Math.PI * 0.85, Math.PI * 0.15); ctx.lineTo(0, size * 0.6); ctx.closePath(); }
+    else if (shape === 'square') ctx.rect(-size * 0.8, -size * 0.8, size * 1.6, size * 1.6);
+    else ctx.arc(0, 0, size, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    if (label) { ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3; ctx.strokeText(label, 0, size + 14); ctx.fillText(label, 0, size + 14); }
+    ctx.restore();
+  };
+  for (const m of o.marks || []) mark(...m);
+  ctx.restore();
+}
+
+// ---------- A* で道のりを探す ----------
+const KSPD = [0, 0.7, 1, 1.6];
+export function findRoute(sx, sz, tx, tz) {
+  const near = (x, z) => {
+    let best = null, bd = 1e9; const ci = Math.round((x + G.HALF) / P), cj = Math.round((z + G.HALF) / P);
+    for (let dj = -3; dj <= 3; dj++) for (let di = -3; di <= 3; di++) { const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i > N || j > N || !G.nodeDegree(i, j)) continue; const d = Math.hypot(L(i) - x, L(j) - z); if (d < bd) { bd = d; best = [i, j]; } }
+    return best;
+  };
+  const s = near(sx, sz), t = near(tx, tz);
+  if (!s || !t) return null;
+  const W = N + 1, key = (i, j) => j * W + i;
+  const gS = new Map(), came = new Map();
+  const heap = [];
+  const push = (f, k) => { heap.push([f, k]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const hfun = (i, j) => (Math.abs(i - t[0]) + Math.abs(j - t[1])) * P / 1.6;
+  const sk = key(s[0], s[1]), tk = key(t[0], t[1]);
+  gS.set(sk, 0); push(hfun(s[0], s[1]), sk);
+  let it = 0;
+  while (heap.length && it++ < 90000) {
+    const [, k] = pop();
+    if (k === tk) break;
+    const i = k % W, j = Math.floor(k / W), g0 = gS.get(k);
+    const nb = [[i, j + 1, G.vRoad(i, j)], [i, j - 1, G.vRoad(i, j - 1)], [i + 1, j, G.hRoad(j, i)], [i - 1, j, G.hRoad(j, i - 1)]];
+    for (const [ni, nj, kd] of nb) {
+      if (!kd) continue;
+      const nk = key(ni, nj), ng = g0 + P / KSPD[kd];
+      if (ng < (gS.get(nk) ?? 1e12)) { gS.set(nk, ng); came.set(nk, k); push(ng + hfun(ni, nj), nk); }
+    }
+  }
+  if (!gS.has(tk)) return null;
+  const path = []; let k = tk;
+  while (k !== undefined) { path.push([L(k % W), L(Math.floor(k / W))]); if (k === sk) break; k = came.get(k); }
+  path.reverse();
+  path.unshift([sx, sz]); path.push([tx, tz]);
+  return path;
+}
+export function routeLength(r) { let d = 0; for (let i = 1; i < r.length; i++) d += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]); return d; }
+// ルート上の次の曲がり角の案内
+export function nextTurn(r, x, z, h) {
+  if (!r || r.length < 3) return null;
+  let bi = 0, bd = 1e9;
+  for (let i = 0; i < r.length; i++) { const d = Math.hypot(r[i][0] - x, r[i][1] - z); if (d < bd) { bd = d; bi = i; } }
+  for (let i = Math.max(1, bi); i < r.length - 1; i++) {
+    const a = r[i - 1], b = r[i], c = r[i + 1];
+    const d1 = [b[0] - a[0], b[1] - a[1]], d2 = [c[0] - b[0], c[1] - b[1]];
+    const cr = d1[0] * d2[1] - d1[1] * d2[0];
+    if (Math.abs(cr) > 1) { const dist = Math.hypot(b[0] - x, b[1] - z); if (dist < 8 && i === bi) continue; return { dir: cr > 0 ? '右' : '左', dist, off: bd }; }
+  }
+  return { dir: 'まっすぐ', dist: Math.hypot(r[r.length - 1][0] - x, r[r.length - 1][1] - z), off: bd };
+}

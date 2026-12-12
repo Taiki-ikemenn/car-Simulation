@@ -1,0 +1,246 @@
+// NPC：道路を走る車（左側通行・信号を守る）と、歩道を歩くゆるふわキャラ
+import * as THREE from 'three';
+import * as G from './worldgen.js';
+import { buildCar, buildCritter, animateChar, moodSprite, labelSprite } from './models.js';
+import { signalPhase } from './worldrender.js';
+import { NPC_SPECIES, NPC_NAMES, CAR_COLORS } from './data.js';
+
+const { L, P, N } = G;
+const TYPES = ['kei', 'kei', 'compact', 'compact', 'sedan', 'minivan', 'suv', 'van', 'ev', 'kei_truck', 'luxury', 'sports'];
+let scene, traffic = [], peds = [], rnd = Math.random;
+const leftVec = (h) => [Math.cos(h), -Math.sin(h)];
+const headingOf = (axis, dir) => axis === 'v' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
+const laneDist = (k, lane) => k === 3 ? [1.7, 5.0][lane % 2] : k === 2 ? 2.3 : 1.9;
+const SPEED = [0, 8, 11.5, 15];
+const hasLight = (i, j) => G.nodeDegree(i, j) >= 3 && G.nodeHalf(i, j) >= 7 && (G.isUrban(G.zoneAt(i, j)) || G.isUrban(G.zoneAt(i - 1, j - 1)));
+function segKind(axis, line, s) {
+  const b = G.blockOf(s);
+  return axis === 'v' ? G.vRoad(line, b) : G.hRoad(line, b);
+}
+
+export function initNPC(sc, counts) {
+  scene = sc;
+  for (let k = 0; k < counts.cars; k++) {
+    const type = TYPES[k % TYPES.length];
+    const m = buildCar(type, CAR_COLORS[(k * 7) % CAR_COLORS.length], { simple: true });
+    m.visible = false; scene.add(m);
+    traffic.push({ m, active: false, len: m.userData.dims.L, lane: k % 2 });
+  }
+  for (let k = 0; k < counts.peds; k++) {
+    const sp = NPC_SPECIES[k % NPC_SPECIES.length];
+    const name = NPC_NAMES[(k * 13) % NPC_NAMES.length];
+    const accent = CAR_COLORS[(k * 5 + 3) % CAR_COLORS.length];
+    const m = buildCritter(sp.k, accent, k);
+    m.visible = false; scene.add(m);
+    const ms = [0, 1, 2].map(l => { const s = moodSprite(l); s.position.y = 1.75; s.visible = false; m.add(s); return s; });
+    const lb = labelSprite(name); lb.position.y = 2.15; lb.visible = false; m.add(lb);
+    peds.push({ m, active: false, sp, name, key: name + '_' + sp.k, mood: 1, ms, lb, x: 0, z: 0, h: 0, spd: 1.1 + rnd() * 0.5, tx: 0, tz: 0, wait: 0, hop: 0 });
+  }
+}
+
+// ---------- 車 ----------
+function spawnCar(c, px, pz) {
+  for (let tries = 0; tries < 12; tries++) {
+    const ang = rnd() * Math.PI * 2, d = 110 + rnd() * 280;
+    const x = px + Math.cos(ang) * d, z = pz + Math.sin(ang) * d;
+    const axis = rnd() < 0.5 ? 'v' : 'h';
+    const line = axis === 'v' ? Math.round((x + G.HALF) / P) : Math.round((z + G.HALF) / P);
+    const s = axis === 'v' ? z : x;
+    const k = segKind(axis, line, s); if (!k) continue;
+    const nodeA = Math.floor((s + G.HALF) / P), fr = (s + G.HALF) / P - nodeA;
+    if (fr < 0.2 || fr > 0.8) continue;
+    const dir = rnd() < 0.5 ? 1 : -1;
+    if (traffic.some(o => o.active && o.axis === axis && o.line === line && Math.abs(o.s - s) < 18)) continue;
+    Object.assign(c, { active: true, axis, line, s, dir, k, v: SPEED[k] * 0.7, turn: null, maxV: SPEED[k] * (0.85 + rnd() * 0.25) });
+    c.m.visible = true;
+    return true;
+  }
+  return false;
+}
+function carPos(c) {
+  const h = headingOf(c.axis, c.dir), lv = leftVec(h), ld = laneDist(c.k, c.lane);
+  const base = L(c.line);
+  return c.axis === 'v' ? [base + lv[0] * ld, c.s + lv[1] * ld, h] : [c.s + lv[0] * ld, base + lv[1] * ld, h];
+}
+function chooseTurn(c, node) {
+  // node: [i, j]  （v の場合 i=line, j=node）
+  const [i, j] = node;
+  const opts = [];
+  const add = (axis, dir, k, w) => { if (k) opts.push({ axis, dir, k, w }); };
+  add('v', 1, G.vRoad(i, j), 0); add('v', -1, G.vRoad(i, j - 1), 0); add('h', 1, G.hRoad(j, i), 0); add('h', -1, G.hRoad(j, i - 1), 0);
+  const cand = opts.filter(o => !(o.axis === c.axis && o.dir === -c.dir));
+  if (!cand.length) return opts.find(o => o.axis === c.axis && o.dir === -c.dir) || null;
+  for (const o of cand) o.w = (o.axis === c.axis ? 3 : 1) * (o.k === 3 ? 1.5 : 1);
+  let t = rnd() * cand.reduce((a, o) => a + o.w, 0);
+  for (const o of cand) { t -= o.w; if (t <= 0) return o; }
+  return cand[0];
+}
+function updateCar(c, dt, t, player) {
+  const ph = signalPhase(t);
+  if (c.turn) {
+    const T = c.turn; T.t += c.v * dt / T.len;
+    const u = Math.min(1, T.t), a = (1 - u) * (1 - u), b = 2 * (1 - u) * u, cc = u * u;
+    const x = a * T.p0[0] + b * T.p1[0] + cc * T.p2[0], z = a * T.p0[1] + b * T.p1[1] + cc * T.p2[1];
+    const dx = 2 * (1 - u) * (T.p1[0] - T.p0[0]) + 2 * u * (T.p2[0] - T.p1[0]), dz = 2 * (1 - u) * (T.p1[1] - T.p0[1]) + 2 * u * (T.p2[1] - T.p1[1]);
+    c.m.position.set(x, 0, z); c.m.rotation.y = Math.atan2(dx, dz);
+    c.x = x; c.z = z;
+    if (T.t >= 1) { Object.assign(c, T.next); c.s = T.s2; c.turn = null; c.maxV = SPEED[c.k] * (0.85 + rnd() * 0.25); }
+    c.v = Math.min(c.v + 2 * dt, c.maxV * 0.6);
+    spinWheels(c, dt);
+    return;
+  }
+  const nodeIdx = c.dir > 0 ? Math.floor((c.s + G.HALF) / P) + 1 : Math.ceil((c.s + G.HALF) / P) - 1;
+  const nodeS = L(nodeIdx);
+  const node = c.axis === 'v' ? [c.line, nodeIdx] : [nodeIdx, c.line];
+  const nh = G.nodeHalf(node[0], node[1]);
+  const dn = (nodeS - c.s) * c.dir;
+  let target = c.maxV;
+  // 信号
+  if (hasLight(node[0], node[1])) {
+    const st = c.axis === 'v' ? ph.ns : ph.ew;
+    const stopAt = nh + 5.2;
+    if (st !== 'g' && dn > stopAt - 1 && !(st === 'y' && dn < stopAt + 6)) target = Math.min(target, Math.max(0, (dn - stopAt) * 0.6));
+  }
+  // 前の車
+  for (const o of traffic) {
+    if (o === c || !o.active || o.turn) continue;
+    if (o.axis === c.axis && o.line === c.line && o.dir === c.dir && o.lane === c.lane) {
+      const ds = (o.s - c.s) * c.dir;
+      if (ds > 0 && ds < 22) target = Math.min(target, Math.max(0, (ds - 7) * 0.8));
+    }
+  }
+  // プレイヤー
+  const [x, z, h] = carPos(c);
+  const fx = Math.sin(h), fz = Math.cos(h);
+  for (const p of player) {
+    const dx = p.x - x, dz = p.z - z, fwd = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+    if (fwd > 0 && fwd < 16 && lat < 2.6) target = Math.min(target, Math.max(0, (fwd - 5.5) * 0.7));
+  }
+  c.v += THREE.MathUtils.clamp(target - c.v, -9 * dt, 3 * dt);
+  c.s += c.v * dt * c.dir;
+  c.x = x; c.z = z;
+  c.m.position.set(x, 0, z); c.m.rotation.y = h;
+  spinWheels(c, dt);
+  // 交差点に入ったら曲がる
+  if (dn <= nh + 0.5) {
+    const nx = chooseTurn(c, node);
+    if (!nx) { c.dir *= -1; return; }
+    const h2 = headingOf(nx.axis, nx.dir), lv2 = leftVec(h2), ld2 = laneDist(nx.k, c.lane);
+    const p0 = [x, z];
+    const nodeX = L(node[0]), nodeZ = L(node[1]);
+    const s2 = (nx.axis === 'v' ? nodeZ : nodeX) + nx.dir * (G.nodeHalf(node[0], node[1]) + 0.5);
+    const line2 = nx.axis === 'v' ? node[0] : node[1];
+    const p2 = nx.axis === 'v' ? [nodeX + lv2[0] * ld2, s2 + lv2[1] * ld2] : [s2 + lv2[0] * ld2, nodeZ + lv2[1] * ld2];
+    let p1;
+    if (nx.axis === c.axis) p1 = [(p0[0] + p2[0]) / 2, (p0[1] + p2[1]) / 2];
+    else p1 = c.axis === 'v' ? [p0[0], p2[1]] : [p2[0], p0[1]];
+    const len = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) + 0.01;
+    c.turn = { t: 0, p0, p1, p2, len, s2, next: { axis: nx.axis, dir: nx.dir, k: nx.k, line: line2 } };
+  }
+}
+function spinWheels(c, dt) { for (const w of c.m.userData.wheels) w.rotation.x += c.v * dt / 0.3; }
+
+// ---------- 歩く人 ----------
+function cornerPos(i, j, qx, qz) { const o = Math.max(3, G.nodeHalf(i, j) - 1.0); return [L(i) + qx * o, L(j) + qz * o]; }
+function spawnPed(p, px, pz) {
+  for (let tries = 0; tries < 14; tries++) {
+    const ang = rnd() * Math.PI * 2, d = 35 + rnd() * 160;
+    const x = px + Math.cos(ang) * d, z = pz + Math.sin(ang) * d;
+    const zn = G.zoneAtPos(x, z);
+    if (zn === G.Z.PARK || zn === G.Z.CAMP || zn === G.Z.BEACH) {
+      const lr = G.lotRect(G.blockOf(x), G.blockOf(z));
+      Object.assign(p, { active: true, mode: 'wander', lr, x: lr.x0 + rnd() * (lr.x1 - lr.x0), z: lr.z0 + rnd() * (lr.z1 - lr.z0) });
+      pickWander(p); break;
+    }
+    if (!G.isUrban(zn) && zn !== G.Z.SUBURB) continue;
+    const i = Math.round((x + G.HALF) / P), j = Math.round((z + G.HALF) / P);
+    if (!G.nodeDegree(i, j) || G.nodeHalf(i, j) < 7) continue;
+    const qx = rnd() < 0.5 ? 1 : -1, qz = rnd() < 0.5 ? 1 : -1;
+    const [cx, cz] = cornerPos(i, j, qx, qz);
+    Object.assign(p, { active: true, mode: 'walk', i, j, qx, qz, x: cx, z: cz });
+    pickNext(p); break;
+  }
+  if (!p.active) return false;
+  const hr = (new Date().getHours());
+  p.mood = rnd() < 0.55 ? 2 : rnd() < 0.75 ? 1 : 0;
+  p.m.visible = true; p.m.position.set(p.x, 0, p.z);
+  p.ms.forEach((s, k) => s.visible = k === p.mood);
+  return true;
+}
+function pickWander(p) { const lr = p.lr; p.tx = lr.x0 + 4 + rnd() * (lr.x1 - lr.x0 - 8); p.tz = lr.z0 + 4 + rnd() * (lr.z1 - lr.z0 - 8); p.wait = rnd() < 0.3 ? 2 + rnd() * 5 : 0; }
+function pickNext(p) {
+  const { i, j, qx, qz } = p;
+  const opts = [];
+  if (G.vRoad(i, qz > 0 ? j : j - 1) >= 2) opts.push(['along', i, j + qz, qx, -qz, 4]);
+  if (G.hRoad(j, qx > 0 ? i : i - 1) >= 2) opts.push(['along', i + qx, j, -qx, qz, 4]);
+  opts.push(['cross', i, j, -qx, qz, 1], ['cross', i, j, qx, -qz, 1]);
+  let t = rnd() * opts.reduce((a, o) => a + o[5], 0), o = opts[0];
+  for (const op of opts) { t -= op[5]; if (t <= 0) { o = op; break; } }
+  p.i = o[1]; p.j = o[2]; p.qx = o[3]; p.qz = o[4];
+  [p.tx, p.tz] = cornerPos(p.i, p.j, p.qx, p.qz);
+  if (o[0] === 'cross') p.wait = 1 + rnd() * 3;
+}
+function updatePed(p, dt, player, t) {
+  if (p.hop > 0) { p.hop -= dt; p.m.position.y = Math.sin((0.6 - p.hop) / 0.6 * Math.PI) * 0.6; }
+  else p.m.position.y = 0;
+  // 車が近いとよける
+  for (const q of player) {
+    if (!q.car || q.speed < 3) continue;
+    const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz);
+    if (d < 3.2) { p.x += dx / d * (3.4 - d); p.z += dz / d * (3.4 - d); if (p.hop <= 0) { p.hop = 0.6; p.mood = 0; p.ms.forEach((s, k) => s.visible = k === 0); } }
+  }
+  if (p.talking) { animateChar(p.m, 0, dt); return; }
+  if (p.wait > 0) { p.wait -= dt; animateChar(p.m, 0, dt); return; }
+  const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
+  if (d < 0.4) { if (p.mode === 'wander') pickWander(p); else pickNext(p); return; }
+  const sp = p.spd;
+  p.x += dx / d * sp * dt; p.z += dz / d * sp * dt;
+  const th = Math.atan2(dx, dz);
+  let dh = th - p.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+  p.h += dh * Math.min(1, dt * 8);
+  p.m.position.x = p.x; p.m.position.z = p.z; p.m.rotation.y = p.h;
+  animateChar(p.m, sp, dt);
+}
+
+let spawnTimer = 0;
+export function updateNPC(dt, t, focus, player, hour) {
+  // 夜は人が少なめ
+  const pedMax = Math.round(peds.length * (hour >= 22 || hour < 5 ? 0.3 : 1));
+  spawnTimer -= dt;
+  const allowSpawn = spawnTimer <= 0; if (allowSpawn) spawnTimer = 0.15;
+  let spawned = 0;
+  for (const c of traffic) {
+    if (c.active) {
+      if (Math.hypot(c.x - focus.x, c.z - focus.z) > 480 || !segKind(c.axis, c.line, c.s) && !c.turn) { c.active = false; c.m.visible = false; continue; }
+      updateCar(c, dt, t, player);
+    } else if (allowSpawn && spawned < 2) { if (spawnCar(c, focus.x, focus.z)) spawned++; }
+  }
+  let activeP = 0;
+  for (const p of peds) {
+    if (p.active) {
+      activeP++;
+      const dd = Math.hypot(p.x - focus.x, p.z - focus.z);
+      if (dd > 260 || activeP > pedMax) { p.active = false; p.m.visible = false; continue; }
+      p.lb.visible = dd < 9;
+      updatePed(p, dt, player, t);
+    } else if (allowSpawn && spawned < 3 && activeP < pedMax) { if (spawnPed(p, focus.x, focus.z)) spawned++; }
+  }
+}
+export function nearestPed(x, z, r = 2.6) {
+  let best = null, bd = r;
+  for (const p of peds) if (p.active) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }
+  return best;
+}
+export function setPedMood(p, m) { p.mood = m; p.ms.forEach((s, k) => s.visible = k === m); }
+// 車同士の当たり判定（プレイヤーの車 vs NPC 車）
+export function trafficCollide(x, z, r) {
+  for (const c of traffic) {
+    if (!c.active) continue;
+    const dx = x - c.m.position.x, dz = z - c.m.position.z, d = Math.hypot(dx, dz);
+    const rr = r + c.len * 0.42;
+    if (d < rr && d > 0.01) return { nx: dx / d, nz: dz / d, pen: rr - d, car: c };
+  }
+  return null;
+}
+export function hideAllNPC() { for (const c of traffic) { c.active = false; c.m.visible = false; } for (const p of peds) { p.active = false; p.m.visible = false; } }
+export function trafficList() { return traffic; }
