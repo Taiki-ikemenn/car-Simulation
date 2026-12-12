@@ -413,7 +413,7 @@ function blockContent(ctx, bi, bj) {
     return;
   }
   if (zn === Z.RESIDENTIAL || zn === Z.SUBURB) {
-    const apt = zn === Z.RESIDENTIAL && r(1) < 0.3;
+    const apt = zn === Z.RESIDENTIAL && r(1) < 0.45;
     if (apt) {
       const n = r(2) < 0.5 ? 1 : 2;
       for (let a = 0; a < n; a++) {

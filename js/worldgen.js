@@ -29,7 +29,7 @@ export function fbm(x, y, s = 0) { return noise(x, y, s) * 0.55 + noise(x * 2.1,
 export const coastZ = x => 7000 + 350 * Math.sin(x / 1700) + 200 * Math.sin(x / 530 + 2);
 export const riverX = z => 1800 + 700 * Math.sin(z / 2600) + 300 * Math.sin(z / 1100 + 1);
 const C0 = [0, -800];
-const SUBS = [[-6200, -5200], [6000, -3500], [-5200, 3600], [5600, 4000], [-1500, 5200]];
+const SUBS = [[-6200, -5200], [6000, -3500], [-5200, 3600], [5600, 4000], [-1500, 5200], [0, 4200], [-7200, -800], [7400, 800], [2500, -6200], [-3200, -7200], [6200, -7000]];
 const dist = (x, z, c) => Math.hypot(x - c[0], z - c[1]);
 
 const zone = new Uint8Array(N * N);
@@ -52,15 +52,15 @@ function computeZones() {
     else if (cx > 3000 && cx < 7200 && cz > cz0 - 900) zn = Z.PORT;
     else {
       const d0 = dist(cx, cz, C0);
-      let u = Math.max(0, 1 - d0 / 6800);
-      for (const s of SUBS) u = Math.max(u, 0.66 * Math.max(0, 1 - dist(cx, cz, s) / 2900));
+      let u = Math.max(0, 1 - d0 / 9800);
+      for (const s of SUBS) u = Math.max(u, 0.72 * Math.max(0, 1 - dist(cx, cz, s) / 3600));
       u += (n1 - 0.5) * 0.22;
-      if (d0 < 2500 + (n1 - 0.5) * 500) zn = Z.DOWNTOWN;
-      else if (u > 0.42) zn = Z.COMMERCIAL;
-      else if (u > 0.16) zn = Z.RESIDENTIAL;
-      else if (cz < -7700 + (n1 - 0.5) * 1000 || cx > 9000) zn = Z.FOREST;
-      else if (cx < -6000 + (n1 - 0.5) * 1500) zn = n1 > 0.68 ? Z.FOREST : Z.FARM;
-      else zn = n1 > 0.6 ? Z.FARM : (n1 < 0.24 ? Z.FOREST : Z.SUBURB);
+      if (d0 < 3200 + (n1 - 0.5) * 600) zn = Z.DOWNTOWN;
+      else if (u > 0.47) zn = Z.COMMERCIAL;
+      else if (u > 0.07) zn = Z.RESIDENTIAL;
+      else if (cz < -8600 + (n1 - 0.5) * 800 || cx > 9400) zn = Z.FOREST;
+      else if (cx < -7600 + (n1 - 0.5) * 1200) zn = n1 > 0.7 ? Z.FOREST : Z.FARM;
+      else zn = n1 > 0.7 ? Z.FARM : (n1 < 0.16 ? Z.FOREST : Z.SUBURB);
       // 公園
       const pn = noise(cx / 700, cz / 700, 9);
       if (zn !== Z.FOREST && zn !== Z.FARM && pn > 0.8) zn = Z.PARK;
