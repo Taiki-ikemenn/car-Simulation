@@ -462,6 +462,7 @@ export function buildHeld(id, it) {
   let tool = true;
   switch (id) {
     case 'fishing_set': { M(new THREE.CylinderGeometry(0.006, 0.02, 1.9, 6), mat(0x2a2a2e, { r: 0.4 }), 0, 0.8, 0); const reel = M(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12), metal, 0.05, 0.05, 0); reel.rotation.z = Math.PI / 2; M(new THREE.CylinderGeometry(0.025, 0.025, 0.25, 8), mat(0x3a2a20), 0, -0.02, 0); break; }
+    case 'umbrella': { stick(0.9, 0.012, metal); const c = M(new THREE.ConeGeometry(0.55, 0.32, 10, 1, true), mat(0xe8f4ff, { r: 0.2 }), 0, 0.92, 0); c.material.transparent = true; c.material.opacity = 0.75; c.material.side = THREE.DoubleSide; break; }
     case 'bugnet': { stick(1.2); const ring = M(new THREE.TorusGeometry(0.2, 0.012, 6, 20), metal, 0, 1.28, 0); const net = M(new THREE.ConeGeometry(0.2, 0.4, 14, 1, true), mat(0xf4f4f0, { t: true, o: 0.6, side: THREE.DoubleSide }), 0, 1.28, -0.2); net.rotation.x = -Math.PI / 2; break; }
     case 'hoe': { stick(1.15); M(new THREE.BoxGeometry(0.22, 0.05, 0.16), metal, 0, 1.05, 0.07); break; }
     case 'shovel': { stick(0.85); M(new THREE.BoxGeometry(0.2, 0.28, 0.025), metal, 0, 0.9, 0); M(new THREE.BoxGeometry(0.16, 0.03, 0.03), wood, 0, -0.1, 0); break; }

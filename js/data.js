@@ -132,7 +132,7 @@ add('tool', [
   {id:'detergent', n:'洗たく洗剤', ic:'washer', p:398, use:1, desc:'洗濯機で使います（20回分）'},
   {id:'shampoo', n:'シャンプー', ic:'hygiene', p:598, use:1, desc:'お風呂の気分アップが大きくなります'},
   {id:'bathsalt', n:'入浴剤', ic:'bath', p:298, use:1, desc:'お風呂で気分が大きく上がります'},
-  {id:'umbrella', n:'ビニール傘', ic:'rain', p:550, desc:'雨の日に気分が下がりにくくなります'},
+  {id:'umbrella', n:'ビニール傘', ic:'rain', p:550, desc:'左手か右手に持つと、雨の中でも気分が下がりません'},
   {id:'sleepingbag', n:'高級寝袋', ic:'bed', p:4980, desc:'テントでもぐっすり眠れます'},
   {id:'game_console', n:'ゲーム機', ic:'gamepad', p:32980, desc:'家で遊ぶと気分が大きく上がります'},
   {id:'earphones', n:'ワイヤレスイヤホン', ic:'music', p:3980, desc:'運転中の気分が上がりやすくなります'},

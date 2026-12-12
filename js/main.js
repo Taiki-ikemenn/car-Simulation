@@ -186,6 +186,7 @@ async function startGame(state) {
   for (const v of vehicles.values()) scene.remove(v.model);
   vehicles.clear(); curVeh = null;
   S.post ||= []; S.postSeen ||= 0;
+  if (!S.gotUmbrella) { S.gotUmbrella = true; if (!GM.has('umbrella')) GM.give('umbrella', 1); }
   if (!S.starterCar) {
     S.starterCar = true;
     const r = GM.giveCar('poko', 5);

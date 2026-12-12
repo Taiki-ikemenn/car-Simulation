@@ -9,7 +9,7 @@ export function newGame(name = 'プレイヤー') {
     v: 1, created: Date.now(), profileName: name,
     money: 500000, min: 8 * 60, timeRate: { real: 1, game: 1 },
     stats: { hunger: 75, sleep: 15, mood: 70, hyg: 85 },
-    inv: { fishing_set: 1, onigiri_sake: 2, tea: 1 }, uses: {},
+    inv: { fishing_set: 1, umbrella: 1, onigiri_sake: 2, tea: 1 }, uses: {},
     cars: [], curCar: null, carPos: null,
     houses: ['tent'], rent: {}, home: 'tent',
     furn: { tent: DEFAULT_FURN.tent.map(([id, x, z, r]) => ({ id, x, z, r })) }, dev: { tent: [] }, acTemp: {},
@@ -78,7 +78,7 @@ export function tickStats(dmin, ctx) {
   if (s.hunger < 25) d -= (25 - s.hunger) * 0.004;
   if (s.sleep > 75) d -= (s.sleep - 75) * 0.004;
   if (s.hyg < 25) d -= (25 - s.hyg) * 0.003;
-  if (ctx.weather === 'rain' && !ctx.indoor && !S.inv.umbrella) d -= 0.02;
+  if ((ctx.weather === 'rain' || ctx.weather === 'snow') && !ctx.indoor && !ctx.driving && S.hands?.L !== 'umbrella' && S.hands?.R !== 'umbrella') d -= 0.02;
   if (ctx.comfort) d += Math.min(0.02, ctx.comfort * 0.001);
   if (ctx.driving) d += S.inv.earphones ? 0.015 : 0.008;
   if (ctx.event) d += 0.01;
