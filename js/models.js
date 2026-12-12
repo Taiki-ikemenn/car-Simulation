@@ -18,7 +18,7 @@ export function canvasTex(w, h, draw) {
 }
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 // 同じマテリアルのメッシュを1つにまとめる（描画を軽くする）
-function concatGeos(list) {
+export function concatGeos(list) {
   const names = ['position', 'normal', 'uv'].filter(n => list.every(g => g.attributes[n]));
   const out = new THREE.BufferGeometry();
   for (const n of names) {
@@ -273,6 +273,7 @@ export function buildCritter(kind = 'usagi', accent = 0xff9f2d, seed = 0) {
   const bodyM = mat(sp.body, { r: 0.85 }), innerM = mat(sp.inner, { r: 0.85 });
   const eyeM = mat(0x16161a, { r: 0.2 }), whiteM = mat(0xffffff, { e: 0xffffff, ei: 0.3 }), cheekM = mat(0xff8fa8, { r: 0.9, t: true, o: 0.75 });
   const root = new THREE.Group(); g.add(root);
+  const eyes = [];
   // からだ
   const body = mesh(sph(0.3), bodyM, 0, 0.42, 0, root); body.scale.set(1, 1.05, 0.92);
   if (sp.belly || kind === 'panda' || kind === 'usagi') { const b = mesh(sph(0.22), sp.belly ? innerM : mat(0xffffff, { r: 0.9 }), 0, 0.4, 0.1, root); b.scale.set(1, 1.1, 0.7); }
@@ -284,8 +285,9 @@ export function buildCritter(kind = 'usagi', accent = 0xff9f2d, seed = 0) {
   if (sp.fluffy) for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; mesh(sph(0.12, 10, 8), bodyM, Math.cos(a) * 0.3, 0.22 + Math.sin(a * 2) * 0.03, Math.sin(a) * 0.22 - 0.05, head); }
   if (sp.patches || sp.mask) for (const s of [-1, 1]) { const p = mesh(sph(0.09, 12, 10), innerM, s * 0.13, 0.02, 0.29, head); p.scale.set(1.1, 1.3, 0.5); p.rotation.z = s * 0.4; }
   for (const s of [-1, 1]) {
-    const e = mesh(sph(0.055, 12, 10), eyeM, s * 0.13, 0.02, 0.33, head); e.scale.set(1, 1.25, 0.6);
-    mesh(sph(0.018, 8, 6), whiteM, s * 0.13 + 0.015, 0.05, 0.36, head);
+    const e = mesh(sph(0.055, 12, 10), eyeM, s * 0.13, 0.02, 0.33, head); e.scale.set(1, 1.25, 0.6); e.userData.eye = 1; eyes.push(e);
+    const h1 = mesh(sph(0.018, 8, 6), whiteM, s * 0.13 + 0.015, 0.05, 0.36, head); h1.userData.eye = 1; eyes.push(h1);
+    const h2 = mesh(sph(0.009, 6, 4), whiteM, s * 0.13 - 0.017, 0.0, 0.358, head); h2.userData.eye = 1; eyes.push(h2);
     const c = mesh(new THREE.CircleGeometry(0.055, 14), cheekM, s * 0.22, -0.07, 0.31, head); c.rotation.y = s * 0.55;
   }
   if (sp.beak) { const bk = mesh(new THREE.ConeGeometry(0.06, 0.12, 10), mat(0xff9f2d), 0, -0.04, 0.38, head); bk.rotation.x = Math.PI / 2; }
@@ -314,7 +316,7 @@ export function buildCritter(kind = 'usagi', accent = 0xff9f2d, seed = 0) {
   else if (sp.ears !== 'none') mesh(sph(0.08, 10, 8), bodyM, 0, 0.32, -0.28, root);
   g.add(blobShadow(0.9, 0.9));
   g.traverse(o => { if (o.isMesh) o.castShadow = false; });
-  g.userData = { root, head, arms, legs, phase: seed * 10 };
+  g.userData = { root, head, arms, legs, eyes, phase: seed * 10 };
   mergeGroup(root); mergeGroup(head);
   return g;
 }
@@ -329,6 +331,8 @@ export function buildPlayer(outfit = {}) {
   const white = mat(0xf6f6f2, { r: 0.8 });
   const root = new THREE.Group(); g.add(root);
   const long = ts === 'coat';
+  const peyes = [];
+  if (ts !== 'border') { const hem = mesh(new THREE.CylinderGeometry(0.225, 0.225, 0.05, 16), dark, 0, long ? 0.42 : 0.6, 0, root); hem.scale.z = 0.81; }
   const torso = mesh(new THREE.CapsuleGeometry(long ? 0.22 : 0.2, long ? 0.4 : 0.28, 6, 14), (ts === 'jacket' || ts === 'cardigan') ? white : topM, 0, long ? 0.72 : 0.78, 0, root); torso.scale.set(1.1, 1, 0.8);
   if (ts === 'hoodie') { const hood = mesh(new THREE.TorusGeometry(0.18, 0.07, 8, 16), topM, 0, 1.02, -0.06, root); hood.rotation.x = Math.PI / 2.3; mesh(box(0.2, 0.1, 0.04), topM, 0, 0.66, 0.16, root); }
   if (ts === 'shirt' || ts === 'polo') { for (const sx of [-1, 1]) { const c = mesh(box(0.12, 0.05, 0.1), ts === 'shirt' ? white : topM, sx * 0.07, 1.0, 0.11, root); c.rotation.z = sx * 0.5; } if (ts === 'shirt') for (let k = 0; k < 4; k++) mesh(new THREE.SphereGeometry(0.012, 6, 4), white, 0, 0.94 - k * 0.08, 0.175, root); }
@@ -346,8 +350,9 @@ export function buildPlayer(outfit = {}) {
   const hair = mesh(new THREE.SphereGeometry(0.315, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), hairM, 0, 0.02, -0.02, head); hair.rotation.x = -0.25;
   mesh(box(0.42, 0.1, 0.12), hairM, 0, 0.16, 0.2, head).rotation.x = 0.3;
   for (const s of [-1, 1]) {
-    const e = mesh(sph(0.045, 12, 10), mat(0x1c1c22, { r: 0.2 }), s * 0.11, 0.0, 0.27, head); e.scale.set(1, 1.3, 0.6);
-    mesh(sph(0.014, 8, 6), mat(0xffffff, { e: 0xffffff, ei: 0.3 }), s * 0.11 + 0.012, 0.025, 0.295, head);
+    const e = mesh(sph(0.045, 12, 10), mat(0x1c1c22, { r: 0.2 }), s * 0.11, 0.0, 0.27, head); e.userData.eye = 1; peyes.push(e); e.scale.set(1, 1.3, 0.6);
+    const hl1 = mesh(sph(0.014, 8, 6), mat(0xffffff, { e: 0xffffff, ei: 0.3 }), s * 0.11 + 0.012, 0.025, 0.295, head); hl1.userData.eye = 1; peyes.push(hl1);
+    const hl2 = mesh(sph(0.007, 6, 4), mat(0xffffff, { e: 0xffffff, ei: 0.3 }), s * 0.11 - 0.014, -0.012, 0.293, head); hl2.userData.eye = 1; peyes.push(hl2);
     const c = mesh(new THREE.CircleGeometry(0.045, 12), mat(0xff9fb0, { t: true, o: 0.7 }), s * 0.19, -0.07, 0.25, head); c.rotation.y = s * 0.6;
   }
   const mouth = mesh(new THREE.TorusGeometry(0.03, 0.007, 6, 12, Math.PI), mat(0x7a3a2a), 0, -0.1, 0.28, head); mouth.rotation.z = Math.PI;
@@ -379,7 +384,7 @@ export function buildPlayer(outfit = {}) {
   }
   g.add(blobShadow(0.8, 0.8));
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-  g.userData = { root, head, arms, legs, phase: 0 };
+  g.userData = { root, head, arms, legs, eyes: peyes, phase: 0 };
   mergeGroup(root); mergeGroup(head); arms.forEach(a => mergeGroup(a)); legs.forEach(l => mergeGroup(l));
   return g;
 }
@@ -392,6 +397,14 @@ export function animateChar(g, speed, dt, extra = 0) {
   u.legs[0].rotation.x = s * 0.7 * sw; u.legs[1].rotation.x = -s * 0.7 * sw;
   u.arms[0].rotation.x = -s * 0.6 * sw + extra; u.arms[1].rotation.x = s * 0.6 * sw + extra;
   u.root.position.y = Math.abs(Math.cos(u.phase)) * 0.05 * sw + (sw ? 0 : Math.sin(u.phase) * 0.01);
+  u.root.rotation.z = s * 0.05 * sw;
+  if (u.eyes && u.eyes.length) {
+    if (u.blink === undefined) { u.blink = 1 + Math.random() * 4; u.eyes.forEach(e => e.userData.sy = e.scale.y); }
+    u.blink -= dt;
+    const closed = u.blink < 0.12;
+    u.eyes.forEach(e => e.scale.y = closed ? e.userData.sy * 0.12 : e.userData.sy);
+    if (u.blink < 0) u.blink = 2 + Math.random() * 4;
+  }
   u.head.rotation.z = sw ? s * 0.05 : Math.sin(u.phase * 0.5) * 0.04;
   if (u.knees) u.knees.forEach((k, i) => k.rotation.x = Math.max(0, Math.sin(u.phase + (i ? Math.PI : 0) + 1.3)) * 1.0 * sw + 0.05);
   if (u.elbows) u.elbows.forEach(e => e.rotation.x = -0.25 - 0.35 * sw);

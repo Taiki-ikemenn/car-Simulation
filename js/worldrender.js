@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import * as G from './worldgen.js';
 import { CHAINS } from './data.js';
-import { canvasTex, mat, buildTent, buildCar, mergeGroup } from './models.js';
+import { canvasTex, mat, buildTent, buildCar, mergeGroup, concatGeos } from './models.js';
 
 const { Z, L, P, N, hash } = G;
 export const CH = 5;                 // 1 チャンク = 5x5 ブロック (500m)
@@ -632,22 +632,37 @@ function buildFacility(f) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.BoxGeometry(0.4, 5, 0.4), fMat(0xdddddd), sx * w * 0.35, 2.5, 2 + sz * d * 0.3);
     for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(1.2, 1.8, 0.7), fMat(col.getHex()), sx * 3, 0.9, 2); add(new THREE.BoxGeometry(0.9, 0.5, 0.72), fMat(0x222222, { e: 0x88ff88, ei: 0.4 }), sx * 3, 1.45, 2); }
     add(new THREE.BoxGeometry(8, 4, 6), fMat(wall), 0, 2, -d / 2 - 1);
-    const sign = add(new THREE.PlaneGeometry(w + 5, 1.2), new THREE.MeshStandardMaterial({ map: getSign(f.chain), emissive: 0xffffff, emissiveMap: getSign(f.chain), emissiveIntensity: 0.2 }), 0, 5.4, 2 + (d + 4) / 2 + 0.01);
+    const sign = add(new THREE.PlaneGeometry(w + 5, 1.2), signMat(f.chain), 0, 5.4, 2 + (d + 4) / 2 + 0.01);
     sign.userData.sign = true;
     const pole = add(new THREE.BoxGeometry(0.5, 9, 0.5), fMat(0xdddddd), w / 2 + 4, 4.5, d / 2 + 6);
+    const pm = gasPM ||= new THREE.MeshStandardMaterial({ map: gasPriceTex(), emissive: 0xffffff, emissiveMap: gasPriceTex(), emissiveIntensity: 0.4 });
+    const pp = add(new THREE.PlaneGeometry(2.6, 2.4), pm, w / 2 + 4, 5.2, d / 2 + 6.27); pp.userData.sign = true;
     const pt = add(new THREE.BoxGeometry(3, 3, 0.4), fMat(col.getHex(), { e: col.getHex(), ei: 0.3 }), w / 2 + 4, 8, d / 2 + 6);
   } else {
     // 本体
-    add(new THREE.BoxGeometry(w, h, d), fMat(wall, { r: 0.85 }), 0, h / 2, 0);
+    // 本体（入口側は 2.6m 奥まで店内として空ける）
+    const gh0 = Math.min(3.2, h * 0.55), inD = 2.6;
+    add(new THREE.BoxGeometry(w, h, d - inD), fMat(wall, { r: 0.85 }), 0, h / 2, -inD / 2);
+    for (const sx of [-1, 1]) add(new THREE.BoxGeometry(0.3, h, inD), fMat(wall, { r: 0.85 }), sx * (w / 2 - 0.15), h / 2, d / 2 - inD / 2);
+    add(new THREE.BoxGeometry(w, h - gh0 - 0.2, inD), fMat(wall, { r: 0.85 }), 0, gh0 + 0.2 + (h - gh0 - 0.2) / 2, d / 2 - inD / 2);
+    add(new THREE.BoxGeometry(w - 0.6, 0.05, inD), fMat(0xd8d4cc), 0, 0.02, d / 2 - inD / 2);
     add(new THREE.BoxGeometry(w + 0.4, 0.5, d + 0.4), fMat(0x9a9a98), 0, h + 0.25, 0);
     // 正面ガラス
     const gh = Math.min(3.2, h * 0.55);
     add(new THREE.BoxGeometry(w * 0.86, gh, 0.2), shopGlass, 0, gh / 2 + 0.2, d / 2 + 0.05);
-    add(new THREE.PlaneGeometry(w * 0.84, gh * 0.95), MATS.shopLight, 0, gh / 2 + 0.2, d / 2 - 0.25);
+    add(new THREE.PlaneGeometry(w * 0.84, gh * 0.95), MATS.shopLight, 0, gh / 2 + 0.2, d / 2 - 2.4);
+    if (!['dealer', 'cityhall', 'hotel', 'realty'].includes(f.kind)) {
+      const nS = Math.max(2, Math.floor(w * 0.84 / 2.4));
+      for (let k = 0; k < nS; k++) { const sx = -w * 0.42 + (k + 0.5) * w * 0.84 / nS; if (Math.abs(sx) < 1.4) continue;
+        add(new THREE.BoxGeometry(1.6, 1.5, 0.45), fMat(0xe8e8e4), sx, 0.75, d / 2 - 1.3);
+        for (let q = 0; q < 3; q++) add(new THREE.BoxGeometry(1.5, 0.22, 0.05), fMat([0xe84a3a, 0x3a8ad8, 0xf2c23a, 0x3aaa5a, 0xff9f2d][(k + q) % 5]), sx, 0.35 + q * 0.45, d / 2 - 1.06); }
+      add(new THREE.BoxGeometry(1.8, 0.95, 0.6), fMat(new THREE.Color(c.color).getHex()), w * 0.3, 0.48, d / 2 - 0.7);
+      add(new THREE.BoxGeometry(0.35, 0.3, 0.3), fMat(0x2a2a2e), w * 0.3, 1.1, d / 2 - 0.7);
+    }
     // 帯（チェーンカラー）と看板
     add(new THREE.BoxGeometry(w + 0.2, 0.6, d + 0.2), fMat(col.getHex()), 0, gh + 0.6, 0);
     const shh = Math.max(1.1, Math.min(Math.min(w * 0.8, 16) / 4, h - gh - 1.2)), sw = shh * 4;
-    const sign = add(new THREE.PlaneGeometry(sw, shh), new THREE.MeshStandardMaterial({ map: getSign(f.chain), emissive: 0xffffff, emissiveMap: getSign(f.chain), emissiveIntensity: 0.2 }), 0, gh + 0.95 + shh / 2, d / 2 + 0.12);
+    const sign = add(new THREE.PlaneGeometry(sw, shh), signMat(f.chain), 0, gh + 0.95 + shh / 2, d / 2 + 0.12);
     sign.userData.sign = true;
     // ひさし
     if (['cafe', 'diner', 'burger', 'book', 'tackle', 'bugshop', 'farmstand', 'kiosk', 'realty'].includes(f.kind)) {
@@ -655,6 +670,23 @@ function buildFacility(f) {
     }
     // 入口（自動ドアの光）
     add(new THREE.BoxGeometry(2.4, 2.4, 0.1), fMat(0xffffff, { e: 0xfff6dc, ei: 0.6 }), 0, 1.2, d / 2 + 0.16);
+    add(new THREE.BoxGeometry(2.6, 0.12, 0.14), fMat(0x6a6a70, { m: 0.6, r: 0.4 }), 0, 2.46, d / 2 + 0.17);
+    for (const dx of [-1.25, 0, 1.25]) add(new THREE.BoxGeometry(0.06, 2.4, 0.13), fMat(0x6a6a70, { m: 0.6, r: 0.4 }), dx, 1.2, d / 2 + 0.17);
+    add(new THREE.BoxGeometry(2.6, 0.02, 1.2), fMat(0x3a3a40), 0, 0.01, d / 2 + 0.8);
+    // のぼり旗
+    if (['conv', 'super', 'diner', 'burger', 'cafe', 'drug', 'home', 'farmstand', 'recycle'].includes(f.kind)) for (const fx of [-w / 2 + 0.6, w / 2 - 0.6]) {
+      add(new THREE.CylinderGeometry(0.025, 0.025, 3.2, 6), fMat(0xdddddd, { m: 0.5 }), fx, 1.6, d / 2 + 1.4);
+      add(new THREE.BoxGeometry(0.55, 1.8, 0.02), fMat(new THREE.Color(c.color).getHex()), fx + 0.3, 2.0, d / 2 + 1.4);
+      add(new THREE.BoxGeometry(0.55, 0.25, 0.025), fMat(0xffffff), fx + 0.3, 2.6, d / 2 + 1.4);
+    }
+    // 自転車置き場
+    if (['conv', 'super', 'drug', 'book', 'home'].includes(f.kind)) {
+      const bx = -w / 2 - 1.5;
+      add(new THREE.BoxGeometry(0.06, 0.06, 4), fMat(0x8a8a90, { m: 0.7 }), bx, 0.5, d / 2 - 1);
+      for (let k = 0; k < 3; k++) { const z = d / 2 - 2.5 + k * 1.2;
+        for (const dx of [-0.5, 0.5]) { const t = add(new THREE.TorusGeometry(0.3, 0.03, 5, 16), fMat(0x1a1a1a), bx + dx, 0.33, z); t.rotation.y = Math.PI / 2; }
+        add(new THREE.BoxGeometry(0.9, 0.05, 0.05), fMat([0x3a8ad8, 0xe84a3a, 0xf4f4f0][k]), bx, 0.6, z).rotation.z = 0.2; }
+    }
     if (f.kind === 'cityhall') { for (let k = -3; k <= 3; k++) add(new THREE.CylinderGeometry(0.6, 0.6, 10, 10), fMat(0xf4f0e8), k * 6, 5, d / 2 + 3); add(new THREE.BoxGeometry(w * 0.9, 1, 6), fMat(0xe8e4dc), 0, 10.5, d / 2 + 3); add(new THREE.BoxGeometry(10, 10, 10), fMat(0xe8e4dc), 0, h + 5, 0); add(new THREE.CylinderGeometry(3, 3, 0.4, 20), fMat(0xffffff, { e: 0xffffff, ei: 0.2 }), 0, h + 7, 5.05).rotation.x = Math.PI / 2; }
     if (f.kind === 'dealer') { add(new THREE.BoxGeometry(w * 0.9, h * 0.8, 0.3), shopGlass, 0, h * 0.4, d / 2 + 0.1); }
     if (f.kind === 'hotel') for (let y = 6; y < h - 2; y += 3.2) add(new THREE.BoxGeometry(w * 0.9, 1.4, 0.15), fMat(0x7a9ab4, { e: 0xffe8b0, ei: 0.02 }), 0, y, d / 2 + 0.05);
@@ -664,7 +696,7 @@ function buildFacility(f) {
     if (['conv', 'super', 'home', 'drug', 'diner', 'burger', 'elec', 'recycle', 'dealer', 'farmstand', 'bugshop'].includes(f.kind) && G.zoneAt(f.bi, f.bj) !== Z.DOWNTOWN) {
       const px = w / 2 + 2, pz = d / 2 + 14;
       add(new THREE.BoxGeometry(0.4, 7, 0.4), fMat(0xcccccc), px, 3.5, pz);
-      const pt = add(new THREE.PlaneGeometry(4.8, 1.2), new THREE.MeshStandardMaterial({ map: getSign(f.chain), emissive: 0xffffff, emissiveMap: getSign(f.chain), emissiveIntensity: 0.25, side: THREE.DoubleSide }), px, 6.6, pz);
+      const pt = add(new THREE.PlaneGeometry(4.8, 1.2), signMat(f.chain, true), px, 6.6, pz);
       pt.userData.sign = true;
     }
   }
@@ -673,6 +705,33 @@ function buildFacility(f) {
   return g;
 }
 
+let gasTex = null, gasPM = null;
+const signMats = {};
+function signMat(chain, dbl) { const k = chain + (dbl ? '2' : ''); return signMats[k] ||= new THREE.MeshStandardMaterial({ map: getSign(chain), emissive: 0xffffff, emissiveMap: getSign(chain), emissiveIntensity: 0.22, side: dbl ? THREE.DoubleSide : THREE.FrontSide }); }
+// チャンクの中のお店を、素材ごとに1つのメッシュにまとめる（描画回数を大きく減らす）
+function mergeFlat(group) {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert(), byMat = new Map(), m4 = new THREE.Matrix4();
+  group.traverse(o => {
+    if (!o.isMesh) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    g.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld));
+    if (!byMat.has(o.material)) byMat.set(o.material, []);
+    byMat.get(o.material).push(g);
+  });
+  group.clear();
+  for (const [m, list] of byMat) { group.add(new THREE.Mesh(list.length === 1 ? list[0] : concatGeos(list), m)); if (list.length > 1) list.forEach(g => g.dispose()); }
+}
+function gasPriceTex() {
+  return gasTex ||= canvasTex(256, 236, (g, w, h) => {
+    g.fillStyle = '#16161a'; g.fillRect(0, 0, w, h); g.textBaseline = 'middle';
+    [['レギュラー', '168', '#e84a3a'], ['ハイオク', '179', '#f2c23a'], ['軽油', '152', '#3aaa5a']].forEach(([n, v, col], i) => {
+      const y = 40 + i * 76; g.fillStyle = col; g.fillRect(10, y - 28, 12, 56);
+      g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.fillText(n, 30, y);
+      g.fillStyle = '#ff9f2d'; g.font = 'bold 50px monospace'; g.textAlign = 'right'; g.fillText(v, w - 12, y); g.textAlign = 'left';
+    });
+  });
+}
 // 売り物の家（ブロックごと専用の建物）
 function saleHouse(ctx, id, lr, bi, bj) {
   const { inst, gb } = ctx;
@@ -709,6 +768,7 @@ function buildChunk(ci, cj) {
   group.children.forEach(o => { const k = o.userData.key; if (['lampPole', 'lampHead', 'vend', 'ball', 'trunk', 'cyl', 'plain', 'bush', 'pool', 'tri', 'disk', 'diskV'].includes(k) || (k && k.startsWith('s'))) { group.remove(o); detail.add(o); } });
   if (ctx.wires.length) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(ctx.wires, 3)); detail.add(new THREE.LineSegments(lg, MATS.wire)); }
   for (const f of ctx.facilities) { const m = buildFacility(f); facs.add(m); ctx.col.push({ x0: f.box.x0, z0: f.box.z0, x1: f.box.x1, z1: f.box.z1, h: f.h, fac: f.id }); }
+  if (facs.children.length) mergeFlat(facs);
   for (const [x, z, c, rot] of ctx.tents) { const t = buildTent(c); t.position.set(x, 0, z); t.rotation.y = rot; t.scale.setScalar(0.9); detail.add(t); ctx.col.push({ x0: x - 1.6, z0: z - 1.6, x1: x + 1.6, z1: z + 1.6, h: 2 }); }
   for (const [x, z] of ctx.fires) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9, 6), new THREE.MeshBasicMaterial({ color: 0xff8a2a })); f.position.set(x, 0.6, z); f.userData.fire = true; detail.add(f); }
   // 駐車中の車（シンプル版）
