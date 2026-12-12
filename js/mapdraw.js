@@ -75,6 +75,10 @@ export function drawMap(ctx, cx, cz, scale, w, h, rot = 0, o = {}) {
     if (label) { ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3; ctx.strokeText(label, 0, size + 14); ctx.fillText(label, 0, size + 14); }
     ctx.restore();
   };
+  // 高速道路
+  ctx.lineCap = 'round';
+  for (const [w, c] of [[Math.max(22, 6 / scale), '#0f5a32'], [Math.max(14, 3.6 / scale), '#2fbf7a']]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); for (const r of G.HW_RUNS) { if (r.vert) { ctx.moveTo(r.c, r.a); ctx.lineTo(r.c, r.b); } else { ctx.moveTo(r.a, r.c); ctx.lineTo(r.b, r.c); } } ctx.stroke(); }
+  ctx.fillStyle = '#fff'; for (const ic of G.HW_ICS) { ctx.beginPath(); ctx.arc(ic.x, ic.z, Math.max(12, 4 / scale), 0, Math.PI * 2); ctx.fill(); }
   for (const m of o.marks || []) mark(...m);
   ctx.restore();
 }

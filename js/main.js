@@ -267,7 +267,22 @@ function enterCar(v, silent) {
   if (!silent) AU.sfx('door');
   if (v.def.type === 'bicycle') { player.visible = true; }
 }
+function enterHighway(ic) {
+  const v = curVeh; if (!v || v.hw) return;
+  if (S.money < 10) { UI.toast('お金が足りません（10円）', 'bad', 'yen'); return; }
+  GM.addMoney(-10, `高速道路 ${ic.n}`); AU.sfx('coin');
+  fade(() => { const r = G.HW_RUNS[ic.run]; v.hw = true; v.h = r.vert ? (Math.cos(v.h) >= 0 ? 0 : Math.PI) : (Math.sin(v.h) >= 0 ? Math.PI / 2 : -Math.PI / 2); v.x = ic.x + Math.cos(v.h) * 3.6; v.z = ic.z - Math.sin(v.h) * 3.6; v.vx = v.vz = 0; v.vf = 0;
+    if (nav.hw && nav.hw.exit) { nav.route = G.hwPath(ic, nav.hw.exit) || [[ic.x, ic.z], [nav.hw.exit.x, nav.hw.exit.z]]; }
+    UI.toast(`${ic.n}から高速道路に乗りました（10円）`, 'good', 'route'); });
+}
+function exitHighway(ic) {
+  const v = curVeh; if (!v || !v.hw) return;
+  fade(() => { v.hw = false; v.x = ic.x + 10 * (G.HW_RUNS[ic.run].vert ? 0 : 1); v.z = ic.z + 10 * (G.HW_RUNS[ic.run].vert ? 1 : 0); v.vx = v.vz = 0; v.vf = 0; v.model.position.y = 0;
+    if (nav.hw) { const f = nav.hw.final; nav.hw = null; nav.route = findRoute(v.x, v.z, f[0], f[1]); }
+    UI.toast(`${ic.n}で高速道路をおりました`, '', 'route'); });
+}
 function exitCar() {
+  if (curVeh && curVeh.hw) { UI.toast('高速道路の上では降りられません。ICでおりてね', 'bad', 'route'); return; }
   const v = curVeh; if (!v) return;
   if (v.speedKmh > 8) { UI.toast('止まってから降りよう', 'bad', 'warn'); return; }
   const side = [Math.cos(v.h), -Math.sin(v.h)];
@@ -507,10 +522,16 @@ function updateDelivery(dt) {
 export function cancelDelivery() { job.active = null; clearNav(); document.getElementById('objective').classList.add('hidden'); }
 
 // ---------- ナビ ----------
-function setNav(x, z, label = '目的地') {
-  nav.target = [x, z]; nav.label = label;
+function setNav(x, z, label = '目的地', useHw) {
+  nav.target = [x, z]; nav.label = label; nav.hw = null;
   const from = curVeh ? [curVeh.x, curVeh.z] : [P.x, P.z];
-  nav.route = findRoute(from[0], from[1], x, z);
+  if (useHw === undefined) useHw = !!S.settings.navHighway;
+  const e = G.nearestIC(from[0], from[1]), xx = G.nearestIC(x, z);
+  if (useHw && e && xx && e !== xx && Math.hypot(x - from[0], z - from[1]) > 2000 && G.hwPath(e, xx)) {
+    nav.hw = { exit: xx, final: [x, z] };
+    if (curVeh && curVeh.hw) nav.route = G.hwPath(G.nearestIC(curVeh.x, curVeh.z), xx);
+    else { nav.route = findRoute(from[0], from[1], e.x, e.z); UI.toast(`高速道路をつかうルート：${e.n} → ${xx.n}`, '', 'route'); }
+  } else nav.route = findRoute(from[0], from[1], x, z);
   beam.visible = true; beam.position.set(x, 80, z);
 }
 function clearNav() { nav.target = null; nav.route = null; beam.visible = false; }
@@ -671,8 +692,10 @@ function updateDrive(dt) {
   if (v.dir === 1) v._forceR = false;
   if (v.def.fuel) { cd.fuel = Math.max(0, cd.fuel - v.fuelUse * (v.def.ev ? 0.35 : 1)); if (cd.fuel <= 0 && !warned.f) { warned.f = 1; UI.toast(v.def.ev ? 'バッテリーがなくなりました。充電スタンドへ' : 'ガス欠です！ガソリンスタンドへ（車庫アプリで給油の出張サービスも呼べます）', 'bad', 'fuel'); } if (cd.fuel > 1) warned.f = 0; }
   cd.odo = (cd.odo || 0) + Math.abs(v.vf) * dt;
+  // 高速道路の上：はみ出さない
+  if (v.hw) { const c = G.hwClamp(v.x, v.z); if (c) { v.x = c[0]; v.z = c[1]; v.vx *= 0.5; v.vz *= 0.5; v.model.position.set(v.x, G.HW_Y, v.z); } }
   // NPC 車との衝突
-  const hit = trafficCollide(v.x, v.z, v.wid * 0.5);
+  const hit = v.hw ? null : trafficCollide(v.x, v.z, v.wid * 0.5);
   if (hit) { v.x += hit.nx * hit.pen; v.z += hit.nz * hit.pen; const vn = v.vx * hit.nx + v.vz * hit.nz; if (vn < 0) { v.vx -= 1.4 * vn * hit.nx; v.vz -= 1.4 * vn * hit.nz; v.impact = Math.max(v.impact, Math.min(1, -vn / 12)); } hit.car.v = 0; }
   if (v.impact > 0.12) { AU.sfx('crash'); cd.cond = Math.max(0, (cd.cond ?? 100) - v.impact * 6); api.vibrate(60); cam.shake = v.impact * 0.6; S.stats.mood = Math.max(0, S.stats.mood - v.impact * 4); }
   P.x = v.x; P.z = v.z; P.h = v.h;
@@ -680,6 +703,7 @@ function updateDrive(dt) {
   if (v.def.type === 'bicycle') { player.position.set(v.x - Math.sin(v.h) * 0.15, 0.55, v.z - Math.cos(v.h) * 0.15); player.rotation.set(0, v.h, 0); animateChar(player, Math.abs(v.vf) * 0.6, dt); player.userData.legs.forEach((l, k) => l.rotation.x = Math.sin(v.wheelRot + k * Math.PI) * 0.8); }
   AU.engine(true, v.rpm, input.gas, v.def.ev, v.def.type === 'bicycle');
   // カメラ
+  camera.position.y -= cam.hwOff || 0;
   if (Math.abs(input.camDX) + Math.abs(input.camDY) > 0) { cam.yawOff -= input.camDX * 0.006 * S.settings.sens; cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.camDY * 0.004 * (S.settings.invertY ? -1 : 1), 0.02, 1.2); cam.idle = 0; }
   else { cam.idle += dt; if (cam.idle > 2) cam.yawOff *= Math.max(0, 1 - dt * 2); }
   cam.dist = THREE.MathUtils.clamp(cam.dist + input.zoom, 3.5, 22);
@@ -701,6 +725,11 @@ function updateDrive(dt) {
   }
   if (cam.shake > 0) { camera.position.x += (Math.random() - 0.5) * cam.shake; camera.position.y += (Math.random() - 0.5) * cam.shake; cam.shake *= 0.85; }
   camera.fov = 60 + Math.min(14, Math.abs(v.vf) * 0.25); camera.updateProjectionMatrix();
+  cam.hwOff = v.hw ? G.HW_Y : 0; camera.position.y += cam.hwOff;
+  // 高速道路のIC
+  const ic = G.nearestIC(v.x, v.z, v.hw ? 30 : 16);
+  if (v.hw) { showPrompt(ic && v.speedKmh < 40 ? `${ic.n}でおりる` : null, () => exitHighway(ic), null); showPrompt2(null); return; }
+  if (ic && v.speedKmh < 15 && v.def.type !== 'bicycle') { showPrompt(`${ic.n}から高速道路に乗る（10円）`, () => enterHighway(ic), null); showPrompt2(v.speedKmh < 8 ? '降りる' : null, () => exitCar()); return; }
   // 給油などのプロンプト
   const near = nearbyFacility(v.x, v.z, 20);
   if (near && near.kind === 'gas' && v.speedKmh < 5) showPrompt('給油・洗車する', () => UI.openShop(near), null);

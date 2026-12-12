@@ -210,6 +210,29 @@ function getSign(chain) {
 // ---------- 地面・道路 ----------
 const zoneGround = zn => ({ [Z.DOWNTOWN]: COL.plaza, [Z.COMMERCIAL]: COL.concrete, [Z.RESIDENTIAL]: COL.lotRes, [Z.SUBURB]: COL.grass, [Z.FARM]: COL.soil, [Z.FOREST]: COL.forest, [Z.PARK]: COL.park, [Z.PORT]: COL.port, [Z.BEACH]: COL.sand, [Z.CAMP]: COL.camp, [Z.POND]: COL.park }[zn] ?? COL.grass);
 
+// 高速道路：柱で支えた高架
+function addHighway(gb, mk, inst, ci, cj) {
+  const X0 = L(ci * CH), X1 = L(ci * CH + CH), Z0 = L(cj * CH), Z1 = L(cj * CH + CH), Y = G.HW_Y, H = G.HW_HALF;
+  for (const r of G.HW_RUNS) {
+    if (r.vert ? (r.c < X0 || r.c >= X1) : (r.c < Z0 || r.c >= Z1)) continue;
+    const s0 = Math.max(r.a, r.vert ? Z0 : X0), s1 = Math.min(r.b, r.vert ? Z1 : X1); if (s1 <= s0) continue;
+    const Q = (a0, a1, o0, o1, y, col, m = gb) => r.vert ? m.quad(r.c + o0, a0, r.c + o1, a1, y, col, 0) : m.quad(a0, r.c + o0, a1, r.c + o1, y, col, 0);
+    const B = (a0, a1, o, w, y, h, col) => { const mid = (a0 + a1) / 2, len = a1 - a0; inst.add('plain', r.vert ? r.c + o : mid, y, r.vert ? mid : r.c + o, r.vert ? w : len, h, r.vert ? len : w, col); };
+    Q(s0, s1, -H, H, Y, 0x55585e);
+    B(s0, s1, 0, H * 2 + 0.6, Y - 1.2, 1.1, 0xa8a6a0);
+    for (const sd of [-1, 1]) { B(s0, s1, sd * (H + 0.15), 0.3, Y, 1.0, 0xdcdad4); Q(s0, s1, sd * (H - 0.5) - 0.08, sd * (H - 0.5) + 0.08, Y + 0.02, 0xf0f0ec, ctxMk); }
+    Q(s0, s1, -0.12, 0.12, Y + 0.02, 0xe8c03a, ctxMk);
+    for (let s = Math.ceil(s0 / 10) * 10; s < s1 - 4; s += 10) if (Math.round(s / 10) % 2 === 0) for (const o of [-3.6, 3.6]) Q(s, s + 5, o - 0.08, o + 0.08, Y + 0.02, 0xf0f0ec, ctxMk);
+    for (let s = Math.ceil(s0 / 40) * 40 + 20; s < s1; s += 40) inst.add('plain', r.vert ? r.c : s, 0, r.vert ? s : r.c, 1.4, Y - 1.1, 1.4, 0xb8b6ae);
+  }
+  // IC の看板
+  for (const ic of G.HW_ICS) if (ic.x >= X0 && ic.x < X1 && ic.z >= Z0 && ic.z < Z1) {
+    const r = G.HW_RUNS[ic.run];
+    inst.add('plain', ic.x + (r.vert ? 9 : 0), 0, ic.z + (r.vert ? 0 : 9), 0.25, 5, 0.25, 0x8a8a8a);
+    inst.add('plain', ic.x + (r.vert ? 9 : 0), 5, ic.z + (r.vert ? 0 : 9), r.vert ? 0.2 : 3.4, 1.4, r.vert ? 3.4 : 0.2, 0x1e8a4a);
+  }
+}
+let ctxMk = null;
 function addRoads(gb, mk, inst, ci, cj) {
   const i0 = ci * CH, j0 = cj * CH;
   // 縦の道路（x = L(i)）
@@ -856,7 +879,8 @@ function buildChunk(ci, cj) {
   const gb = new GB(), mk = new GB(), inst = new Inst();
   const ctx = { gb, mk, inst, col: [], facilities: [], houses: [], parked: [], wires: [], tents: [], fires: [], ponds: [] };
   for (let bj = cj * CH; bj < cj * CH + CH; bj++) for (let bi = ci * CH; bi < ci * CH + CH; bi++) blockContent(ctx, bi, bj);
-  addRoads(gb, mk, inst, ci, cj);
+  ctxMk = mk; addRoads(gb, mk, inst, ci, cj);
+  addHighway(gb, mk, inst, ci, cj);
   const group = new THREE.Group();
   const detail = new THREE.Group(); group.add(detail);
   const facs = new THREE.Group(); group.add(facs);

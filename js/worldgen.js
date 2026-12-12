@@ -439,3 +439,50 @@ export function areaName(x, z) {
   if (isl && isl !== MAIN_ISLAND) return `${isl.n} ${t}${chome}丁目（${ZONE_NAMES[zn]}）`;
   return `${t}${chome}丁目（${ZONE_NAMES[zn]}）`;
 }
+
+// ---------- 高速道路（高架） ----------
+export const HW_Y = 9, HW_HALF = 7.5;
+// 幹線道路の上を通る。島への橋の線もつかう
+const HW_LINES = [[true, 30], [true, 50], [true, 100], [true, 150], [false, 40], [false, 80], [false, 120], [false, 160]];
+export const HW_RUNS = [], HW_ICS = [], HW_JCTS = [];
+for (const [vert, line] of HW_LINES) {
+  let start = -1;
+  for (let b = 0; b <= N; b++) {
+    const k = b < N ? (vert ? vRoad(line, b) : hRoad(line, b)) : 0;
+    if (k >= 2 && start < 0) start = b;
+    if (k < 2 && start >= 0) { if (b - start >= 12) HW_RUNS.push({ vert, c: L(line), a: L(start) + 20, b: L(b) - 20, line }); start = -1; }
+  }
+}
+HW_RUNS.forEach((r, ri) => {
+  // IC：はしっこと、だいたい2kmごと（交差点の真上）
+  const pts = [r.a + 30, r.b - 30]; for (let s = Math.ceil((r.a + 1000) / 2000) * 2000; s < r.b - 900; s += 2000) pts.push(s);
+  for (const s of pts) { const node = Math.round((s + HALF) / P) * P - HALF; HW_ICS.push({ run: ri, x: r.vert ? r.c : node, z: r.vert ? node : r.c, n: '' }); }
+});
+for (let i = 0; i < HW_RUNS.length; i++) for (let j = 0; j < HW_RUNS.length; j++) {
+  const A = HW_RUNS[i], B = HW_RUNS[j]; if (!A.vert || B.vert) continue;
+  if (B.c > A.a && B.c < A.b && A.c > B.a && A.c < B.b) HW_JCTS.push({ x: A.c, z: B.c, r1: i, r2: j });
+}
+HW_ICS.forEach((ic, k) => { ic.n = `${(areaName(ic.x, ic.z).split('（')[0].replace(/\d+丁目/, '')) || 'まち'}IC`; });
+// 高速の上にいられる場所か。いられないなら、いちばん近い場所を返す
+export function hwClamp(x, z) {
+  let best = null, bd = Infinity;
+  for (const r of HW_RUNS) {
+    const p = r.vert ? x : z, s = r.vert ? z : x;
+    const cs = Math.max(r.a, Math.min(r.b, s)), cp = Math.max(r.c - HW_HALF + 1, Math.min(r.c + HW_HALF - 1, p));
+    const d = Math.hypot(cs - s, cp - p);
+    if (d === 0) return null;
+    if (d < bd) { bd = d; best = r.vert ? [cp, cs] : [cs, cp]; }
+  }
+  return best;
+}
+export function nearestIC(x, z, maxD = Infinity) { let b = null, bd = maxD; for (const ic of HW_ICS) { const d = Math.hypot(ic.x - x, ic.z - z); if (d < bd) { bd = d; b = ic; } } return b; }
+export function nearHighway(x, z, d = 12) { return HW_RUNS.some(r => { const p = r.vert ? x : z, s = r.vert ? z : x; return Math.abs(p - r.c) < d && s > r.a && s < r.b; }); }
+// IC から IC への高速道路の道のり（ジャンクションで乗りかえ）
+export function hwPath(ic1, ic2) {
+  const prev = new Map([[ic1.run, null]]), q = [ic1.run];
+  while (q.length) { const r = q.shift(); if (r === ic2.run) break; for (const j of HW_JCTS) { const o = j.r1 === r ? j.r2 : j.r2 === r ? j.r1 : -1; if (o >= 0 && !prev.has(o)) { prev.set(o, { r, j }); q.push(o); } } }
+  if (!prev.has(ic2.run)) return null;
+  const pts = [[ic2.x, ic2.z]]; let r = ic2.run;
+  while (prev.get(r)) { const { r: pr, j } = prev.get(r); pts.unshift([j.x, j.z]); r = pr; }
+  pts.unshift([ic1.x, ic1.z]); return pts;
+}

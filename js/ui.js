@@ -10,7 +10,7 @@ import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 
-export const APP_VERSION = '3.2.2';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.3.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -491,7 +491,8 @@ export function openMap(pick) {
       const shopInfo = c ? `${(c.buy || []).length ? `<small>${icon('cart', 13)} 買える：${(c.buy || []).slice(0, 6).map(id => ITEMS[id] ? ITEMS[id].n.replace(/^.*の/, '') : '').filter(Boolean).join('、')}${c.buy.length > 6 ? ` ほか${c.buy.length - 6}品` : ''}</small>` : ''}${c.sellCat ? `<small style="color:#8af0b8">${icon('sell', 13)} 買い取り：${c.sellCat.map(k => SELL_NAMES[k]).join('・')}</small>` : ''}${c.job ? `<small>${icon('briefcase', 13)} バイト：${JOB_TYPES[c.job].n}（時給 ${yen(c.wage)}）</small>` : ''}` : '';
       box.innerHTML = `<b>${f ? esc(f.name) : '選んだ場所'}</b><small style="color:var(--tx2)">${f ? KIND_NAMES[f.kind] + '　' : ''}${esc(G.areaName(tx, tz))}　約${(dist / 1000).toFixed(1)}km</small>${shopInfo}
         <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small primary" id="miGo">${icon('route', 16)} ナビ</button><button class="btn small" id="miTaxi">${icon('nav', 16)} タクシー ${yen(fare)}</button>${api.nav.target ? `<button class="btn small" id="miClear">ナビを消す</button>` : ''}</div>`;
-      $('miGo').onclick = () => { api.setNav(tx, tz, f ? f.name : '目的地'); closePanel(); toast(`ナビ：${f ? f.name : '目的地'}（約${(routeLength(api.nav.route || [[0, 0]]) / 1000).toFixed(1)}km）`, 'good', 'route'); };
+      const goNav = (hw) => { api.setNav(tx, tz, f ? f.name : '目的地', hw); closePanel(); toast(`ナビ：${f ? f.name : '目的地'}${api.nav.hw ? '（高速道路をつかう）' : `（約${(routeLength(api.nav.route || [[0, 0]]) / 1000).toFixed(1)}km）`}`, 'good', 'route'); };
+      $('miGo').onclick = () => { if (G.nearHighway(tx, tz) && G.roadAt(tx, tz)) dialog('ナビ', '高速道路と一般道路が重なっています。どっちでナビする？', [['高速道路', () => goNav(true)], ['一般道路', () => goNav(false)]]); else goNav(); };
       $('miTaxi').onclick = () => taxiTo(tx, tz, f ? f.name : '目的地');
       if ($('miClear')) $('miClear').onclick = () => { api.clearNav(); draw(); showInfo(f, wx, wz); };
     };
@@ -932,7 +933,7 @@ function openSettings() {
       ${row('速度の単位', '', seg('speedUnit', [['kmh', 'km/h'], ['mph', 'mph']]))}
       ${row('FPS を表示', `いま ${Math.round(api.fps)} fps`, tg('fps'))}`;
     if (t === 'sound') b.innerHTML = `${row('全体の音量', '', rg('master', 0, 1, 0.05))}${row('効果音', '', rg('sfx', 0, 1, 0.05))}${row('エンジン音', '', rg('engine', 0, 1, 0.05))}${row('BGM の音量', '', rg('bgm', 0, 1, 0.05))}${row('BGM', '', tg('bgmOn'))}`;
-    if (t === 'ctrl') b.innerHTML = `${row('視点の感度', '', rg('sens', 0.3, 2.5, 0.1))}${row('上下を反転', '', tg('invertY'))}${row('スティックの位置', '', seg('joySide', [['left', '左'], ['right', '右']]))}${row('運転のハンドル', 'タッチ操作のとき', seg('steerMode', [['slider', 'スライダー'], ['stick', 'スティック']]))}${row('ヘッドライト自動', '暗くなると自動でつきます', tg('autoLights'))}${row('振動', '対応している端末のみ', tg('vibrate'))}
+    if (t === 'ctrl') b.innerHTML = `${row('視点の感度', '', rg('sens', 0.3, 2.5, 0.1))}${row('上下を反転', '', tg('invertY'))}${row('スティックの位置', '', seg('joySide', [['left', '左'], ['right', '右']]))}${row('ナビで高速道路をつかう', '遠いところへ行くとき（ICは1回10円）', tg('navHighway'))}${row('運転のハンドル', 'タッチ操作のとき', seg('steerMode', [['slider', 'スライダー'], ['stick', 'スティック']]))}${row('ヘッドライト自動', '暗くなると自動でつきます', tg('autoLights'))}${row('振動', '対応している端末のみ', tg('vibrate'))}
       <div class="note" style="margin-top:10px">${icon('gamepad', 16)} Switch のプロコン・ジョイコンなどのコントローラーにも対応しています（左スティック：移動、ZR：アクセル、ZL：ブレーキ、A：調べる、X：乗る/降りる、＋：ポーズ、−：ウォッチ）。</div>`;
     if (t === 'data') b.innerHTML = `${row('オートセーブ', 'この間かくで自動でセーブします', seg('autosave', [['0', 'オフ'], ['30', '30秒'], ['60', '1分'], ['180', '3分'], ['300', '5分'], ['600', '10分']]))}<div class="note">${SV.cloud.user ? `${icon('cloudup', 16)} たいアカウント（${esc(SV.cloud.name)}）に保存されます。` : `${icon('info', 16)} ゲストです。端末の中に保存されています。`}</div>
       <div class="grid" style="margin-top:10px"><button class="btn big primary" id="dSave">${icon('cloudup', 18)} 今すぐセーブ</button><button class="btn big" id="dLogin">${icon('user', 18)} たいアカウント</button><button class="btn big" id="dExport">${icon('download', 18)} データを書き出す</button><button class="btn big" id="dImport">${icon('cloudup', 18)} データを読みこむ</button><button class="btn big" id="dReload">${icon('rotate', 18)} 再読み込み（最新版）</button><button class="btn big danger" id="dReset">${icon('trash', 18)} この端末のデータを消す</button></div>`;
