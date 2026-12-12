@@ -91,7 +91,14 @@ export class Vehicle {
     this.wheelRot += vf / wr * dt;
     for (const w of u.wheels) w.rotation.x = this.wheelRot;
     for (const p of u.steer) p.rotation.y = this.steer;
-    if (u.ind && u.ind.L) { const on = (performance.now() % 700) < 350; u.ind.R.emissiveIntensity = this.steer < -0.12 && spd > 0.5 && on ? 3 : 0.15; u.ind.L.emissiveIntensity = this.steer > 0.12 && spd > 0.5 && on ? 3 : 0.15; }
+    // ウインカー（L/R はハンドルを切って戻すと自動で消える）・ハザード
+    const bk = this.blinker || '';
+    if (bk === 'L' || bk === 'R') {
+      const into = bk === 'L' ? this.steer > 0.3 : this.steer < -0.3;
+      if (into) this._bkArmed = true; else if (this._bkArmed && Math.abs(this.steer) < 0.05) { this.blinker = ''; this._bkArmed = false; }
+    }
+    this.blinkOn = !!this.blinker && (performance.now() % 760) < 380;
+    if (u.ind && u.ind.L) { const b = this.blinker, on = this.blinkOn; u.ind.L.emissiveIntensity = on && (b === 'L' || b === 'H') ? 3 : 0.15; u.ind.R.emissiveIntensity = on && (b === 'R' || b === 'H') ? 3 : 0.15; }
     if (u.tail) u.tail.emissiveIntensity = (brake > 0.1 || this.dir === -1) ? 2.2 : (this.lightsOn ? 0.9 : 0.15);
     if (u.head) u.head.emissiveIntensity = this.lightsOn ? 2.5 : 0.2;
     // 回転数とギア（表示と音）

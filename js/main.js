@@ -576,6 +576,8 @@ function updateDrive(dt) {
   if (consume('gear')) { v.dir = v.dir === 1 ? -1 : 1; v._forceR = v.dir === -1; AU.sfx('click'); }
   if (consume('lights')) { v._manual = true; v.lightsOn = !v.lightsOn; AU.sfx('switch'); }
   if (consume('horn')) AU.sfx(v.def.type === 'bicycle' ? 'bike' : 'horn');
+  for (const [a, b] of [['blinkL', 'L'], ['blinkR', 'R'], ['hazard', 'H']]) if (consume(a) && v.def.type !== 'bicycle') { v.blinker = v.blinker === b ? '' : b; v._bkArmed = false; AU.sfx('switch'); }
+  if (v.blinkOn !== v._bkWas) { v._bkWas = v.blinkOn; if (v.blinker) AU.sfx(v.blinkOn ? 'tick' : 'tock'); }
   if (consume('cam')) cam.mode = (cam.mode + 1) % 4;
   if (consume('enter')) { exitCar(); return; }
   const inp = { gas: input.gas, brake: input.brake, mx: input.mx, hand: input.hand, forceR: v._forceR };
@@ -882,6 +884,9 @@ function updateHUD(d, weather) {
     document.getElementById('spdUnit').textContent = S.settings.speedUnit === 'mph' ? 'mph' : 'km/h';
     document.getElementById('gearVal').textContent = curVeh.dir === -1 ? 'R' : (curVeh.def.type === 'bicycle' ? '' : 'D' + (typeof curVeh.gear === 'number' ? curVeh.gear : ''));
     document.getElementById('gearBtn').textContent = curVeh.dir === -1 ? 'R' : 'D';
+    const bk = curVeh.blinker || '';
+    for (const [id, b] of [['bkL', 'L'], ['bkR', 'R'], ['bkH', 'H']]) { const e = document.getElementById(id); e.classList.toggle('set', bk === b); e.classList.toggle('flash', bk === b && !!curVeh.blinkOn); }
+    document.body.classList.toggle('bike', curVeh.def.type === 'bicycle');
     document.getElementById('rpmBar').style.width = Math.min(100, curVeh.rpm / 70) + '%';
     const cd = curVeh.data; document.getElementById('fuelBar').style.width = (curVeh.def.fuel ? cd.fuel / curVeh.def.fuel * 100 : 100) + '%';
   }

@@ -44,6 +44,8 @@ export function sfx(name) {
     case 'dig': noise(0.18, 0.3, 400, 1.5); break;
     case 'crash': noise(0.45, 0.5, 300, 0.6); tone(90, t, 0.3, 'square', 0.15, sfxG, 50); break;
     case 'door': tone(300, t, 0.12, 'triangle', 0.15, sfxG, 200); noise(0.1, 0.12, 2000, 2, t + 0.1); break;
+    case 'tick': tone(1900, t, 0.018, 'square', 0.05); break;
+    case 'tock': tone(1500, t, 0.018, 'square', 0.04); break;
     case 'switch': tone(1500, t, 0.03, 'square', 0.08); break;
     case 'beep': tone(1000, t, 0.12, 'sine', 0.12); break;
     case 'scan': tone(1800, t, 0.07, 'square', 0.07); break;
