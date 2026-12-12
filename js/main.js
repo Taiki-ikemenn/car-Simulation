@@ -516,7 +516,8 @@ function update(dt) {
     const sky = W.updateSky(d.hour, camera, { x: fx, z: fz }, wv, gameT, fw);
     const playersForNPC = [{ x: fx, z: fz, car: !!curVeh, speed: curVeh ? Math.abs(curVeh.vf) : P.speed }];
     updateNPC(dt, gameT, { x: fx, z: fz }, playersForNPC, d.hour);
-    if (sub !== 'drive') ACT.updateBugs(dt, P.x, P.z, gameT); else ACT.updateBugs(dt, fx, fz, gameT);
+    if (sub !== 'drive') { ACT.updateBugs(dt, P.x, P.z, gameT); ACT.updateForage(dt, P.x, P.z); } else ACT.updateBugs(dt, fx, fz, gameT);
+    updateRemotes(dt);
     ACT.animateField(dt);
     document.getElementById('rain').style.opacity = wv >= 1 ? '1' : '0';
     // ヘッドライト
@@ -738,6 +739,8 @@ function walkPrompts() {
   if (!p1) { const ped = nearestPed(P.x, P.z, 2.6); if (ped) p1 = [`${ped.name}（${ped.sp.n}）と話す`, () => UI.talkNPC(ped)]; }
   // 虫
   if (!p1) { const bg = ACT.nearestBug(P.x, P.z); if (bg) p1 = [GM.has('bugnet') ? `${bg.b.n} を捕まえる` : `${bg.b.n}がいる（虫取り網が必要）`, () => { if (GM.has('bugnet')) ACT.catchBug(bg); else UI.toast('虫取り網はホームセンターで買えます', 'bad', 'net'); }]; }
+  // 森の幸
+  if (!p1) { const fo = ACT.nearestForage(P.x, P.z); if (fo) p1 = [`${fo.f.n} をひろう`, () => ACT.pickForage(fo)]; }
   // 畑
   if (!p1 && S.field) {
     const tt = ACT.nearestTile(P.x, P.z);
@@ -939,6 +942,61 @@ function takePhoto() {
   return url;
 }
 
+// ---------- オンライン：同じ部屋のプレイヤーを表示 ----------
+const remotes = new Map();
+let myMsg = '', myMsgT = 0;
+function updateRemotes(dt) {
+  const room = SV.room;
+  if (!room.code) { if (remotes.size) { for (const r of remotes.values()) scene.remove(r.g); remotes.clear(); } return; }
+  // 自分の状態を送る（間隔は save.js で制限）
+  const me = curVeh ? { x: curVeh.x, z: curVeh.z, h: curVeh.h } : { x: P.x, z: P.z, h: P.h };
+  SV.pushState({ ...me, mode: sub === 'drive' ? 'drive' : sub === 'interior' ? 'interior' : 'walk', car: curVeh ? { type: curVeh.def.type, color: curVeh.data.color } : null, outfit: S.outfit, msg: myMsg, msgT: myMsgT });
+  const now = Date.now();
+  for (const [uid, p] of room.players) {
+    let r = remotes.get(uid);
+    const gone = now - (p.t || 0) > 60000 || p.mode === 'interior';
+    if (gone) { if (r) { scene.remove(r.g); remotes.delete(uid); } continue; }
+    const key = p.mode === 'drive' && p.car ? 'car:' + p.car.type + ':' + p.car.color : 'walk:' + JSON.stringify(p.outfit || {});
+    if (!r || r.key !== key) {
+      if (r) scene.remove(r.g);
+      const g = p.mode === 'drive' && p.car ? buildCar(p.car.type, p.car.color, { simple: true }) : buildPlayer(p.outfit || {});
+      const lb = labelSprite(p.name || 'フレンド', '#9effc8'); lb.position.y = p.mode === 'drive' ? 2.6 : 2.3; g.add(lb);
+      scene.add(g);
+      r = { g, key, x: p.x, z: p.z, h: p.h, lastMsgT: p.msgT || 0, walk: p.mode !== 'drive' };
+      remotes.set(uid, r);
+    }
+    const ox = r.x, oz = r.z;
+    r.x += (p.x - r.x) * Math.min(1, dt * 3); r.z += (p.z - r.z) * Math.min(1, dt * 3);
+    let dh = p.h - r.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2; r.h += dh * Math.min(1, dt * 5);
+    r.g.position.set(r.x, 0, r.z); r.g.rotation.y = r.h;
+    const sp = Math.hypot(r.x - ox, r.z - oz) / Math.max(dt, 0.001);
+    if (r.walk) animateChar(r.g, sp, dt); else for (const w of r.g.userData.wheels || []) w.rotation.x += sp * dt / 0.3;
+    if (p.msg && (p.msgT || 0) > r.lastMsgT) { r.lastMsgT = p.msgT; UI.toast(`${p.name}：${p.msg}`, 'good', 'chat'); }
+  }
+  for (const [uid, r] of remotes) if (!room.players.has(uid)) { scene.remove(r.g); remotes.delete(uid); }
+}
+addEventListener('pagehide', () => { if (SV.room.code) SV.leaveRoom(); });
+// ---------- 新しいバージョンのお知らせ ----------
+const newer = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+async function checkUpdate() {
+  try {
+    const t = await (await fetch('js/ui.js?t=' + Date.now(), { cache: 'no-store' })).text();
+    const m = /APP_VERSION = '([\d.]+)'/.exec(t);
+    if (m && newer(m[1], UI.APP_VERSION)) { const bar = document.getElementById('updateBar'); document.getElementById('updateVer').textContent = 'v.' + m[1]; bar.classList.remove('hidden'); }
+  } catch {}
+}
+setTimeout(checkUpdate, 20000); setInterval(checkUpdate, 5 * 60 * 1000);
+async function reloadGame() {
+  try { if (mode === 'play') { const d = collectSave(); SV.saveLocal(d); if (SV.cloud.user) await SV.saveCloud(d, true); } } catch {}
+  if (SV.room.code) await SV.leaveRoom();
+  // ブラウザに残っている古いファイルを新しくしてから読み直す
+  const files = ['index.html', 'css/style.css', ...['main', 'ui', 'game', 'data', 'worldgen', 'worldrender', 'models', 'vehicle', 'npc', 'input', 'interior', 'furniture', 'activities', 'jobs', 'mapdraw', 'save', 'audio', 'icons'].map(n => `js/${n}.js`)];
+  try { await Promise.all(files.map(f => fetch(f, { cache: 'reload' }))); } catch {}
+  location.reload();
+}
+document.getElementById('updateGo').onclick = () => reloadGame();
+document.getElementById('updateLater').onclick = () => document.getElementById('updateBar').classList.add('hidden');
+
 // ---------- UI に渡す API ----------
 const api = {
   get S() { return S; }, get P() { return P; }, get sub() { return sub; }, get curVeh() { return curVeh; }, get vehicles() { return vehicles; }, get nav() { return nav; }, get job() { return job; }, get fps() { return fps; }, interior,
@@ -962,7 +1020,9 @@ const api = {
   setPaused: (p) => { paused = p; },
   teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); P.x = x; P.z = z; hideAllNPC(); },
   rebuildWorld: () => W.rebuildAll(),
-  summonCar: startSummon, resetCar, flashCar,
+  summonCar: startSummon, resetCar, flashCar, reload: reloadGame, checkUpdate,
+  sendMsg: (t) => { myMsg = t; myMsgT = Date.now(); SV.room.lastW = 0; },
+  get remotes() { return remotes; },
   setCarWindow: (uid, open) => { const v = vehicles.get(uid); if (v && v.model.userData.glassMat) { v.model.userData.glassMat.opacity = open ? 0.12 : 0.92; } },
   setPedMood,
 };

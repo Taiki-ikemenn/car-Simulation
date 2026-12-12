@@ -244,6 +244,28 @@ export const BUGS = [
 ];
 add('bug', BUGS.map(b => ({id:'b_'+b.id, n:b.n, ic:'bug', p:b.sell*2, sell:b.sell})));
 
+// ---- 森の幸（地面に生えている。拾って売る・食べる） ----
+// z: 'forest'|'park'|'field'  s: 季節(0=通年)  eat: 生で食べられる  grill: 焼いて食べられる
+export const FORAGE = [
+  {id:'noichigo', n:'野いちご', z:'field', s:1, r:22, sell:60, eat:6, mood:4, k:'berry', col:0xe8303a},
+  {id:'kiichigo', n:'木いちご', z:'forest', s:2, r:16, sell:80, eat:6, mood:4, k:'berry', col:0xf08a24},
+  {id:'blueberry', n:'ブルーベリー', z:'park', s:2, r:14, sell:120, eat:7, mood:5, k:'berry', col:0x3a4ab0},
+  {id:'akebi', n:'あけび', z:'forest', s:3, r:8, sell:220, eat:10, mood:6, k:'fruit', col:0x9a6ac8},
+  {id:'kuri', n:'くり', z:'forest', s:3, r:16, sell:90, grill:12, k:'nut', col:0x7a4a2a},
+  {id:'donguri', n:'どんぐり', z:'park', s:3, r:24, sell:5, k:'nut', col:0x8a5a2a},
+  {id:'shiitake', n:'シイタケ', z:'forest', s:0, r:18, sell:110, grill:10, k:'mush', col:0x7a4a2a},
+  {id:'maitake', n:'マイタケ', z:'forest', s:3, r:8, sell:300, grill:14, k:'mush', col:0x8a7a6a},
+  {id:'nameko', n:'ナメコ', z:'forest', s:3, r:10, sell:150, grill:9, k:'mush', col:0xd8902a},
+  {id:'enoki', n:'エノキ', z:'forest', s:4, r:12, sell:90, grill:8, k:'mush', col:0xf4f0e0},
+  {id:'matsutake', n:'マツタケ', z:'forest', s:3, r:1.5, sell:6000, grill:30, k:'mush', col:0xa8845a},
+  {id:'beni', n:'ベニテングタケ（毒）', z:'forest', s:0, r:5, sell:30, k:'mush', col:0xe82a2a, poison:1},
+  {id:'takenoko', n:'タケノコ', z:'forest', s:1, r:10, sell:400, grill:16, k:'shoot', col:0xc8a05a},
+  {id:'fukinoto', n:'ふきのとう', z:'field', s:1, r:12, sell:150, grill:6, k:'shoot', col:0x9ad85a},
+  {id:'tsukushi', n:'つくし', z:'field', s:1, r:18, sell:40, grill:4, k:'shoot', col:0xc8a07a},
+  {id:'yomogi', n:'よもぎ', z:'field', s:0, r:16, sell:30, k:'leaf', col:0x6a9a4a},
+];
+add('forage', FORAGE.map(f => ({id:'g_'+f.id, n:f.n, ic: f.k==='mush'?'leaf':f.k==='berry'||f.k==='fruit'?'apple':'sprout', p:f.sell*2, sell:f.sell, eat:f.eat, mood:f.mood, grill:f.grill, poison:f.poison, desc: f.poison ? '食べられません。昆虫ショップや直売所では売れます' : f.eat ? '生でそのまま食べられます' : f.grill ? '焼くと食べられます' : '売ることができます'})));
+
 // ---- 服（コーデ）：トップス10・ボトムス6・ぼうし5・くつ4 種類 × 20色 = 500種類 ----
 const COLORS = [['ホワイト',0xf4f4f0],['ブラック',0x26262a],['ネイビー',0x23345e],['レッド',0xd83a3a],['オレンジ',0xff9f2d],['イエロー',0xf2d23b],['ミント',0x7fd8b8],['スカイ',0x7fbfff],['ピンク',0xf7a6c4],['ラベンダー',0xb9a3e8],['ベージュ',0xd9c4a0],['カーキ',0x7a7a4a],['ブラウン',0x7a4a2a],['グレー',0x8a8a92],['ワイン',0x7a1f2e],['ターコイズ',0x2ab0b0],['オリーブ',0x6b7a3a],['コーラル',0xff7a6a],['チャコール',0x3a3a40],['クリーム',0xf4ecd0]];
 export const CLOTH_STYLES = {
@@ -274,7 +296,7 @@ export const CHAINS = {
   conv_c: {kind:'conv', n:'こもれびストア', color:'#e0742a', sub:'できたてのお弁当', ic:'store', job:'register', wage:1140,
     buy:['onigiri_sake','onigiri_ume','gyudon_c','bento_hamburg','salad','sandwich','cupnoodle','nikuman','oden','coffee_s','tea','energy','pudding','chips','choco','water','umbrella']},
   super_a: {kind:'super', n:'やさいの森', color:'#4caf50', sub:'新鮮な野菜と食材', ic:'cart', job:'sort', wage:1100,
-    buy:['rice','egg','milk','pork','chicken','beef','salmon','cabbage','carrot','onion','potato','tomato','tofu','miso','curry_roux','noodle','natto','bread_loaf','banana','apple','yogurt','juice','croquette','tonkatsu','sushi_pack'], sellCat:['crop']},
+    buy:['rice','egg','milk','pork','chicken','beef','salmon','cabbage','carrot','onion','potato','tomato','tofu','miso','curry_roux','noodle','natto','bread_loaf','banana','apple','yogurt','juice','croquette','tonkatsu','sushi_pack'], sellCat:['crop','forage']},
   super_b: {kind:'super', n:'ドカ盛り業務スーパー', color:'#c62828', sub:'大容量でお得', ic:'cart', job:'sort', wage:1120,
     buy:['rice','egg','pork','chicken','udon_frozen','gyoza_frozen','pasta_big','cabbage','onion','potato','tofu','curry_roux','noodle','croquette','juice','water','chips'], disc:0.88},
   super_c: {kind:'super', n:'グランマルシェ', color:'#6d4c41', sub:'こだわりの高級食材', ic:'cart', job:'register', wage:1200,
@@ -288,11 +310,11 @@ export const CHAINS = {
   fishmarket: {kind:'fishmarket', n:'みなと魚市場', color:'#01579b', sub:'魚と貝を高く買い取ります', ic:'fish', job:'sort', wage:1250,
     buy:['salmon','sushi_pack','eel'], sellCat:['fish','clam'], sellBonus:1.15},
   farmstand: {kind:'farmstand', n:'JAこしがや直売所', color:'#689f38', sub:'作物を買い取ります・畑レンタル', ic:'sprout', job:'sort', wage:1100,
-    buy:['cabbage','carrot','tomato','potato','onion','rice', ...Object.keys(CROPS).slice(0,6)], sellCat:['crop'], sellBonus:1.2},
+    buy:['cabbage','carrot','tomato','potato','onion','rice', ...Object.keys(CROPS).slice(0,6)], sellCat:['crop','forage'], sellBonus:1.2},
   bugshop: {kind:'bugshop', n:'むしむしハウス', color:'#8d6e63', sub:'昆虫ショップ・虫の買い取り', ic:'bug', job:'register', wage:1050,
     buy:['bugnet','bugcage','lantern','bug_book'], sellCat:['bug'], sellBonus:1.1},
   recycle: {kind:'recycle', n:'もったいないリサイクル', color:'#546e7a', sub:'なんでも買い取ります（少し安め）', ic:'sell', job:'sort', wage:1050,
-    buy:['magazine','novel','umbrella','game_console'], sellCat:['fish','clam','bug','crop','tool','clothes'], sellBonus:0.6},
+    buy:['magazine','novel','umbrella','game_console'], sellCat:['fish','clam','bug','crop','forage','tool','clothes'], sellBonus:0.6},
   cloth_a: {kind:'cloth', n:'ゆるっとウェア', color:'#ad1457', sub:'ベーシック服', ic:'shirt', job:'sort', wage:1100, buyCat:'clothes_a'},
   cloth_b: {kind:'cloth', n:'STREET PARADE', color:'#283593', sub:'ストリート服', ic:'hat', job:'register', wage:1120, buyCat:'clothes_b'},
   elec: {kind:'elec', n:'デンキのヒカリ', color:'#fbc02d', sub:'家電量販店', ic:'plug', job:'register', wage:1150,

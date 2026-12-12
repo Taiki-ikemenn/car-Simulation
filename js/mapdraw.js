@@ -20,6 +20,7 @@ export function baseMap() {
   }
   return base;
 }
+export const SELL_NAMES = { fish: '魚', clam: '貝', bug: '虫', crop: '作物', forage: '森の幸', tool: '道具', clothes: '服' };
 export const KIND_COLOR = { conv: '#2fae6a', super: '#5ab84c', home: '#ef7c10', tackle: '#1f8ad8', fishmarket: '#0a5aa8', farmstand: '#7aa83a', bugshop: '#9a6a4a', recycle: '#6a7a88', cloth: '#c83a8a', elec: '#e8b020', drug: '#8ac84a', book: '#7a5a4a', cafe: '#a07a5a', burger: '#e84a3a', diner: '#f08a2a', gas: '#e83a3a', dealer: '#4a5a6a', realty: '#1a9a8a', cityhall: '#5a6a7a', delivery: '#2a6ad8', sento: '#4a5ad8', hotel: '#6a4ad8', camp: '#5a9a3a', kiosk: '#a8a83a' };
 export const KIND_NAMES = { conv: 'コンビニ', super: 'スーパー', home: 'ホームセンター', tackle: '釣具店', fishmarket: '魚市場', farmstand: '直売所', bugshop: '昆虫ショップ', recycle: 'リサイクル', cloth: '服屋', elec: '家電', drug: 'ドラッグストア', book: '本屋', cafe: 'カフェ', burger: 'ファストフード', diner: '飲食店', gas: 'ガソリンスタンド', dealer: '車ディーラー', realty: '不動産', cityhall: '市役所', delivery: '配達の会社', sento: '銭湯', hotel: 'ホテル', camp: 'キャンプ場', kiosk: '売店' };
 
@@ -58,7 +59,7 @@ export function drawMap(ctx, cx, cz, scale, w, h, rot = 0, o = {}) {
       if (o.filter && !o.filter(f)) continue;
       ctx.fillStyle = KIND_COLOR[f.kind] || '#888'; ctx.beginPath(); ctx.arc(f.x, f.z, r, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#fff'; ctx.lineWidth = r * 0.3; ctx.stroke();
-      if (scale > 0.35 && o.labels) { ctx.save(); ctx.translate(f.x, f.z); ctx.rotate(-rot); ctx.scale(1 / scale, 1 / scale); ctx.fillStyle = '#111'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3; ctx.strokeText(f.name, 0, -r * scale - 4); ctx.fillText(f.name, 0, -r * scale - 4); ctx.restore(); }
+      if (scale > 0.35 && o.labels) { ctx.save(); ctx.translate(f.x, f.z); ctx.rotate(-rot); ctx.scale(1 / scale, 1 / scale); ctx.fillStyle = '#111'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3; ctx.strokeText(f.name, 0, -r * scale - 4); ctx.fillText(f.name, 0, -r * scale - 4); const sc = CHAINS[f.chain].sellCat; if (sc) { const t = '買取：' + sc.slice(0, 4).map(k => SELL_NAMES[k]).join('・'); ctx.font = 'bold 10px sans-serif'; ctx.fillStyle = '#0a5a2a'; ctx.strokeText(t, 0, r * scale + 13); ctx.fillText(t, 0, r * scale + 13); } ctx.restore(); }
     }
   }
   // 目印（家・車・目的地）

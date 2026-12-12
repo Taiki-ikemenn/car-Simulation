@@ -5,12 +5,12 @@ import { S } from './game.js';
 import { ITEMS, CHAINS, CARS, HOUSES, CAR_COLORS, CROPS, FISH, BUGS, CLAMS, EVENTS, JOB_TYPES, FUEL_PRICE, CLOTHES, RECIPES } from './data.js';
 import { FURNITURE, FURN_BY_ID, CAT_GROUPS, CAT_NAMES, POWER } from './furniture.js';
 import { icon, hydrateIcons } from './icons.js';
-import { drawMap, KIND_COLOR, KIND_NAMES, routeLength } from './mapdraw.js';
+import { drawMap, KIND_COLOR, KIND_NAMES, SELL_NAMES, routeLength } from './mapdraw.js';
 import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 
-export const APP_VERSION = '2.3.2';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '2.3.5';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -196,6 +196,7 @@ export function openPause() {
       <button class="btn big" data-a="settings">${icon('gear', 22)} 設定</button>
       <button class="btn big" data-a="help">${icon('help', 22)} ヘルプ</button>
       <button class="btn big" data-a="stats">${icon('chart', 22)} きろく</button>
+      <button class="btn big" data-a="reload">${icon('rotate', 22)} 再読み込み（最新版にする）</button>
       <button class="btn big danger" data-a="title">${icon('title', 22)} タイトルに戻る</button></div>
       <div class="sec">${icon('info', 16)} いまの状態</div>
       <div class="kv"><span>日付</span><b>${d.y}年${d.mo}月${d.d}日（${GM.WD[d.wd]}） ${GM.fmtTime(d.h, d.mi)}　${d.day}日目</b><span>場所</span><b>${esc(G.areaName(api.P.x, api.P.z))}</b><span>気分</span><b>${GM.MOOD_NAMES[GM.moodLevel()]}（${Math.round(S.stats.mood)}）</b><span>バージョン</span><b>v.${APP_VERSION}</b></div>`;
@@ -203,6 +204,7 @@ export function openPause() {
       const a = el.dataset.a;
       if (a === 'resume') closePanel(); if (a === 'save') api.saveNow(); if (a === 'watch') { closePanel(); openWatch(); }
       if (a === 'map') { closePanel(); openMap(); } if (a === 'settings') openApp('settings'); if (a === 'help') openHelp(); if (a === 'stats') openStats();
+      if (a === 'reload') api.reload();
       if (a === 'title') { api.autosave(true); closePanel(); setTimeout(() => api.toTitle(), 200); }
     });
   } });
@@ -218,7 +220,7 @@ function openStats() {
 // ---------- スマートウォッチ ----------
 const APPS = [
   ['shop', 'ショップ', 'bag', '#ff9f2d'], ['map', 'マップ', 'map', '#3a9aff'], ['camera', 'カメラ', 'camera', '#4a4a52'], ['outfit', 'コーデ', 'shirt', '#e84a8a'],
-  ['friends', 'フレンド', 'users', '#2fbf7a'], ['home', 'ホーム', 'smarthome', '#f2a81d'], ['event', 'イベント', 'event', '#9a6aff'], ['note', 'メモ帳', 'note', '#e8c22a'],
+  ['friends', 'フレンド', 'users', '#2fbf7a'], ['online', 'オンライン', 'globe', '#16a38a'], ['home', 'ホーム', 'smarthome', '#f2a81d'], ['event', 'イベント', 'event', '#9a6aff'], ['note', 'メモ帳', 'note', '#e8c22a'],
   ['album', 'アルバム', 'image', '#ff6a5a'], ['job', 'バイト', 'briefcase', '#2a7ad8'], ['bag', 'もちもの', 'box', '#9a7a5a'], ['car', 'マイカー', 'car', '#e8452a'], ['garage', '車庫', 'key', '#5a6a7a'],
   ['money', '家計簿', 'wallet', '#2aa85a'], ['book', '図鑑', 'book', '#8a5a4a'], ['taxi', 'タクシー', 'nav', '#d8b020'], ['weather', '天気', 'sun', '#3ab0f0'],
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
@@ -249,7 +251,7 @@ export function openApp(k) {
 const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
-  settings: openSettings, nav: openNav, car: openCarApp,
+  settings: openSettings, nav: openNav, car: openCarApp, online: openOnline,
 };
 
 // ---------- お店 ----------
@@ -290,7 +292,7 @@ const SHOP_TABS = {
   },
   sell(b, f, c, re) {
     const ids = GM.sellable(f.chain);
-    if (!ids.length) { b.innerHTML = `<div class="empty">${icon('sell', 40)}売れるものを持っていません<div class="note">${c.n} は ${c.sellCat.map(k => ({ fish: '魚', clam: '貝', bug: '虫', crop: '作物', tool: '道具', clothes: '服' }[k])).join('・')} を買い取ります</div></div>`; return; }
+    if (!ids.length) { b.innerHTML = `<div class="empty">${icon('sell', 40)}売れるものを持っていません<div class="note">${c.n} は ${c.sellCat.map(k => SELL_NAMES[k]).join('・')} を買い取ります</div></div>`; return; }
     const total = ids.reduce((a, id) => a + GM.sellPrice(f.chain, id) * S.inv[id], 0);
     b.innerHTML = `<div class="li" style="margin-bottom:10px">${icon('sell', 24)}<div class="grow"><b>全部売ると ${yen(total)}</b><small>${S.inv.cooler ? 'クーラーボックスのおかげで魚が2割高く売れます' : 'クーラーボックスがあると魚が高く売れます'}</small></div><button class="btn primary" id="sellAll">全部売る</button></div>
       <div class="list">${ids.map(id => { const it = ITEMS[id], p = GM.sellPrice(f.chain, id); return `<div class="li"><div class="ic" style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:rgba(255,159,45,.15)">${icon(it.ic, 22)}</div><div class="grow"><b>${esc(it.n)}</b> ×${S.inv[id]}<small>1こ ${yen(p)}</small></div><button class="btn small" data-s="${id}" data-n="1">1こ売る</button><button class="btn small primary" data-s="${id}" data-n="all">全部</button></div>`; }).join('')}</div>`;
@@ -421,7 +423,7 @@ export function openMap(pick) {
     b.style.padding = '8px';
     b.innerHTML = `<div class="map-wrap" id="mapWrap"><canvas id="mapC"></canvas>
       <div class="map-filter" id="mapF"></div>
-      <div class="map-tools"><button class="ibtn" id="mZin">${icon('plus')}</button><button class="ibtn" id="mZout">${icon('minus')}</button><button class="ibtn" id="mMe">${icon('nav')}</button><button class="ibtn" id="mAll">${icon('globe')}</button></div>
+      <div class="map-tools"><button class="ibtn" id="mZin">${icon('plus')}</button><button class="ibtn" id="mZout">${icon('minus')}</button><button class="ibtn" id="mMe">${icon('nav')}</button><button class="ibtn" id="mAll">${icon('globe')}</button><button class="ibtn" id="mGuide" title="どこで売れる？">${icon('sell')}</button></div>
       <div class="map-legend">${[[3, '都心'], [4, '商業地'], [5, '住宅街'], [7, '農地'], [8, '森'], [9, '公園'], [2, '砂浜'], [10, '港']].map(([z, n]) => `<span><i style="background:${G.ZONE_COLORS[z]}"></i>${n}</span>`).join('')}</div>
       <div class="map-info hidden" id="mapInfo" style="top:auto;bottom:44px"></div></div>`;
     const wrap = $('mapWrap'), cv = $('mapC'), ctx = cv.getContext('2d');
@@ -471,6 +473,13 @@ export function openMap(pick) {
     $('mZin').onclick = () => { st.scale = Math.min(3, st.scale * 1.5); draw(); };
     $('mZout').onclick = () => { st.scale = Math.max(0.012, st.scale / 1.5); draw(); };
     $('mMe').onclick = () => { st.x = api.curVeh ? api.curVeh.x : api.P.x; st.z = api.curVeh ? api.curVeh.z : api.P.z; st.scale = 0.3; draw(); };
+    $('mGuide').onclick = () => {
+      const box = $('mapInfo'); box.classList.remove('hidden');
+      const G2 = [['魚・貝を売る', ['fishmarket', 'tackle'], 'fish'], ['虫を売る', ['bugshop'], 'bug'], ['作物・森の幸を売る', ['farmstand', 'super'], 'sprout'], ['なんでも売る（安め）', ['recycle'], 'sell'], ['食べ物を買う', ['conv', 'super'], 'onigiri'], ['道具・種を買う', ['home'], 'hammer'], ['車を買う', ['dealer'], 'car'], ['家を買う・借りる', ['realty'], 'house'], ['服を買う', ['cloth'], 'shirt'], ['ガソリン', ['gas'], 'fuel']];
+      box.innerHTML = `<b>${icon('sell', 16)} どこで売れる？ 買える？</b>` + G2.map(([n, ks, ic], i) => { const f = G.nearestFacilities(api.P.x, api.P.z, f => ks.includes(f.kind), 1, 50)[0]; return `<div style="display:flex;align-items:center;gap:6px">${icon(ic, 15)}<span style="flex:1">${n}<small style="color:var(--tx2);display:block">${f ? esc(f.name) + '（' + (f._d / 1000).toFixed(1) + 'km）' : 'ちかくにありません'}</small></span>${f ? `<button class="btn small" data-g="${i}">ナビ</button>` : ''}</div>`; }).join('');
+      box.style.maxHeight = '70%'; box.style.overflowY = 'auto';
+      bind(box, '[data-g]', (el) => { const [n, ks] = G2[+el.dataset.g]; const f = G.nearestFacilities(api.P.x, api.P.z, f => ks.includes(f.kind), 1, 50)[0]; api.setNav(f.doorX, f.doorZ, f.name); closePanel(); toast(`${f.name} へ案内します`, 'good', 'route'); });
+    };
     $('mAll').onclick = () => { st.x = 0; st.z = 0; st.scale = Math.min(W0, H0) / 20500; draw(); };
     const showInfo = (f, wx, wz) => {
       const box = $('mapInfo'); box.classList.remove('hidden');
@@ -478,7 +487,9 @@ export function openMap(pick) {
       const dist = Math.hypot(tx - api.P.x, tz - api.P.z);
       st.sel = [tx, tz]; draw();
       const fare = taxiFare(dist);
-      box.innerHTML = `<b>${f ? esc(f.name) : '選んだ場所'}</b><small style="color:var(--tx2)">${f ? KIND_NAMES[f.kind] + '　' : ''}${esc(G.areaName(tx, tz))}　約${(dist / 1000).toFixed(1)}km</small>
+      const c = f && CHAINS[f.chain];
+      const shopInfo = c ? `${(c.buy || []).length ? `<small>${icon('cart', 13)} 買える：${(c.buy || []).slice(0, 6).map(id => ITEMS[id] ? ITEMS[id].n.replace(/^.*の/, '') : '').filter(Boolean).join('、')}${c.buy.length > 6 ? ` ほか${c.buy.length - 6}品` : ''}</small>` : ''}${c.sellCat ? `<small style="color:#8af0b8">${icon('sell', 13)} 買い取り：${c.sellCat.map(k => SELL_NAMES[k]).join('・')}</small>` : ''}${c.job ? `<small>${icon('briefcase', 13)} バイト：${JOB_TYPES[c.job].n}（時給 ${yen(c.wage)}）</small>` : ''}` : '';
+      box.innerHTML = `<b>${f ? esc(f.name) : '選んだ場所'}</b><small style="color:var(--tx2)">${f ? KIND_NAMES[f.kind] + '　' : ''}${esc(G.areaName(tx, tz))}　約${(dist / 1000).toFixed(1)}km</small>${shopInfo}
         <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small primary" id="miGo">${icon('route', 16)} ナビ</button><button class="btn small" id="miTaxi">${icon('nav', 16)} タクシー ${yen(fare)}</button>${api.nav.target ? `<button class="btn small" id="miClear">ナビを消す</button>` : ''}</div>`;
       $('miGo').onclick = () => { api.setNav(tx, tz, f ? f.name : '目的地'); closePanel(); toast(`ナビ：${f ? f.name : '目的地'}（約${(routeLength(api.nav.route || [[0, 0]]) / 1000).toFixed(1)}km）`, 'good', 'route'); };
       $('miTaxi').onclick = () => taxiTo(tx, tz, f ? f.name : '目的地');
@@ -510,7 +521,7 @@ export function openHelp(tab) {
       <p>画面下の <b>スマートウォッチ</b> から、マップ・ナビ・ショップ・家電の遠隔操作などができます。</p>`,
     ctrl: `<h3>${icon('gamepad', 20)} 操作方法</h3><div class="kv"><span>移動・ハンドル</span><b>左のスティック / WASD / 矢印キー / コントローラーの左スティック</b><span>視点</span><b>画面をドラッグ / 右スティック / 2本指でズーム</b><span>アクセル・ブレーキ</span><b>右のペダル / W・S / ZR・ZL</b><span>バック</span><b>止まってブレーキを押し続ける、または D/R ボタン（R キー）</b><span>サイドブレーキ（ドリフト）</span><b>サイド / スペース / R</b><span>調べる・入る・話す</span><b>白いボタン / E キー / A ボタン</b><span>乗る・降りる</span><b>オレンジのボタン / F キー / X ボタン</b><span>ライト・ホーン・カメラ切替</span><b>小さいボタン / L・H・C キー</b><span>マップ</span><b>M キー</b><span>スマートウォッチ</span><b>画面下の時計 / Q・Tab キー / − ボタン</b><span>ポーズ</span><b>P・Esc キー / ＋ ボタン</b></div>`,
     life: `<h3>${icon('wallet', 20)} お金とくらし</h3><ul><li>お金は日本円。バイト・釣り・虫取り・潮干狩り・畑で稼げます。</li><li><b>おなか</b>：食べ物で回復。0に近いと走れません。</li><li><b>眠気</b>：寝ると回復（家のベッド、テントの寝袋、ホテル）。</li><li><b>清潔</b>：お風呂（家・銭湯）と洗濯で回復。</li><li><b>気分</b>：おなか・眠気・清潔・部屋の温度・家具の数・天気などで変わります。NPCにも気分があります。</li><li>毎月1日に <b>電気・水道・ガス代、税金、家賃</b> が自動で支払われます（とても安め）。家計簿アプリで確認できます。</li><li>ゲーム内の時間は、最初は <b>現実の1秒 = ゲームの1分</b>。設定で変えられます。</li></ul>`,
-    outdoor: `<h3>${icon('fish', 20)} 釣り・虫取り・潮干狩り・畑</h3><ul><li><b>釣り</b>：川・海・池の近くで水の方を向いて「釣りをする」。ウキが沈んだら「引く」、緑のゾーンでタイミングよくタップ。季節と時間で釣れる魚が変わります（全${FISH.filter(f => !f.junk).length}種）。エサ・ルアー・クーラーボックスがあると有利。</li><li><b>虫取り</b>：森・公園・田んぼ・川の近くで、キラキラ光る虫に近づいて「捕まえる」（虫取り網が必要。かんたんに捕まえられます）。夜はカブトムシやクワガタ（全${BUGS.length}種）。</li><li><b>潮干狩り</b>：海辺の砂浜の波打ちぎわで、熊手（またはスコップ）を持って「潮干狩りをする」。</li><li><b>畑</b>：直売所で畑を借りる（月1,000円）か古民家を買う。クワ → 種 → 毎日水やり → 収穫。</li><li>売り先：魚・貝は魚市場（高い）や釣具店、虫は昆虫ショップ、作物は直売所やスーパー。</li></ul>`,
+    outdoor: `<h3>${icon('fish', 20)} 釣り・虫取り・潮干狩り・畑</h3><ul><li><b>釣り</b>：川・海・池の近くで水の方を向いて「釣りをする」。ウキが沈んだら「引く」、緑のゾーンでタイミングよくタップ。季節と時間で釣れる魚が変わります（全${FISH.filter(f => !f.junk).length}種）。エサ・ルアー・クーラーボックスがあると有利。</li><li><b>虫取り</b>：森・公園・田んぼ・川の近くで、キラキラ光る虫に近づいて「捕まえる」（虫取り網が必要。かんたんに捕まえられます）。夜はカブトムシやクワガタ（全${BUGS.length}種）。</li><li><b>潮干狩り</b>：海辺の砂浜の波打ちぎわで、熊手（またはスコップ）を持って「潮干狩りをする」。</li><li><b>森の幸</b>：森・公園・野原の地面に、いちご・くり・キノコ・タケノコなどがキラキラ光って生えています。近づいて「ひろう」。いちご類はそのまま、キノコなどは焼くと食べられます（毒キノコに注意）。直売所・スーパーで売れます。</li><li><b>畑</b>：直売所で畑を借りる（月1,000円）か古民家を買う。クワ → 種 → 毎日水やり → 収穫。</li><li>売り先：魚・貝は魚市場（高い）や釣具店、虫は昆虫ショップ、作物は直売所やスーパー。</li></ul>`,
     house: `<h3>${icon('house', 20)} 家と家具</h3><ul><li>不動産屋で家を買う・借りる。買った家の玄関で「家に入る」。</li><li>家の中で「家具をおく・動かす」→ カタログから選んで「置く」。家具は <b>${FURNITURE.length}種類以上、全部無料</b>。</li><li>電気・ベッド・エアコン・洗濯機・テレビ・冷蔵庫・コンロ・お風呂・ピアノ・水槽など、ほとんどの家具が実際に使えます。</li><li>スマートウォッチの <b>ホーム</b> アプリで、外からエアコンや電気を操作できます。</li><li>家電をつけっぱなしにすると電気代が少し上がります。</li></ul>`,
     job: `<h3>${icon('briefcase', 20)} バイト</h3><ul><li>ほとんどのお店で働けます（お店に入って「バイト」タブ）。</li><li>レジ打ち・品出し・調理・給油は、ミニゲームのできばえでお給料が変わります（4時間のシフト）。</li><li>宅配やピザの <b>配達</b> は、車や自転車で実際に届けます。距離が長いほど高い！</li><li>スマートウォッチの <b>バイト</b> アプリで、近くの働ける場所がわかります。</li></ul>`,
     acc: `<h3>${icon('user', 20)} たいアカウントとセーブ</h3><ul><li>タイトル画面の「たいアカウント」からログイン（たいアカウントセンターと同じアカウント）。</li><li>お金・持ち物・家・家具の配置・車・設定・メモなど、全部がクラウドに保存されます。</li><li>自動保存：端末内は30秒ごと。クラウドは使用量を抑えるため、変更があるときだけ3分に1回まで（ポーズ画面の「セーブする」ですぐ保存）。</li><li>写真（アルバム）は容量を使わないよう、この端末の中に保存されます。</li><li>フレンドアプリでフレンドコードを交換すると、おたがいの様子が見られます。</li></ul>`,
@@ -722,7 +733,7 @@ function openJobs() {
 }
 // ---------- もちもの ----------
 function openBag() {
-  const cats = [['all', 'すべて', 'grid'], ['food', '食べ物', 'food'], ['ingredient', '食材', 'kitchen'], ['tool', '道具', 'wrench'], ['seed', '種', 'seed'], ['fish', '魚', 'fish'], ['clam', '貝', 'shell'], ['bug', '虫', 'bug'], ['crop', '作物', 'sprout']];
+  const cats = [['all', 'すべて', 'grid'], ['food', '食べ物', 'food'], ['ingredient', '食材', 'kitchen'], ['tool', '道具', 'wrench'], ['seed', '種', 'seed'], ['fish', '魚', 'fish'], ['clam', '貝', 'shell'], ['bug', '虫', 'bug'], ['crop', '作物', 'sprout'], ['forage', '森の幸', 'leaf']];
   const ORDER = cats.map(c => c[0]);
   openPanel({ title: 'バックパック', icon: 'bag', tabs: cats, render(b, t, re) {
     const ids = Object.keys(S.inv).filter(id => ITEMS[id] && (t === 'all' || ITEMS[id].cat === t)).sort((a, c) => ORDER.indexOf(ITEMS[a].cat) - ORDER.indexOf(ITEMS[c].cat));
@@ -733,7 +744,8 @@ function openBag() {
     b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('hand', 16)} 右手：<b>${hands.R ? esc(ITEMS[hands.R]?.n || '') : 'なし'}</b>　左手：<b>${hands.L ? esc(ITEMS[hands.L]?.n || '') : 'なし'}</b>　（画面下の手のボタンからも持ちかえられます）</div><div class="grid">${tentCard}${ids.map(id => { const it = ITEMS[id]; const uses = S.uses[id] != null ? `（のこり${S.uses[id]}回）` : '';
       let acts = '';
       if (it.cat === 'food') acts = `<button class="btn small primary" data-eat="${id}">食べる</button>`;
-      if (GM.grillable().includes(id)) acts = `<button class="btn small primary" data-grill="${id}">${icon('flame', 14)} 焼いて食べる</button>`;
+      if (GM.grillable().includes(id) && !(it.cat === 'forage' && it.eat)) acts = `<button class="btn small primary" data-grill="${id}">${icon('flame', 14)} 焼いて食べる</button>`;
+      if (it.cat === 'forage' && it.eat) acts = `<button class="btn small primary" data-eat="${id}">食べる</button>`;
       if (id === 'toolkit') acts = `<button class="btn small primary" data-kit="1">車をなおす</button>`;
       if (['novel', 'magazine', 'game_console'].includes(id)) acts = `<button class="btn small primary" data-fun="${id}">使う</button>`;
       acts += `<button class="btn small" data-hold="${id}" data-side="R">右手</button><button class="btn small" data-hold="${id}" data-side="L">左手</button>`;
@@ -770,6 +782,38 @@ export function openHand(side) {
     if ($('hEat')) $('hEat').onclick = () => { const it = GM.eat(cur); if (it) { AU.sfx('eat'); toast(`${it.n} を食べました`, 'good', 'food'); } api.attachHands(); re(); };
     if ($('hEmpty')) $('hEmpty').onclick = () => { holdItem(side, null); re(); };
     bind(b, '[data-h]', (el) => { holdItem(side, el.dataset.h); closePanel(); });
+  } });
+}
+// ---------- オンライン（フレンドと同じ街で遊ぶ） ----------
+function openOnline() {
+  openPanel({ title: 'オンライン', icon: 'globe', color: '#16a38a', render(b, t, re) {
+    if (!SV.cloud.user) { b.innerHTML = `<div class="empty">${icon('globe', 40)}オンラインで遊ぶには、たいアカウントでログインしてください<button class="btn primary" id="onLogin">ログイン</button></div>`; $('onLogin').onclick = () => openLogin(); return; }
+    const my = SV.friendCode(SV.cloud.user.uid), room = SV.room;
+    if (room.code) {
+      const list = [...room.players.entries()].filter(([, p]) => Date.now() - (p.t || 0) < 60000);
+      b.innerHTML = `<div class="li" style="margin-bottom:10px">${icon('wifi', 26)}<div class="grow"><b>部屋 ${room.code} に入っています</b><small>${room.code === my ? 'あなたの部屋です。フレンドに「' + my + '」を伝えてね' : 'フレンドの部屋です'}</small></div><button class="btn danger" id="onLeave">退出</button></div>
+        <div class="sec">${icon('users', 16)} いっしょにいる人（${list.length}人）</div>
+        <div class="list">${list.length ? list.map(([uid, p]) => { const d = Math.round(Math.hypot(p.x - api.P.x, p.z - api.P.z)); return `<div class="li">${icon(p.mode === 'drive' ? 'car' : 'user', 22)}<div class="grow"><b>${esc(p.name)}</b><small>${esc(G.areaName(p.x, p.z))}　${d}m先　${p.mode === 'drive' ? '運転中' : p.mode === 'interior' ? '家の中' : '歩いている'}</small></div><button class="btn small" data-go="${uid}">${icon('route', 14)} ナビ</button><button class="btn small" data-taxi="${uid}">${icon('nav', 14)} すぐ行く</button></div>`; }).join('') : '<div class="note">まだだれもいません。フレンドが入ってくるのを待ってね</div>'}</div>
+        <div class="sec">${icon('chat', 16)} メッセージ</div>
+        <div class="grid">${['こんにちは！', 'いっしょに行こう', 'ここに来て！', 'ありがとう！', 'すごい！', 'またね'].map(m => `<button class="btn" data-m="${m}">${m}</button>`).join('')}</div>
+        <div class="login-form" style="margin-top:8px;flex-direction:row;max-width:none"><input id="onTx" maxlength="40" placeholder="メッセージを書く" style="flex:1"><button class="btn primary" id="onSend">送る</button></div>
+        <div class="note" style="margin-top:10px">${icon('info', 16)} 使用量を抑えるため、位置は1秒おき（止まっているときは15秒おき）に送っています。</div>`;
+      $('onLeave').onclick = async () => { await SV.leaveRoom(); toast('部屋から出ました', '', 'logout'); re(); };
+      bind(b, '[data-m]', (el) => { api.sendMsg(el.dataset.m); toast('送りました：' + el.dataset.m, 'good', 'chat'); });
+      $('onSend').onclick = () => { const v = $('onTx').value.trim(); if (v) { api.sendMsg(v); $('onTx').value = ''; toast('送りました', 'good', 'chat'); } };
+      bind(b, '[data-go]', (el) => { const p = room.players.get(el.dataset.go); api.setNav(p.x, p.z, p.name); closePanel(); });
+      bind(b, '[data-taxi]', (el) => { const p = room.players.get(el.dataset.taxi); closePanel(); api.fade(() => { api.teleport(p.x + 3, p.z + 3); toast(`${p.name} のところに来ました`, 'good', 'users'); }); });
+      return;
+    }
+    b.innerHTML = `<div class="note">${icon('globe', 16)} フレンドと<b>同じ部屋</b>に入ると、同じ街でいっしょに遊べます（おたがいのキャラや車が見えて、メッセージも送れます）。</div>
+      <div class="grid wide" style="margin-top:12px"><button class="btn big primary" id="onMine">${icon('house', 20)} 自分の部屋をひらく（${my}）</button></div>
+      <div class="sec">${icon('users', 16)} フレンドの部屋に入る</div>
+      <div class="list">${S.friends.map(f => `<div class="li">${icon('user', 22)}<div class="grow"><b>${esc(f.name)}</b></div><button class="btn small primary" data-join="${f.uid}">入る</button></div>`).join('') || '<div class="note">フレンドがいません（フレンドアプリで追加できます）</div>'}</div>
+      <div class="login-form" style="margin-top:8px;flex-direction:row;max-width:none"><input id="onCode" maxlength="6" placeholder="部屋コード（フレンドコード）" style="flex:1;text-transform:uppercase"><button class="btn" id="onJoin">入る</button></div><div class="err" id="onErr"></div>`;
+    const join = async (code) => { $('onErr').textContent = ''; try { await SV.joinRoom(code, () => { if (stack.length && stack[stack.length - 1].title === 'オンライン') refreshPanel(); }); toast(`部屋 ${code.toUpperCase()} に入りました`, 'good', 'globe'); re(); } catch (e) { $('onErr').textContent = e.message; } };
+    $('onMine').onclick = () => join(my);
+    $('onJoin').onclick = () => { const c = $('onCode').value.trim(); if (c.length === 6) join(c); else $('onErr').textContent = '6文字のコードを入れてね'; };
+    bind(b, '[data-join]', async (el) => { const f = (await SV.getProfiles([el.dataset.join]))[0]; join(f ? f.code : SV.friendCode(el.dataset.join)); });
   } });
 }
 // ---------- マイカー（リモコン） ----------
@@ -891,13 +935,13 @@ function openSettings() {
     if (t === 'ctrl') b.innerHTML = `${row('視点の感度', '', rg('sens', 0.3, 2.5, 0.1))}${row('上下を反転', '', tg('invertY'))}${row('スティックの位置', '', seg('joySide', [['left', '左'], ['right', '右']]))}${row('ヘッドライト自動', '暗くなると自動でつきます', tg('autoLights'))}${row('振動', '対応している端末のみ', tg('vibrate'))}
       <div class="note" style="margin-top:10px">${icon('gamepad', 16)} Switch のプロコン・ジョイコンなどのコントローラーにも対応しています（左スティック：移動、ZR：アクセル、ZL：ブレーキ、A：調べる、X：乗る/降りる、＋：ポーズ、−：ウォッチ）。</div>`;
     if (t === 'data') b.innerHTML = `<div class="note">${SV.cloud.user ? `${icon('cloudup', 16)} たいアカウント（${esc(SV.cloud.name)}）に保存されます。` : `${icon('info', 16)} ゲストです。端末の中に保存されています。`}</div>
-      <div class="grid" style="margin-top:10px"><button class="btn big primary" id="dSave">${icon('cloudup', 18)} 今すぐセーブ</button><button class="btn big" id="dLogin">${icon('user', 18)} たいアカウント</button><button class="btn big" id="dExport">${icon('download', 18)} データを書き出す</button><button class="btn big" id="dImport">${icon('cloudup', 18)} データを読みこむ</button><button class="btn big danger" id="dReset">${icon('trash', 18)} この端末のデータを消す</button></div>`;
+      <div class="grid" style="margin-top:10px"><button class="btn big primary" id="dSave">${icon('cloudup', 18)} 今すぐセーブ</button><button class="btn big" id="dLogin">${icon('user', 18)} たいアカウント</button><button class="btn big" id="dExport">${icon('download', 18)} データを書き出す</button><button class="btn big" id="dImport">${icon('cloudup', 18)} データを読みこむ</button><button class="btn big" id="dReload">${icon('rotate', 18)} 再読み込み（最新版）</button><button class="btn big danger" id="dReset">${icon('trash', 18)} この端末のデータを消す</button></div>`;
     bind(b, '[data-tg]', (el) => { st[el.dataset.tg] = !st[el.dataset.tg]; api.applySettings(); if (el.dataset.tg === 'bgmOn') AU.bgm(st.bgmOn); re(); });
     bind(b, '[data-seg]', (el) => { st[el.dataset.seg] = el.dataset.v; api.applySettings(); re(); });
     b.querySelectorAll('[data-rg]').forEach(el => { el.oninput = () => { st[el.dataset.rg] = +el.value; api.applySettings(); const s = el.closest('.set-row').querySelector('small'); if (el.dataset.rg === 'viewDist') s.textContent = `${st.viewDist}m（短いほど軽い）`; if (el.dataset.rg === 'topPad') s.textContent = `${st.topPad}px　ステージマネージャやホーム画面アプリで上が見にくいときに`; }; });
     if ($('trR')) { const upd = () => { S.timeRate.real = Math.max(0.1, +$('trR').value || 1); S.timeRate.game = Math.max(0.1, +$('trG').value || 1); }; $('trR').onchange = upd; $('trG').onchange = upd; bind(b, '[data-pre]', (el) => { const [r, g] = el.dataset.pre.split(','); S.timeRate = { real: +r, game: +g }; toast(`現実の${r}秒でゲームの${g}分にしました`, 'good', 'clock'); re(); }); }
     if ($('dSave')) {
-      $('dSave').onclick = () => api.saveNow(); $('dLogin').onclick = () => openLogin();
+      $('dSave').onclick = () => api.saveNow(); $('dReload').onclick = () => api.reload(); $('dLogin').onclick = () => openLogin();
       $('dExport').onclick = () => { const data = JSON.stringify(api.collectSave()); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = 'machi-drive-save.json'; a.click(); };
       $('dImport').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.onchange = async () => { try { const data = JSON.parse(await inp.files[0].text()); SV.saveLocal(data); toast('読みこみました。タイトルからつづきを選んでください', 'good', 'check'); closePanel(); api.toTitle(); } catch { toast('読みこめませんでした', 'bad', 'warn'); } }; inp.click(); };
       $('dReset').onclick = () => { if (confirm('この端末のセーブデータを消しますか？（たいアカウントのデータは消えません）')) { SV.clearLocal(); toast('消しました', '', 'trash'); closePanel(); api.toTitle(); } };

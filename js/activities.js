@@ -159,6 +159,51 @@ export function catchBug(bg) {
   if (GM.achieve('bug1', 'はじめての虫取り')) api.toast('実績：はじめての虫取り', 'gold', 'trophy');
   S.stats.mood = Math.min(100, S.stats.mood + 2);
 }
+// ---------- 森の幸（地面に生える） ----------
+export const forage = [];
+function forageMesh(f) {
+  const g = new THREE.Group();
+  const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
+  if (f.k === 'mush') {
+    for (let k = 0; k < 3; k++) { const s = 0.7 + k * 0.25, dx = (k - 1) * 0.12, dz = (k % 2) * 0.1;
+      add(new THREE.CylinderGeometry(0.025 * s, 0.035 * s, 0.12 * s, 8), M(f.id === 'enoki' ? 0xf4f0e0 : 0xf2ead8), dx, 0.06 * s, dz);
+      const cap = add(new THREE.SphereGeometry(f.id === 'enoki' ? 0.03 : 0.09 * s, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), M(f.col), dx, 0.11 * s, dz); cap.scale.y = 0.7;
+      if (f.poison) for (let d = 0; d < 4; d++) add(new THREE.SphereGeometry(0.012, 5, 4), M(0xffffff), dx + Math.cos(d * 1.6) * 0.05 * s, 0.15 * s, dz + Math.sin(d * 1.6) * 0.05 * s); }
+  } else if (f.k === 'berry' || f.k === 'fruit') {
+    add(new THREE.SphereGeometry(0.22, 8, 6), M(0x3f7a35, { flatShading: true }), 0, 0.15, 0).scale.y = 0.6;
+    for (let k = 0; k < (f.k === 'fruit' ? 2 : 7); k++) add(new THREE.SphereGeometry(f.k === 'fruit' ? 0.06 : 0.035, 8, 6), M(f.col), Math.cos(k * 2.4) * 0.15, 0.2 + (k % 3) * 0.04, Math.sin(k * 2.4) * 0.15).scale.y = f.k === 'fruit' ? 1.6 : 1;
+  } else if (f.k === 'nut') {
+    for (let k = 0; k < 3; k++) add(new THREE.IcosahedronGeometry(f.id === 'kuri' ? 0.06 : 0.03, 0), M(f.id === 'kuri' ? 0x6a8a3a : f.col, { flatShading: true }), (k - 1) * 0.1, 0.04, (k % 2) * 0.08);
+  } else {
+    for (let k = 0; k < 4; k++) { const c = add(new THREE.ConeGeometry(0.04, f.id === 'takenoko' ? 0.3 : 0.18, 6), M(f.col, { flatShading: true }), (k - 1.5) * 0.07, f.id === 'takenoko' ? 0.15 : 0.09, (k % 2) * 0.06); }
+  }
+  const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), new THREE.MeshBasicMaterial({ color: 0xfff2a0, transparent: true, opacity: 0.8 })); sp.position.y = 0.55; sp.userData.spark = true; g.add(sp);
+  g.scale.setScalar(1.5);
+  return g;
+}
+let forTimer = 0;
+export function updateForage(dt, px, pz) {
+  forTimer -= dt;
+  if (forTimer <= 0) {
+    forTimer = 2.5;
+    for (let k = forage.length - 1; k >= 0; k--) if (Math.hypot(forage[k].x - px, forage[k].z - pz) > 80) { scene.remove(forage[k].m); forage.splice(k, 1); }
+    if (forage.length < 6) {
+      const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 35;
+      const x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
+      const bz = G.bugZone(x, z), zone = bz === 'river' ? 'field' : bz;
+      if (zone && !G.roadAt(x, z) && !G.blockedWater(x, z)) { const f = GM.rollForage(zone); if (f) { const m = forageMesh(f); m.position.set(x, 0.05, z); scene.add(m); forage.push({ f, m, x, z }); } }
+    }
+  }
+  for (const it of forage) it.m.children.forEach(c => { if (c.userData.spark) { c.rotation.y += dt * 2.5; c.position.y = 0.55 + Math.sin(performance.now() / 400) * 0.05; } });
+}
+export function nearestForage(px, pz) { let best = null, bd = 2.4; for (const it of forage) { const d = Math.hypot(it.x - px, it.z - pz); if (d < bd) { bd = d; best = it; } } return best; }
+export function pickForage(it) {
+  scene.remove(it.m); forage.splice(forage.indexOf(it), 1);
+  GM.give('g_' + it.f.id); sfx('catch'); api.playerAnim('dig');
+  api.toast(`${it.f.n} をひろった！${it.f.poison ? '（毒キノコ！食べちゃダメ）' : it.f.eat ? '（そのまま食べられる）' : it.f.grill ? '（焼くと食べられる）' : ''}　売値の目安 ${GM.yen(it.f.sell)}`, it.f.sell >= 1000 ? 'gold' : 'good', it.f.k === 'mush' ? 'leaf' : 'apple');
+  if (it.f.id === 'matsutake' && GM.achieve('matsutake', 'マツタケ発見')) api.toast('実績：マツタケ発見！', 'gold', 'trophy');
+}
 export function clearBugs() { for (const b of bugs) scene.remove(b.m); bugs.length = 0; }
 
 // ---------- 畑 ----------

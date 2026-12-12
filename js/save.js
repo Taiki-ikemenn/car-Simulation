@@ -152,3 +152,31 @@ export async function deletePhoto(id) {
   const db = await openDB();
   return new Promise((res) => { const tx = db.transaction('photos', 'readwrite'); tx.objectStore('photos').delete(id); tx.oncomplete = () => res(true); });
 }
+
+// ---------- オンライン：同じ部屋のフレンドと同じ街で遊ぶ ----------
+// carsim_rooms/{部屋コード}/players/{uid}  に位置を書く（使用量を抑えるため最短1秒おき・止まっていれば15秒おき）
+export const room = { code: null, unsub: null, players: new Map(), lastW: 0, lastKey: '', onChange: null };
+export async function joinRoom(code, onChange) {
+  if (!cloud.user || !cloud.db) throw new Error('オンラインで遊ぶには、たいアカウントでログインしてください');
+  await leaveRoom();
+  room.code = code.toUpperCase(); room.onChange = onChange; room.players.clear();
+  const col = F.collection(cloud.db, 'carsim_rooms', room.code, 'players');
+  room.unsub = F.onSnapshot(col, (snap) => {
+    snap.docChanges().forEach(ch => { const id = ch.doc.id; if (id === cloud.user.uid) return; if (ch.type === 'removed') room.players.delete(id); else room.players.set(id, ch.doc.data()); });
+    room.onChange && room.onChange();
+  }, (e) => { cloud.error = friendlyError(e); });
+}
+export async function leaveRoom() {
+  if (room.unsub) { room.unsub(); room.unsub = null; }
+  if (room.code && cloud.user) { try { await F.deleteDoc(F.doc(cloud.db, 'carsim_rooms', room.code, 'players', cloud.user.uid)); } catch {} }
+  room.code = null; room.players.clear(); room.lastKey = '';
+}
+export function pushState(st) {
+  if (!room.code || !cloud.user) return;
+  const now = Date.now();
+  const key = [Math.round(st.x), Math.round(st.z), Math.round(st.h * 10), st.mode, st.msg || ''].join(',');
+  const moved = key !== room.lastKey;
+  if ((moved && now - room.lastW < 1000) || (!moved && now - room.lastW < 15000)) return;
+  room.lastW = now; room.lastKey = key;
+  F.setDoc(F.doc(cloud.db, 'carsim_rooms', room.code, 'players', cloud.user.uid), { ...st, name: cloud.name, t: now }).then(() => { cloud.writes++; }).catch(() => {});
+}
