@@ -26,6 +26,7 @@
 <div id="hud" class="hidden">
   <div class="hud-tl">
     <div class="hcard money" id="hMoneyCard"><span data-icon="yen" data-size="18"></span><b id="hMoney">¥0</b></div>
+    <div class="hcard moodcard" id="moodCard"><span id="moodFace"></span><div><b id="moodText">ごきげん</b><i><em id="moodBar"></em></i></div><span id="moodNum">70</span></div>
     <div class="hcard clock"><span id="hDate"></span><b id="hTime"></b><span id="hWeather" class="wx"></span></div>
     <div class="stats">
       <div class="stat" title="おなか"><span data-icon="food" data-size="15"></span><i><em id="sHunger"></em></i></div>
@@ -35,6 +36,7 @@
     </div>
   </div>
   <div class="hud-tr">
+    <button class="rbtn" data-tap="watch" title="スマートウォッチ"><span data-icon="watch"></span></button>
     <button class="rbtn" data-tap="map" title="マップ"><span data-icon="map"></span></button>
     <button class="rbtn" data-tap="bag" title="もちもの"><span data-icon="bag"></span></button>
     <button class="rbtn" data-tap="pause" title="ポーズ"><span data-icon="pause"></span></button>
@@ -146,7 +148,7 @@
     <div class="title-menu" id="titleMenu"></div>
     <div class="title-acc" id="titleAcc"></div>
   </div>
-  <div class="title-foot">v.2.1.0　・　たいアカウント対応</div>
+  <div class="title-foot">v.2.3.0　・　たいアカウント対応</div>
 </div>
 
 <!-- ===== 読み込み ===== -->

@@ -288,3 +288,27 @@ export function cropReady(t) { return t.crop && (t.grow || 0) >= CROPS[t.crop].d
 
 // ---------- 実績 ----------
 export function achieve(key, name) { if (S.achievements[key]) return false; S.achievements[key] = { n: name, t: S.min }; return true; }
+
+// ---------- 焼いて食べる（魚・貝・作物） ----------
+export function grillable() {
+  return Object.keys(S.inv).filter(id => {
+    const it = ITEMS[id]; if (!it) return false;
+    if (it.cat === 'fish') return !FISH.find(f => 'f_' + f.id === id && f.junk);
+    if (it.cat === 'clam') return id !== 'c_stone';
+    if (it.cat === 'crop') return id !== 'sunflower_c';
+    return false;
+  });
+}
+export function grillEffect(id) {
+  const it = ITEMS[id], v = it.sell || 50;
+  if (it.cat === 'fish') return { eat: Math.round(Math.max(12, Math.min(60, 12 + v / 40))), mood: Math.round(Math.min(25, 4 + v / 250)) };
+  if (it.cat === 'clam') return { eat: 6 + Math.round(Math.min(10, v / 30)), mood: 3 };
+  return { eat: Math.round(Math.max(8, Math.min(40, 8 + v / 25))), mood: 4 };
+}
+export function grillEat(id) {
+  if (!take(id)) return null;
+  const e = grillEffect(id);
+  S.stats.hunger = Math.min(100, S.stats.hunger + e.eat); S.stats.mood = Math.min(100, S.stats.mood + e.mood);
+  S.bills.gas += 0.3;
+  return { n: ITEMS[id].n, ...e };
+}

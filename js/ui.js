@@ -10,7 +10,7 @@ import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 
-export const APP_VERSION = '2.1.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '2.3.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -632,6 +632,9 @@ export function openFridge(micro) {
 export function openCook(it) {
   openPanel({ title: '料理', icon: 'chef', render(b, t, re) {
     b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('info', 16)} スーパーで食材を買って、手作りごはん！外食より安くて、おなかも気分もたっぷり回復します。</div><div class="grid wide">${RECIPES.map(r => { const ok = GM.canCook(r); return itemCard({ name: r.n, ic: 'chef', price: `おなか +${r.eat}　気分 +${r.mood}`, desc: '材料：' + Object.keys(r.need).map(id => id === 'anyfish' ? `<span class="chip ${Object.keys(S.inv).some(k => ITEMS[k] && ITEMS[k].cat === 'fish') ? 'acc' : ''}">釣った魚</span>` : `<span class="chip ${GM.has(id) ? 'acc' : ''}">${ITEMS[id].n}</span>`).join(' ') + `<br>${r.min}分`, acts: `<button class="btn small ${ok ? 'primary' : ''}" data-r="${r.id}" ${ok ? '' : 'disabled'}>作る</button>` }); }).join('')}</div>`;
+    const gr = GM.grillable();
+    b.innerHTML = `<div class="sec">${icon('flame', 16)} 焼いて食べる（釣った魚・貝・作物）</div>` + (gr.length ? `<div class="grid">${gr.map(id => { const e = GM.grillEffect(id); return itemCard({ name: ITEMS[id].n + 'の塩焼き'.replace(/の塩焼き$/, ITEMS[id].cat === 'crop' ? 'のグリル' : 'の塩焼き'), ic: ITEMS[id].ic, own: `${S.inv[id]}こ`, price: `おなか +${e.eat}　気分 +${e.mood}`, acts: `<button class="btn small primary" data-g="${id}">${icon('flame', 14)} 焼いて食べる</button>` }); }).join('')}</div>` : `<div class="note">焼けるものがありません。魚を釣ったり、潮干狩りや畑でとってこよう</div>`) + `<div class="sec">${icon('chef', 16)} レシピ</div>` + b.innerHTML;
+    bind(b, '[data-g]', (el) => { const r = GM.grillEat(el.dataset.g); if (!r) return; it.state.on = true; api.applyState(it); AU.sfx('eat'); api.fastForward(10); setTimeout(() => { it.state.on = false; api.applyState(it); }, 2000); api.attachHands(); toast(`${r.n} を焼いて食べました。おいしい！（おなか +${r.eat}）`, 'gold', 'flame'); re(); });
     bind(b, '[data-r]', (el) => { const r = RECIPES.find(x => x.id === el.dataset.r); if (!GM.cook(r)) return; it.state.on = true; api.applyState(it); AU.sfx('eat'); api.fastForward(r.min); setTimeout(() => { it.state.on = false; api.applyState(it); }, 2500); toast(`${r.n} を作って食べました。おいしい！`, 'gold', 'chef'); re(); });
   } });
 }
@@ -722,12 +725,17 @@ function openBag() {
     b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('hand', 16)} 右手：<b>${hands.R ? esc(ITEMS[hands.R]?.n || '') : 'なし'}</b>　左手：<b>${hands.L ? esc(ITEMS[hands.L]?.n || '') : 'なし'}</b>　（画面下の手のボタンからも持ちかえられます）</div><div class="grid">${tentCard}${ids.map(id => { const it = ITEMS[id]; const uses = S.uses[id] != null ? `（のこり${S.uses[id]}回）` : '';
       let acts = '';
       if (it.cat === 'food') acts = `<button class="btn small primary" data-eat="${id}">食べる</button>`;
+      if (GM.grillable().includes(id)) acts = `<button class="btn small primary" data-grill="${id}">${icon('flame', 14)} 焼いて食べる</button>`;
       if (id === 'toolkit') acts = `<button class="btn small primary" data-kit="1">車をなおす</button>`;
       if (['novel', 'magazine', 'game_console'].includes(id)) acts = `<button class="btn small primary" data-fun="${id}">使う</button>`;
       acts += `<button class="btn small" data-hold="${id}" data-side="R">右手</button><button class="btn small" data-hold="${id}" data-side="L">左手</button>`;
       if (!it.nosell) acts += `<button class="btn small" data-drop="${id}">${icon('trash', 14)}</button>`;
       const held = [hands.R === id ? '右手' : '', hands.L === id ? '左手' : ''].filter(Boolean).join('・');
       return itemCard({ name: it.n, ic: it.ic, own: `${S.inv[id]}こ${uses}${held ? '・' + held : ''}`, desc: effectText(it) || (it.sell ? `売値の目安 ${yen(it.sell)}` : ''), acts }); }).join('')}</div>`;
+    bind(b, '[data-grill]', (el) => {
+      const stove = api.sub === 'interior' && api.interior.items.find(x => x.def.act === 'cook');
+      if (!stove) return toast('家のコンロか、テントのバーナーで焼けます（家の中で使ってね）', 'bad', 'flame');
+      const r = GM.grillEat(el.dataset.grill); if (!r) return; AU.sfx('eat'); api.fastForward(10); api.attachHands(); toast(`${r.n} を焼いて食べました。おいしい！（おなか +${r.eat}）`, 'gold', 'flame'); re(); });
     bind(b, '[data-tent]', () => { const l = G.HOUSE_LOTS.tent; api.setNav(l.doorX, l.doorZ, 'テント'); closePanel(); toast('テントへの道を案内します', 'good', 'tent'); });
     bind(b, '[data-eat]', (el) => { const it = GM.eat(el.dataset.eat); if (it) { AU.sfx('eat'); toast(`${it.n} を食べました`, 'good', 'food'); } api.attachHands(); re(); });
     bind(b, '[data-kit]', () => { const v = nearCar(10); if (!v) return toast('近くに車がありません', 'bad', 'car'); v.data.cond = Math.min(100, (v.data.cond ?? 100) + 20); GM.take('toolkit'); toast('車を少しなおしました', 'good', 'wrench'); re(); });

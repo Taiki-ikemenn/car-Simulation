@@ -811,7 +811,11 @@ function updateHUD(d, weather) {
   if (wx.dataset.w !== weather) { wx.dataset.w = weather; wx.innerHTML = icon({ sun: 'sun', cloud: 'cloud', rain: 'rain', snow: 'snow' }[weather], 16) + ' ' + GM.WEATHER_NAMES[weather]; }
   const bar = (id, v, inv) => { const el = document.getElementById(id); const val = inv ? 100 - v : v; el.style.width = val + '%'; el.style.background = val < 20 ? 'var(--bad)' : val < 45 ? 'var(--acc)' : 'var(--good)'; };
   bar('sHunger', s.hunger); bar('sSleep', s.sleep, true); bar('sHyg', s.hyg); bar('sMood', s.mood);
-  const ml = GM.moodLevel(); const mi = document.getElementById('sMoodIcon');
+  const ml = GM.moodLevel(); const mc = document.getElementById('moodCard');
+  if (mc.dataset.l != ml) { mc.dataset.l = ml; mc.className = 'hcard moodcard m' + ml; document.getElementById('moodFace').innerHTML = icon(['frown', 'meh', 'smile'][ml], 26); document.getElementById('moodText').textContent = '気分：' + GM.MOOD_NAMES[ml]; }
+  document.getElementById('moodNum').textContent = Math.round(s.mood);
+  const mb = document.getElementById('moodBar'); mb.style.width = s.mood + '%'; mb.style.background = ml === 2 ? 'var(--good)' : ml === 1 ? 'var(--acc)' : 'var(--bad)';
+  const mi = document.getElementById('sMoodIcon');
   if (mi.dataset.l != ml) { mi.dataset.l = ml; mi.innerHTML = icon(['frown', 'meh', 'smile'][ml], 15); }
   document.getElementById('wbTime').textContent = GM.fmtTime(d.h, d.mi, S.settings.clock24);
   document.getElementById('wbDay').textContent = `${d.day}日目`;
