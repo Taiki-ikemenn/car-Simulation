@@ -397,9 +397,15 @@ function blockContent(ctx, bi, bj) {
   // 水
   if (zn === Z.SEA) return;
   if (zn === Z.RIVER) {
-    for (const [di, dj, ax, az, bx, bz] of [[-1, 0, bx0, bz1, bx0, bz0], [1, 0, bx1, bz0, bx1, bz1], [0, -1, bx0, bz0, bx1, bz0], [0, 1, bx1, bz1, bx0, bz1]]) {
+    for (let [di, dj, ax, az, bx, bz] of [[-1, 0, bx0, bz1, bx0, bz0], [1, 0, bx1, bz0, bx1, bz1], [0, -1, bx0, bz0, bx1, bz0], [0, 1, bx1, bz1, bx0, bz1]]) {
       const nz = G.zoneAt(bi + di, bj + dj);
-      if (!G.isWaterZone(nz)) { for (let q = 0.05; q < 1; q += 0.07) inst.add('bush', ax + (bx - ax) * q + di * 1.8, 0.05, az + (bz - az) * q + dj * 1.8, 1.4, 0.7, 1.4, 0x5f9a45); gb.wall(ax, az, bx, bz, -3, 0.05, 0x8a8a84); gb.quad(Math.min(ax, bx) - (di ? 0.6 : 0), Math.min(az, bz) - (dj ? 0.6 : 0), Math.max(ax, bx) + (di ? 0.6 : 0), Math.max(az, bz) + (dj ? 0.6 : 0), 0.06, 0x9a9890); }
+      if (!G.isWaterZone(nz)) {
+        // 岸に道路が通っていたら、岸は道路の外側（川側）にずらして草むらは植えない
+        const rk = di < 0 ? G.vRoad(bi, bj) : di > 0 ? G.vRoad(bi + 1, bj) : dj < 0 ? G.hRoad(bj, bi) : G.hRoad(bj + 1, bi);
+        const off = rk ? G.ROAD_HALF[rk] : 0;
+        ax -= di * off; bx -= di * off; az -= dj * off; bz -= dj * off;
+        if (!rk) for (let q = 0.05; q < 1; q += 0.07) inst.add('bush', ax + (bx - ax) * q + di * 1.8, 0.05, az + (bz - az) * q + dj * 1.8, 1.4, 0.7, 1.4, 0x5f9a45);
+        gb.wall(ax, az, bx, bz, -3, 0.05, 0x8a8a84); gb.quad(Math.min(ax, bx) - (di ? 0.6 : 0), Math.min(az, bz) - (dj ? 0.6 : 0), Math.max(ax, bx) + (di ? 0.6 : 0), Math.max(az, bz) + (dj ? 0.6 : 0), 0.06, 0x9a9890); }
     }
     return;
   }
