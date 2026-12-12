@@ -10,7 +10,7 @@ import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 
-export const APP_VERSION = '3.1.2';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.2.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -747,7 +747,8 @@ function openBag() {
       if (GM.grillable().includes(id) && !(it.cat === 'forage' && it.eat)) acts = `<button class="btn small primary" data-grill="${id}">${icon('flame', 14)} 焼いて食べる</button>`;
       if (it.cat === 'forage' && it.eat) acts = `<button class="btn small primary" data-eat="${id}">食べる</button>`;
       if (id === 'toolkit') acts = `<button class="btn small primary" data-kit="1">車をなおす</button>`;
-      if (['novel', 'magazine', 'game_console'].includes(id)) acts = `<button class="btn small primary" data-fun="${id}">使う</button>`;
+      if (id === 'origami') acts = `<button class="btn small primary" data-ori="1">折る</button>`;
+      else if (['novel', 'magazine', 'game_console'].includes(id)) acts = `<button class="btn small primary" data-fun="${id}">使う</button>`;
       acts += `<button class="btn small" data-hold="${id}" data-side="R">右手</button><button class="btn small" data-hold="${id}" data-side="L">左手</button>`;
       if (!it.nosell) acts += `<button class="btn small" data-drop="${id}">${icon('trash', 14)}</button>`;
       const held = [hands.R === id ? '右手' : '', hands.L === id ? '左手' : ''].filter(Boolean).join('・');
@@ -760,6 +761,7 @@ function openBag() {
     bind(b, '[data-eat]', (el) => { const it = GM.eat(el.dataset.eat); if (it) { AU.sfx('eat'); toast(`${it.n} を食べました`, 'good', 'food'); } api.attachHands(); re(); });
     bind(b, '[data-kit]', () => { const v = nearCar(10); if (!v) return toast('近くに車がありません', 'bad', 'car'); v.data.cond = Math.min(100, (v.data.cond ?? 100) + 20); GM.take('toolkit'); toast('車を少しなおしました', 'good', 'wrench'); re(); });
     bind(b, '[data-fun]', (el) => { if (el.dataset.fun === 'game_console' && api.sub !== 'interior') return toast('ゲーム機は家の中で遊べます', '', 'gamepad'); api.fastForward(60); S.stats.mood = Math.min(100, S.stats.mood + (el.dataset.fun === 'game_console' ? 18 : 10)); if (el.dataset.fun !== 'game_console') GM.take(el.dataset.fun); toast('楽しい時間をすごした', 'good', 'smile'); re(); });
+    bind(b, '[data-ori]', () => openOrigami());
     bind(b, '[data-hold]', (el) => { holdItem(el.dataset.side, el.dataset.hold); re(); });
     bind(b, '[data-drop]', (el) => { GM.take(el.dataset.drop); AU.sfx('close'); api.attachHands(); re(); });
   } });
@@ -1007,4 +1009,59 @@ function postSend(b, re) {
     try { await SV.sendPost(to, text, item); AU.sfx('buy'); toast(item ? `${item.n} を送りました` : '手紙を送りました', 'good', 'mail'); re(); }
     catch (e) { if (item) GM.give(iid, 1); $('poErr').textContent = '送れませんでした：' + e.message; $('poGo').disabled = false; }
   };
+}
+
+// ---------- 折り紙 ----------
+const ORI_COLS = ['#ff6a8a', '#ff9f2d', '#ffd23a', '#5adfa0', '#3aa0ff', '#b07aff', '#f4f4f0'];
+function openOrigami() {
+  let col = ORI_COLS[0], polys, folds = 0, gain = 0;
+  const reset = () => { polys = [{ pts: [[-1, -1], [1, -1], [1, 1], [-1, 1]], back: true }]; folds = 0; };
+  reset();
+  openPanel({ title: '折り紙', icon: 'sparkle', color: '#ff6a8a', render(b) {
+    b.innerHTML = `<div class="note">${icon('info', 16)} 紙の上で、動かしたいところから重ねたいところへドラッグすると、そこで折れます。折るたびに気分が少し上がります。</div>
+      <div style="display:flex;gap:8px;justify-content:center;margin:8px 0">${ORI_COLS.map(c => `<button class="btn small" data-oc="${c}" style="background:${c};width:34px;height:34px;border-radius:50%;${c === col ? 'outline:3px solid #fff' : ''}"></button>`).join('')}</div>
+      <canvas id="oriCv" width="520" height="520" style="width:min(80vw,52vh);aspect-ratio:1;display:block;margin:0 auto;touch-action:none;background:#2a2d32;border-radius:16px"></canvas>
+      <div style="text-align:center;margin:6px 0" id="oriInfo"></div>
+      <div style="display:flex;gap:10px;justify-content:center"><button class="btn" id="oriReset">${icon('rotate', 16)} はじめから</button><button class="btn primary" id="oriDone">${icon('check', 16)} 完成</button></div>`;
+    const cv = $('oriCv'), g = cv.getContext('2d'), S2 = 200, O = 260;
+    const toP = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width * 520 - O) / S2, ((e.clientY - r.top) / r.height * 520 - O) / S2]; };
+    const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const f = (v) => Math.max(0, Math.min(255, Math.round(v * k))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
+    let drag = null;
+    const draw = () => {
+      g.clearRect(0, 0, 520, 520);
+      polys.forEach((p, k) => { g.beginPath(); p.pts.forEach(([x, y], i) => i ? g.lineTo(O + x * S2, O + y * S2) : g.moveTo(O + x * S2, O + y * S2)); g.closePath(); g.fillStyle = p.back ? '#f8f6f0' : shade(col, 1 - k * 0.02); g.fill(); g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 1.5; g.stroke(); });
+      if (drag && drag.b) { g.strokeStyle = '#fff'; g.setLineDash([8, 6]); g.beginPath(); g.moveTo(O + drag.a[0] * S2, O + drag.a[1] * S2); g.lineTo(O + drag.b[0] * S2, O + drag.b[1] * S2); g.stroke(); g.setLineDash([]); }
+      $('oriInfo').textContent = `折った回数：${folds}回`;
+    };
+    const fold = (a, c) => {
+      const mx = (a[0] + c[0]) / 2, my = (a[1] + c[1]) / 2, nx = c[0] - a[0], ny = c[1] - a[1], L = Math.hypot(nx, ny); if (L < 0.08) return;
+      const ux = nx / L, uy = ny / L, sd = (p) => (p[0] - mx) * ux + (p[1] - my) * uy;  // <0 が動かす側
+      const out = [], moved = [];
+      for (const p of polys) {
+        const keep = [], mv = [], n = p.pts.length;
+        for (let i = 0; i < n; i++) { const P1 = p.pts[i], P2 = p.pts[(i + 1) % n], d1 = sd(P1), d2 = sd(P2);
+          if (d1 >= 0) keep.push(P1); if (d1 < 0) mv.push(P1);
+          if ((d1 < 0) !== (d2 < 0)) { const t = d1 / (d1 - d2), X = [P1[0] + (P2[0] - P1[0]) * t, P1[1] + (P2[1] - P1[1]) * t]; keep.push(X); mv.push(X); } }
+        if (keep.length > 2) out.push({ pts: keep, back: p.back });
+        if (mv.length > 2) moved.push({ pts: mv.map(q => { const d = sd(q); return [q[0] - 2 * d * ux, q[1] - 2 * d * uy]; }).reverse(), back: !p.back });
+      }
+      if (!moved.length) return;
+      polys = out.concat(moved.reverse()); folds++;
+      if (gain < 20) { S.stats.mood = Math.min(100, S.stats.mood + 2); gain += 2; }
+      AU.sfx('switch');
+    };
+    cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); drag = { a: toP(e) }; };
+    cv.onpointermove = (e) => { if (drag) { drag.b = toP(e); draw(); } };
+    cv.onpointerup = () => { if (drag && drag.b) fold(drag.a, drag.b); drag = null; draw(); };
+    bind(b, '[data-oc]', (el) => { col = el.dataset.oc; openOrigamiRe(); });
+    const openOrigamiRe = () => { const cur = cfgRe; cur(); };
+    let cfgRe = () => { b.querySelectorAll('[data-oc]').forEach(el => el.style.outline = el.dataset.oc === col ? '3px solid #fff' : ''); draw(); };
+    $('oriReset').onclick = () => { reset(); draw(); };
+    $('oriDone').onclick = () => {
+      if (!folds) { toast('まずは1回折ってみよう', '', 'sparkle'); return; }
+      const id = folds >= 6 ? 'ori_3' : folds >= 3 ? 'ori_2' : 'ori_1';
+      GM.give(id, 1); AU.sfx('buy'); toast(`${ITEMS[id].n} ができた！もちものに入れました（${folds}回折り）`, 'good', 'sparkle'); reset(); draw();
+    };
+    draw();
+  } });
 }

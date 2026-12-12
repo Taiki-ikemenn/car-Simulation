@@ -264,6 +264,7 @@ export const FORAGE = [
   {id:'tsukushi', n:'つくし', z:'field', s:1, r:18, sell:40, grill:4, k:'shoot', col:0xc8a07a},
   {id:'yomogi', n:'よもぎ', z:'field', s:0, r:16, sell:30, k:'leaf', col:0x6a9a4a},
 ];
+add('craft', [{id:'origami', n:'折り紙', ic:'sparkle', p:300, nosell:true, desc:'何回折ってもなくならない折り紙。バッグの「折る」で遊べます'}, {id:'ori_1', n:'折り紙作品（かんたん）', ic:'sparkle', p:100, sell:60}, {id:'ori_2', n:'折り紙作品（なかなか）', ic:'sparkle', p:250, sell:150}, {id:'ori_3', n:'折り紙作品（力作）', ic:'star', p:600, sell:350}]);
 add('forage', FORAGE.map(f => ({id:'g_'+f.id, n:f.n, ic: f.k==='mush'?'leaf':f.k==='berry'||f.k==='fruit'?'apple':'sprout', p:f.sell*2, sell:f.sell, eat:f.eat, mood:f.mood, grill:f.grill, poison:f.poison, desc: f.poison ? '食べられません。昆虫ショップや直売所では売れます' : f.eat ? '生でそのまま食べられます' : f.grill ? '焼くと食べられます' : '売ることができます'})));
 
 // ---- 服（コーデ）：トップス10・ボトムス6・ぼうし5・くつ4 種類 × 20色 = 500種類 ----
@@ -314,7 +315,7 @@ export const CHAINS = {
   bugshop: {kind:'bugshop', n:'むしむしハウス', color:'#8d6e63', sub:'昆虫ショップ・虫の買い取り', ic:'bug', job:'register', wage:1050,
     buy:['bugnet','bugcage','lantern','bug_book'], sellCat:['bug'], sellBonus:1.1},
   recycle: {kind:'recycle', n:'もったいないリサイクル', color:'#546e7a', sub:'なんでも買い取ります（少し安め）', ic:'sell', job:'sort', wage:1050,
-    buy:['magazine','novel','umbrella','game_console'], sellCat:['fish','clam','bug','crop','forage','tool','clothes'], sellBonus:0.6},
+    buy:['magazine','novel','umbrella','game_console'], sellCat:['fish','clam','bug','crop','forage','tool','clothes','craft'], sellBonus:0.6},
   cloth_a: {kind:'cloth', n:'ゆるっとウェア', color:'#ad1457', sub:'ベーシック服', ic:'shirt', job:'sort', wage:1100, buyCat:'clothes_a'},
   cloth_b: {kind:'cloth', n:'STREET PARADE', color:'#283593', sub:'ストリート服', ic:'hat', job:'register', wage:1120, buyCat:'clothes_b'},
   elec: {kind:'elec', n:'デンキのヒカリ', color:'#fbc02d', sub:'家電量販店', ic:'plug', job:'register', wage:1150,

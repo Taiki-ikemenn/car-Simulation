@@ -20,7 +20,7 @@ export function baseMap() {
   }
   return base;
 }
-export const SELL_NAMES = { fish: '魚', clam: '貝', bug: '虫', crop: '作物', forage: '森の幸', tool: '道具', clothes: '服' };
+export const SELL_NAMES = { fish: '魚', clam: '貝', bug: '虫', crop: '作物', forage: '森の幸', tool: '道具', clothes: '服', craft: '折り紙作品' };
 export const KIND_COLOR = { conv: '#2fae6a', super: '#5ab84c', home: '#ef7c10', tackle: '#1f8ad8', fishmarket: '#0a5aa8', farmstand: '#7aa83a', bugshop: '#9a6a4a', recycle: '#6a7a88', cloth: '#c83a8a', elec: '#e8b020', drug: '#8ac84a', book: '#7a5a4a', cafe: '#a07a5a', burger: '#e84a3a', diner: '#f08a2a', gas: '#e83a3a', dealer: '#4a5a6a', realty: '#1a9a8a', cityhall: '#5a6a7a', delivery: '#2a6ad8', sento: '#4a5ad8', hotel: '#6a4ad8', camp: '#5a9a3a', kiosk: '#a8a83a' };
 export const KIND_NAMES = { conv: 'コンビニ', super: 'スーパー', home: 'ホームセンター', tackle: '釣具店', fishmarket: '魚市場', farmstand: '直売所', bugshop: '昆虫ショップ', recycle: 'リサイクル', cloth: '服屋', elec: '家電', drug: 'ドラッグストア', book: '本屋', cafe: 'カフェ', burger: 'ファストフード', diner: '飲食店', gas: 'ガソリンスタンド', dealer: '車ディーラー', realty: '不動産', cityhall: '市役所', delivery: '配達の会社', sento: '銭湯', hotel: 'ホテル', camp: 'キャンプ場', kiosk: '売店' };
 

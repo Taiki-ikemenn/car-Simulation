@@ -9,7 +9,7 @@ export function newGame(name = 'プレイヤー') {
     v: 1, created: Date.now(), profileName: name,
     money: 500000, min: 8 * 60, timeRate: { real: 1, game: 1 },
     stats: { hunger: 75, sleep: 15, mood: 70, hyg: 85 },
-    inv: { fishing_set: 1, umbrella: 1, onigiri_sake: 2, tea: 1 }, uses: {},
+    inv: { fishing_set: 1, umbrella: 1, origami: 1, onigiri_sake: 2, tea: 1 }, uses: {},
     cars: [], curCar: null, carPos: null,
     houses: ['tent'], rent: {}, home: 'tent',
     furn: { tent: DEFAULT_FURN.tent.map(([id, x, z, r]) => ({ id, x, z, r })) }, dev: { tent: [] }, acTemp: {},
