@@ -66,7 +66,7 @@ export class Vehicle {
     // 燃料
     const dist = Math.hypot(nx - this.x, nz - this.z);
     this.odo += dist;
-    this.fuelUse = d.fuel > 0 ? dist / (d.eff * 1000) * (0.55 + throttle * 0.9) + (state.engineOn ? dt * 0.00004 : 0) : 0;
+    this.fuelUse = d.fuel > 0 ? dist / (d.eff * 1000) * (0.55 + throttle * 0.9) + (state.engineOn ? dt * 0.00004 : 0) * (this.data && this.data.ac && this.data.ac.on ? 1.12 : 1) : 0;
     // 当たり判定
     this.impact = 0;
     const res = collide(nx, nz, this.h, this.len, this.wid, this.vx, this.vz);

@@ -188,6 +188,12 @@ export function buyCar(defId, colorIdx = 0) {
   S.cars.push({ uid, id: defId, color: CAR_COLORS[colorIdx % CAR_COLORS.length], fuel: def.fuel ? def.fuel * (def.used ? 0.5 : 0.9) : 0, cond: def.used ? 75 : 100, plate, odo: def.used ? 60000 + Math.floor(Math.random() * 40000) : 0 });
   return { ok: true, uid, msg: `${def.n} を買いました。お店の前に置いてあります` };
 }
+export function giveCar(defId, colorIdx = 0) {
+  const def = CARS.find(c => c.id === defId);
+  const uid = 'c' + Date.now().toString(36) + (carUid++);
+  S.cars.push({ uid, id: defId, color: CAR_COLORS[colorIdx % CAR_COLORS.length], fuel: def.fuel, cond: 100, plate: '12-34', odo: 0, ac: { on: false, temp: 24 }, win: false, locked: false });
+  return { uid };
+}
 export const carDef = (car) => CARS.find(c => c.id === car.id);
 export function curCarObj() { return S.cars.find(c => c.uid === S.curCar) || null; }
 

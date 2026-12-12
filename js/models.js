@@ -112,7 +112,7 @@ export function buildCar(type, color = 0xd22f2f, opts = {}) {
   const S = CAR_SHAPES[type] || CAR_SHAPES.compact;
   const g = new THREE.Group();
   const paint = opts.simple ? mat(color, { r: 0.35, m: 0.4 }) : new THREE.MeshPhysicalMaterial({ color, metalness: 0.45, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08 });
-  const glass = mat(0x0d151c, { r: 0.08, m: 0.9 });
+  const glass = opts.simple ? mat(0x0d151c, { r: 0.08, m: 0.9 }) : new THREE.MeshStandardMaterial({ color: 0x0d151c, roughness: 0.08, metalness: 0.9, transparent: true, opacity: 0.92 });
   const trim = mat(0x18181b, { r: 0.6 });
   const chrome = mat(0xd8dde2, { r: 0.18, m: 1 });
   const rubber = mat(0x141414, { r: 0.9 });
@@ -200,7 +200,7 @@ export function buildCar(type, color = 0xd22f2f, opts = {}) {
   const sw = mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 16), trim, -W * 0.22, S.cab[3][1] + 0.12, S.cab[3][0] * L - L / 2 - 0.45, g); sw.rotation.x = -0.4;
   const sh = blobShadow(W * 1.5, L * 1.25); g.add(sh);
   g.traverse(o => { if (o.isMesh && o !== sh) { o.castShadow = !opts.simple; } });
-  g.userData = { type, wheels, steer, head, tail, hl, tl, dims: { L, W, H, wr, wb: xf - xb }, paint };
+  g.userData = { type, wheels, steer, head, tail, hl, tl, dims: { L, W, H, wr, wb: xf - xb }, paint, glassMat: opts.simple ? null : glass };
   mergeGroup(g); wheels.forEach(w => mergeGroup(w));
   return g;
 }

@@ -10,7 +10,7 @@ import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 
-export const APP_VERSION = '2.3.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '2.3.1';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -219,7 +219,7 @@ function openStats() {
 const APPS = [
   ['shop', 'ショップ', 'bag', '#ff9f2d'], ['map', 'マップ', 'map', '#3a9aff'], ['camera', 'カメラ', 'camera', '#4a4a52'], ['outfit', 'コーデ', 'shirt', '#e84a8a'],
   ['friends', 'フレンド', 'users', '#2fbf7a'], ['home', 'ホーム', 'smarthome', '#f2a81d'], ['event', 'イベント', 'event', '#9a6aff'], ['note', 'メモ帳', 'note', '#e8c22a'],
-  ['album', 'アルバム', 'image', '#ff6a5a'], ['job', 'バイト', 'briefcase', '#2a7ad8'], ['bag', 'もちもの', 'box', '#9a7a5a'], ['garage', '車庫', 'car', '#5a6a7a'],
+  ['album', 'アルバム', 'image', '#ff6a5a'], ['job', 'バイト', 'briefcase', '#2a7ad8'], ['bag', 'もちもの', 'box', '#9a7a5a'], ['car', 'マイカー', 'car', '#e8452a'], ['garage', '車庫', 'key', '#5a6a7a'],
   ['money', '家計簿', 'wallet', '#2aa85a'], ['book', '図鑑', 'book', '#8a5a4a'], ['taxi', 'タクシー', 'nav', '#d8b020'], ['weather', '天気', 'sun', '#3ab0f0'],
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
   ['title', 'タイトルへ', 'title', '#c84a4a'],
@@ -249,7 +249,7 @@ export function openApp(k) {
 const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
-  settings: openSettings, nav: openNav,
+  settings: openSettings, nav: openNav, car: openCarApp,
 };
 
 // ---------- お店 ----------
@@ -762,6 +762,35 @@ export function openHand(side) {
     if ($('hEat')) $('hEat').onclick = () => { const it = GM.eat(cur); if (it) { AU.sfx('eat'); toast(`${it.n} を食べました`, 'good', 'food'); } api.attachHands(); re(); };
     if ($('hEmpty')) $('hEmpty').onclick = () => { holdItem(side, null); re(); };
     bind(b, '[data-h]', (el) => { holdItem(side, el.dataset.h); closePanel(); });
+  } });
+}
+// ---------- マイカー（リモコン） ----------
+function openCarApp() {
+  if (!S.cars.length) { openGarage(); return; }
+  openPanel({ title: 'マイカー', icon: 'car', color: '#e8452a', tabs: S.cars.map(c => [c.uid, GM.carDef(c).n.replace(/（.*）/, ''), 'car']), tab: S.curCar || S.cars[0].uid, render(b, uid, re) {
+    const c = S.cars.find(x => x.uid === uid), d = GM.carDef(c), v = api.vehicles.get(uid);
+    c.ac = c.ac || { on: false, temp: 24 };
+    const dist = v ? Math.round(Math.hypot(v.x - api.P.x, v.z - api.P.z)) : 0;
+    const where = v ? G.areaName(v.x, v.z) : '';
+    const tile = (id, ic, label, sub, on, cls = '') => `<button class="btn big ${on ? 'primary' : ''} ${cls}" id="${id}" style="flex-direction:column;min-height:96px;gap:4px">${icon(ic, 26)}<b>${label}</b><small style="opacity:.75;font-weight:500">${sub}</small></button>`;
+    b.innerHTML = `<div class="li" style="margin-bottom:10px"><span class="color-dot" style="background:#${c.color.toString(16).padStart(6, '0')}"></span><div class="grow"><b>${esc(d.n)}</b><small>${esc(where)}　ここから${dist}m　${d.fuel ? `${d.ev ? 'バッテリー' : '燃料'} ${Math.round(c.fuel / d.fuel * 100)}%` : ''}　調子 ${Math.round(c.cond ?? 100)}%</small></div></div>
+      <div class="grid">
+        ${tile('caSummon', 'nav', '自動運転でむかえ', '自分のところまで走ってきます', false, 'primary')}
+        ${tile('caReset', 'house', '家のとなりにリセット', GM.houseDef(S.home).n, false)}
+        ${tile('caLock', 'lock', c.locked ? 'ロック中' : 'ロック解除中', 'タップで切りかえ', c.locked)}
+        ${tile('caAC', 'ac', c.ac.on ? `エアコン ${c.ac.temp}℃` : 'エアコン OFF', '乗ったときに快適', c.ac.on)}
+        ${tile('caWin', 'wind', c.win ? '窓 あいてる' : '窓 しまってる', '晴れの日は気持ちいい', c.win)}
+        ${tile('caFind', 'horn', 'クラクション', 'ライトが光って場所がわかる', false)}
+      </div>
+      ${c.ac.on ? `<div style="display:flex;gap:10px;justify-content:center;margin-top:12px;align-items:center"><button class="btn" id="caTd">${icon('minus', 18)}</button><b style="font-size:22px">${c.ac.temp}℃</b><button class="btn" id="caTu">${icon('plus', 18)}</button></div>` : ''}
+      <div class="note" style="margin-top:12px">${icon('info', 16)} 自動運転は道路にそって走ってきます（6kmより遠いときは近くまで運んでもらいます）。エアコンをつけると燃費が少し悪くなります。</div>`;
+    $('caSummon').onclick = () => { if (api.summonCar(uid)) closePanel(); };
+    $('caReset').onclick = () => { api.resetCar(uid); re(); };
+    $('caLock').onclick = () => { c.locked = !c.locked; AU.sfx('beep'); api.flashCar(uid); toast(c.locked ? 'ロックしました' : 'ロックを解除しました', '', 'lock'); re(); };
+    $('caAC').onclick = () => { c.ac.on = !c.ac.on; AU.sfx('beep'); re(); };
+    $('caWin').onclick = () => { c.win = !c.win; api.setCarWindow(uid, c.win); AU.sfx('click'); re(); };
+    $('caFind').onclick = () => { AU.sfx('horn'); api.flashCar(uid); };
+    if ($('caTd')) { $('caTd').onclick = () => { c.ac.temp = Math.max(16, c.ac.temp - 1); re(); }; $('caTu').onclick = () => { c.ac.temp = Math.min(30, c.ac.temp + 1); re(); }; }
   } });
 }
 // ---------- 車庫 ----------

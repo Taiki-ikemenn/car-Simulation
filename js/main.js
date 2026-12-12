@@ -128,6 +128,13 @@ async function startGame(state) {
   // 車
   for (const v of vehicles.values()) scene.remove(v.model);
   vehicles.clear(); curVeh = null;
+  if (!S.starterCar) {
+    S.starterCar = true;
+    const r = GM.giveCar('poko', 5);
+    const c = S.cars.find(x => x.uid === r.uid); c.pos = { x: G.TENT_POS.x + 6, z: G.TENT_POS.z + 1, h: 0 }; c.fuel = GM.carDef(c).fuel;
+    if (!S.curCar) S.curCar = r.uid;
+    setTimeout(() => UI.toast('テントのとなりに、あなたの車「ポコ」があります！', 'gold', 'car'), 1500);
+  }
   for (const c of S.cars) spawnOwnedCar(c);
   rebuildHouseMarks();
   ACT.rebuildField();
@@ -152,6 +159,7 @@ function spawnOwnedCar(c) {
   if (!c.pos) c.pos = { x: P.x + 4, z: P.z + 4, h: 0 };
   v.place(c.pos.x, c.pos.z, c.pos.h);
   scene.add(m); vehicles.set(c.uid, v);
+  if (m.userData.glassMat) m.userData.glassMat.opacity = c.win ? 0.12 : 0.92;
   const lb = labelSprite(def.n.replace(/（.*）/, ''), '#ffbd6b'); lb.position.y = def.type === 'bicycle' ? 1.6 : 2.3; lb.visible = false; m.add(lb); v.label = lb;
   return v;
 }
@@ -200,6 +208,49 @@ function callCar(uid) {
   S.curCar = uid;
 }
 
+// ---------- 自動運転で迎えに来る ----------
+const summon = { v: null, route: null, i: 0 };
+function startSummon(uid) {
+  const v = vehicles.get(uid); if (!v) return false;
+  if (curVeh === v) { UI.toast('いま運転しています', '', 'car'); return false; }
+  const r = findRoute(v.x, v.z, P.x, P.z);
+  if (!r || routeLength(r) > 6000) { callCar(uid); UI.toast(r ? '遠すぎるので、近くまで運んでもらいました' : '道が見つからないので、近くまで運んでもらいました', '', 'car'); return true; }
+  summon.v = v; summon.route = r; summon.i = 1; v.data.locked = false;
+  UI.toast(`${v.def.n} が自動運転でむかえに来ます（約${(routeLength(r) / 1000).toFixed(1)}km）`, 'good', 'nav');
+  return true;
+}
+function updateSummon(dt) {
+  const v = summon.v; if (!v) return;
+  if (curVeh === v || sub === 'interior') { summon.v = null; return; }
+  const r = summon.route;
+  if (Math.hypot(P.x - v.x, P.z - v.z) < 9 || summon.i >= r.length) { summon.v = null; v.data.pos = { x: v.x, z: v.z, h: v.h }; AU.sfx('horn'); UI.toast('車が着きました！', 'gold', 'car'); return; }
+  const [tx, tz] = r[summon.i];
+  // 左側通行っぽく少し左へ
+  const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
+  if (d < 4) { summon.i++; return; }
+  const th = Math.atan2(dx, dz); let dh = th - v.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
+  v.h += dh * Math.min(1, dt * 3);
+  const sp = Math.abs(dh) > 0.6 ? 6 : 13;
+  v.x += Math.sin(v.h) * sp * dt; v.z += Math.cos(v.h) * sp * dt;
+  v.model.position.set(v.x, 0, v.z); v.model.rotation.set(0, v.h, 0);
+  for (const w of v.model.userData.wheels) w.rotation.x += sp * dt / 0.3;
+  if (v.def.fuel) v.data.fuel = Math.max(0, v.data.fuel - sp * dt / (v.def.eff * 1000));
+}
+function resetCar(uid) {
+  const c = S.cars.find(x => x.uid === uid); if (!c) return;
+  const v = vehicles.get(uid); if (curVeh === v) exitCar();
+  let x, z, h = 0;
+  if (S.home === 'tent' || !G.HOUSE_LOTS[S.home]) { x = G.TENT_POS.x + 6; z = G.TENT_POS.z + 1; }
+  else { const l = G.HOUSE_LOTS[S.home]; const o = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] }[l.face] || [0, 1]; x = l.doorX + o[0] * 3 + o[1] * 6; z = l.doorZ + o[1] * 3 + o[0] * 6; h = Math.atan2(o[1] ? 1 : 0, o[0] ? 1 : 0); }
+  if (summon.v === v) summon.v = null;
+  (v || spawnOwnedCar(c)).place(x, z, h); c.pos = { x, z, h };
+  UI.toast('車を家のとなりにもどしました', 'good', 'house');
+}
+function flashCar(uid) {
+  const v = vehicles.get(uid); if (!v || !v.model.userData.head) return;
+  const h = v.model.userData.head; let n = 0;
+  const t = setInterval(() => { h.emissiveIntensity = n % 2 ? 0.2 : 3; if (++n > 3) { clearInterval(t); h.emissiveIntensity = 0.2; } }, 180);
+}
 // ---------- 家に入る ----------
 function enterHome(id, silent) {
   const h = GM.houseDef(id); if (!h) return;
@@ -439,6 +490,7 @@ function update(dt) {
   } else {
     const t = GM.outsideTemp(d0); comfort = -Math.max(0, Math.abs(t - 21) - 6) * 0.6;
     const zn = G.zoneAtPos(P.x, P.z); if (zn === G.Z.PARK || zn === G.Z.BEACH || zn === G.Z.CAMP) comfort += 4;
+    if (sub === 'drive' && curVeh) { const cd = curVeh.data; if (cd.ac && cd.ac.on) comfort = 6 - Math.abs((cd.ac.temp || 24) - 23) * 0.8; if (cd.win) comfort += weather === 'rain' ? -6 : 3; }
   }
   GM.tickStats(dmin, { driving: sub === 'drive', indoor: sub === 'interior', weather, comfort, event: evs.length > 0 });
   GM.tickUtilities(dmin); advanceDevices(dmin);
@@ -452,6 +504,7 @@ function update(dt) {
   else if (sub === 'interior') updateInterior(dt);
   ACT.updateActivity(dt, P);
   updateDelivery(dt);
+  updateSummon(dt);
 
   // ---- 世界 ----
   const fx = curVeh ? curVeh.x : P.x, fz = curVeh ? curVeh.z : P.z;
@@ -586,7 +639,7 @@ function updateWalk(dt) {
   let spd = 0;
   if (mag > 0.1) {
     const ang = Math.atan2(-mx, -my) + cam.yaw + Math.PI;  // カメラから見た向き（上＝前、右＝右）
-    spd = (run ? 5.2 : 2.1) * mag;
+    spd = (run ? 8.5 : 2.8) * mag;
     let dh = ang - P.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
     P.h += dh * Math.min(1, dt * 10);
     let nx = P.x + Math.sin(ang) * spd * dt, nz = P.z + Math.cos(ang) * spd * dt;
@@ -666,7 +719,7 @@ function walkPrompts() {
   // 車に乗る
   let nearCar = null, ncd = 4.2;
   for (const v of vehicles.values()) { const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < ncd) { ncd = d; nearCar = v; } }
-  if (nearCar) p2 = [`${nearCar.def.n.replace(/（.*）/, '')} に乗る`, () => enterCar(nearCar)];
+  if (nearCar) p2 = nearCar.data.locked ? [`ロックを解除して乗る`, () => { nearCar.data.locked = false; AU.sfx('beep'); enterCar(nearCar); }] : [`${nearCar.def.n.replace(/（.*）/, '')} に乗る`, () => enterCar(nearCar)];
   // 施設の入口
   const f = nearbyFacility(P.x, P.z, 4.5);
   if (f) { p1 = [`${f.name} に入る`, () => { AU.sfx('door'); UI.openShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
@@ -908,6 +961,8 @@ const api = {
   setPaused: (p) => { paused = p; },
   teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); P.x = x; P.z = z; hideAllNPC(); },
   rebuildWorld: () => W.rebuildAll(),
+  summonCar: startSummon, resetCar, flashCar,
+  setCarWindow: (uid, open) => { const v = vehicles.get(uid); if (v && v.model.userData.glassMat) { v.model.userData.glassMat.opacity = open ? 0.12 : 0.92; } },
   setPedMood,
 };
 window.__game = { api, GM, G, W, UI, get S() { return S; }, P, cam, camera, scene, renderer, THREE };
