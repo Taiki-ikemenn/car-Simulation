@@ -91,6 +91,7 @@ export class Vehicle {
     this.wheelRot += vf / wr * dt;
     for (const w of u.wheels) w.rotation.x = this.wheelRot;
     for (const p of u.steer) p.rotation.y = this.steer;
+    if (u.ind && u.ind.L) { const on = (performance.now() % 700) < 350; u.ind.R.emissiveIntensity = this.steer < -0.12 && spd > 0.5 && on ? 3 : 0.15; u.ind.L.emissiveIntensity = this.steer > 0.12 && spd > 0.5 && on ? 3 : 0.15; }
     if (u.tail) u.tail.emissiveIntensity = (brake > 0.1 || this.dir === -1) ? 2.2 : (this.lightsOn ? 0.9 : 0.15);
     if (u.head) u.head.emissiveIntensity = this.lightsOn ? 2.5 : 0.2;
     // 回転数とギア（表示と音）

@@ -157,11 +157,13 @@ export function buildCar(type, color = 0xd22f2f, opts = {}) {
   mesh(box(W * 0.5, 0.16, 0.05), trim, 0, Math.max(S.gc + 0.25, noseY * 0.62), fz + 0.01, g);
   const head = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4d8, emissiveIntensity: 0.25, roughness: 0.1 });
   const tail = new THREE.MeshStandardMaterial({ color: 0x8a0a0a, emissive: 0xff1a1a, emissiveIntensity: 0.4, roughness: 0.3 });
-  const hl = [], tl = [];
+  const hl = [], tl = [], ind = {};
   for (const side of [-1, 1]) {
     hl.push(mesh(box(0.34, 0.11, 0.06), head, side * (W / 2 - 0.3), Math.max(S.gc + 0.32, noseY * 0.86), fz - 0.01, g));
     tl.push(mesh(box(0.3, 0.12, 0.06), tail, side * (W / 2 - 0.25), Math.max(S.gc + 0.4, tailY * 0.85), rz + 0.01, g));
-    mesh(box(0.12, 0.06, 0.06), mat(0xffa000, { e: 0xff8000, ei: 0.3 }), side * (W / 2 - 0.12), Math.max(S.gc + 0.25, noseY * 0.62), fz - 0.0, g);
+    const indM = opts.simple ? mat(0xffa000, { e: 0xff8000, ei: 0.3 }) : (side < 0 ? (ind.R ||= new THREE.MeshStandardMaterial({ color: 0xffa000, emissive: 0xff8000, emissiveIntensity: 0.15 })) : (ind.L ||= new THREE.MeshStandardMaterial({ color: 0xffa000, emissive: 0xff8000, emissiveIntensity: 0.15 })));
+    if (!opts.simple) mesh(box(0.1, 0.05, 0.05), indM, side * (W / 2 - 0.12), Math.max(S.gc + 0.3, tailY * 0.72), rz + 0.0, g);
+    mesh(box(0.12, 0.06, 0.06), indM, side * (W / 2 - 0.12), Math.max(S.gc + 0.25, noseY * 0.62), fz - 0.0, g);
   }
   mesh(box(W - 0.1, 0.16, 0.08), trim, 0, S.gc + 0.12, fz - 0.04, g);
   mesh(box(W - 0.1, 0.16, 0.08), trim, 0, S.gc + 0.12, rz + 0.04, g);
@@ -191,16 +193,31 @@ export function buildCar(type, color = 0xd22f2f, opts = {}) {
     const wheel = new THREE.Group(); pivot.add(wheel);
     const t = new THREE.Mesh(tireGeo, rubber); t.scale.set(tw, wr, wr); wheel.add(t);
     const rim = new THREE.Mesh(rimGeo, chrome); rim.scale.set(tw + 0.01, wr * 0.62, wr * 0.62); wheel.add(rim);
-    if (!opts.simple) for (let k = 0; k < 5; k++) { const sp = mesh(box(0.03, wr * 1.1, 0.06), mat(0x9aa0a8, { r: 0.3, m: 0.8 }), side * (tw / 2 + 0.006), 0, 0, wheel); sp.rotation.x = k / 5 * Math.PI; }
+    const WD = { kei: [4, 0.07], compact: [5, 0.06], sedan: [5, 0.05], minivan: [6, 0.05], suv: [6, 0.08], ev: [0, 0], sports: [10, 0.025], van: [-1, 0], luxury: [12, 0.025], super: [7, 0.035], kei_truck: [-1, 0] }[type] || [5, 0.06];
+    if (WD[0] < 0) rim.material = mat(0x2a2a2e, { r: 0.5, m: 0.5 });
+    if (WD[0] === 0) mesh(new THREE.CylinderGeometry(wr * 0.6, wr * 0.6, 0.02, 20).rotateZ(Math.PI / 2), mat(0xe8ecf0, { r: 0.25, m: 0.6 }), side * (tw / 2 + 0.008), 0, 0, wheel);
+    if (!opts.simple && WD[0] > 0) for (let k = 0; k < WD[0]; k++) { const sp = mesh(box(0.03, wr * 1.1, WD[1]), mat(type === 'sports' || type === 'super' ? 0x3a3a40 : 0x9aa0a8, { r: 0.3, m: 0.8 }), side * (tw / 2 + 0.006), 0, 0, wheel); sp.rotation.x = k / WD[0] * Math.PI; }
     mesh(new THREE.CylinderGeometry(wr * 0.15, wr * 0.15, tw + 0.03, 10).rotateZ(Math.PI / 2), mat(0x333338, { m: 0.8, r: 0.3 }), 0, 0, 0, wheel);
     wheels.push(wheel); if (front) steer.push(pivot);
   }
   // 室内（シートとハンドル）
-  mesh(box(W - 0.4, 0.5, 0.5), mat(0x2b2b30), 0, S.cab[0][1] - 0.1, (S.cab[0][0] + S.cab[3][0]) / 2 * L - L / 2 - 0.2, g);
+  const seatM = mat(0x2b2b30, { r: 0.9 }), seatZ = (S.cab[0][0] + S.cab[3][0]) / 2 * L - L / 2;
+  if (opts.simple) mesh(box(W - 0.4, 0.5, 0.5), seatM, 0, S.cab[0][1] - 0.1, seatZ - 0.2, g);
+  else {
+    for (const sx of [-1, 1]) { mesh(box(0.48, 0.12, 0.5), seatM, sx * W * 0.22, S.cab[0][1] - 0.25, seatZ + 0.1, g); const bk = mesh(box(0.48, 0.6, 0.12), seatM, sx * W * 0.22, S.cab[0][1] + 0.08, seatZ - 0.18, g); bk.rotation.x = -0.15; mesh(box(0.26, 0.16, 0.1), seatM, sx * W * 0.22, S.cab[0][1] + 0.47, seatZ - 0.24, g); }
+    mesh(box(W - 0.3, 0.22, 0.35), mat(0x1e1e22, { r: 0.7 }), 0, S.cab[3][1] - 0.02, S.cab[3][0] * L - L / 2 - 0.3, g);
+    mesh(box(0.3, 0.12, 0.02), mat(0x101418, { e: 0x2a6aff, ei: 0.5 }), W * 0.05, S.cab[3][1] + 0.08, S.cab[3][0] * L - L / 2 - 0.47, g);
+    const belt = S.cab[0][1], beltZ0 = S.cab[0][0] * L - L / 2, beltZ1 = S.cab[3][0] * L - L / 2;
+    for (const sx of [-1, 1]) {
+      mesh(box(0.025, 0.035, beltZ1 - beltZ0), trim, sx * (W / 2 - 0.035), belt + 0.01, (beltZ0 + beltZ1) / 2, g);
+      const bmid = (beltZ0 + beltZ1) / 2;
+      for (const zz of [bmid - 0.02, beltZ1 - 0.12]) mesh(box(0.012, belt - S.gc - 0.3, 0.012), trim, sx * (W / 2 + 0.002), (belt + S.gc + 0.3) / 2, zz, g);
+    }
+  }
   const sw = mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 16), trim, -W * 0.22, S.cab[3][1] + 0.12, S.cab[3][0] * L - L / 2 - 0.45, g); sw.rotation.x = -0.4;
   const sh = blobShadow(W * 1.5, L * 1.25); g.add(sh);
   g.traverse(o => { if (o.isMesh && o !== sh) { o.castShadow = !opts.simple; } });
-  g.userData = { type, wheels, steer, head, tail, hl, tl, dims: { L, W, H, wr, wb: xf - xb }, paint, glassMat: opts.simple ? null : glass };
+  g.userData = { type, wheels, steer, head, tail, hl, tl, ind, dims: { L, W, H, wr, wb: xf - xb }, paint, glassMat: opts.simple ? null : glass };
   mergeGroup(g); wheels.forEach(w => mergeGroup(w));
   return g;
 }
@@ -376,6 +393,8 @@ export function animateChar(g, speed, dt, extra = 0) {
   u.arms[0].rotation.x = -s * 0.6 * sw + extra; u.arms[1].rotation.x = s * 0.6 * sw + extra;
   u.root.position.y = Math.abs(Math.cos(u.phase)) * 0.05 * sw + (sw ? 0 : Math.sin(u.phase) * 0.01);
   u.head.rotation.z = sw ? s * 0.05 : Math.sin(u.phase * 0.5) * 0.04;
+  if (u.knees) u.knees.forEach((k, i) => k.rotation.x = Math.max(0, Math.sin(u.phase + (i ? Math.PI : 0) + 1.3)) * 1.0 * sw + 0.05);
+  if (u.elbows) u.elbows.forEach(e => e.rotation.x = -0.25 - 0.35 * sw);
 }
 
 // 気分の吹き出し（スプライト）
@@ -456,5 +475,69 @@ export function buildHeld(id, it) {
   // 長い道具は前に向けて持つ
   if (tool) inner.rotation.x = 1.15;
   g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
+
+// ---------- 人間のNPC（大人・子ども・お年寄り） ----------
+export function buildHuman(seed = 1) {
+  let t = seed * 9301 + 49297; const R = () => { t = (t * 9301 + 49297) % 233280; return t / 233280; };
+  const age = R() < 0.16 ? 'child' : R() < 0.3 ? 'elder' : 'adult';
+  const skins = [0xffe0c8, 0xf2cfa8, 0xd9a878, 0xb07a50], hairs = [0x1a1a1a, 0x3a2a20, 0x5a3a24, 0x8a6a3a, 0xc8a060];
+  const skin = mat(skins[Math.floor(R() * skins.length)], { r: 0.8 });
+  const hairC = age === 'elder' ? (R() < 0.5 ? 0xd8d8d8 : 0x9a9a9a) : hairs[Math.floor(R() * hairs.length)];
+  const hair = mat(hairC, { r: 0.75 });
+  const tops = [0xf4f4f0, 0x26262a, 0x23345e, 0xd83a3a, 0x7fbfff, 0xd9c4a0, 0x7a7a4a, 0x8a8a92, 0xf7a6c4, 0x2ab0b0, 0x7a1f2e, 0x3a6a3a];
+  const top = mat(tops[Math.floor(R() * tops.length)], { r: 0.85 });
+  const bot = mat([0x23345e, 0x26262a, 0x5a5a62, 0xd9c4a0, 0x3a4a6a][Math.floor(R() * 5)], { r: 0.85 });
+  const shoe = mat([0x1a1a1a, 0x5a3a24, 0xf4f4f0][Math.floor(R() * 3)], { r: 0.6 });
+  const skirt = R() < 0.3;
+  const wide = 0.9 + R() * 0.35;
+  const g = new THREE.Group(), root = new THREE.Group(); g.add(root);
+  // 脚（もも→ひざ→すね）
+  const legs = [], knees = [];
+  for (const sx of [-1, 1]) {
+    const hip = new THREE.Group(); hip.position.set(sx * 0.09 * wide, 0.9, 0); root.add(hip);
+    mesh(new THREE.CapsuleGeometry(0.07, 0.3, 4, 8), skirt ? skin : bot, 0, -0.21, 0, hip);
+    const knee = new THREE.Group(); knee.position.y = -0.43; hip.add(knee);
+    mesh(new THREE.CapsuleGeometry(0.055, 0.32, 4, 8), skirt ? skin : bot, 0, -0.2, 0, knee);
+    mesh(box(0.1, 0.07, 0.22), shoe, 0, -0.43, 0.04, knee);
+    legs.push(hip); knees.push(knee);
+  }
+  if (skirt) { const sk = mesh(new THREE.CylinderGeometry(0.15 * wide, 0.24 * wide, 0.42, 16), bot, 0, 0.78, 0, root); sk.scale.z = 0.8; }
+  mesh(box(0.3 * wide, 0.16, 0.2), bot, 0, 0.93, 0, root);
+  const torso = mesh(new THREE.CapsuleGeometry(0.16, 0.32, 6, 12), top, 0, 1.2, 0, root); torso.scale.set(wide * 1.05, 1, 0.68);
+  mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 8), skin, 0, 1.48, 0, root);
+  // 腕（肩→ひじ→手）
+  const arms = [], elbows = [];
+  for (const sx of [-1, 1]) {
+    const sh = new THREE.Group(); sh.position.set(sx * 0.21 * wide, 1.4, 0); root.add(sh);
+    mesh(new THREE.CapsuleGeometry(0.048, 0.22, 4, 8), top, 0, -0.14, 0, sh);
+    const el = new THREE.Group(); el.position.y = -0.3; sh.add(el);
+    mesh(new THREE.CapsuleGeometry(0.042, 0.2, 4, 8), R() < 0.5 ? skin : top, 0, -0.12, 0, el);
+    mesh(new THREE.SphereGeometry(0.045, 8, 6), skin, 0, -0.27, 0, el);
+    arms.push(sh); elbows.push(el);
+  }
+  // 頭
+  const head = new THREE.Group(); head.position.y = 1.64; root.add(head);
+  const hd = mesh(new THREE.SphereGeometry(0.12, 18, 14), skin, 0, 0, 0, head); hd.scale.set(0.95, 1.1, 1);
+  for (const sx of [-1, 1]) { mesh(new THREE.SphereGeometry(0.016, 6, 4), mat(0x1a1a1e), sx * 0.04, 0.01, 0.105, head); mesh(new THREE.SphereGeometry(0.022, 6, 4), skin, sx * 0.118, 0, 0, head); }
+  mesh(new THREE.SphereGeometry(0.018, 6, 4), skin, 0, -0.03, 0.118, head);
+  const hs = age === 'elder' && R() < 0.3 ? 'bald' : R() < 0.35 ? 'long' : R() < 0.5 ? 'bun' : 'short';
+  if (hs !== 'bald') { const cap = mesh(new THREE.SphereGeometry(0.128, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hair, 0, 0.02, -0.01, head); cap.rotation.x = -0.2; }
+  else mesh(new THREE.TorusGeometry(0.1, 0.03, 6, 14, Math.PI), hair, 0, -0.01, -0.03, head).rotation.y = Math.PI;
+  if (hs === 'long') mesh(box(0.22, 0.26, 0.06), hair, 0, -0.1, -0.09, head);
+  if (hs === 'bun') mesh(new THREE.SphereGeometry(0.055, 10, 8), hair, 0, 0.1, -0.11, head);
+  if (age === 'elder' && R() < 0.5) { for (const sx of [-1, 1]) mesh(new THREE.TorusGeometry(0.025, 0.004, 4, 12), mat(0x333333, { m: 0.6 }), sx * 0.04, 0.01, 0.12, head); }
+  // 持ち物
+  const acc = R();
+  if (acc < 0.3) { const bag = mesh(box(0.08, 0.26, 0.3), mat([0x5a3a24, 0x26262a, 0xd83a3a, 0x7a7a4a][Math.floor(R() * 4)], { r: 0.6 }), 0.24 * wide, 0.98, 0, root); }
+  else if (acc < 0.5) { const ph = mesh(box(0.04, 0.08, 0.01), mat(0x101418, { e: 0x3a6aff, ei: 0.4 }), 0, -0.3, 0.03, elbows[0]); }
+  else if (acc < 0.6) { const ub = new THREE.Group(); ub.position.y = -0.28; elbows[1].add(ub); mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 6), mat(0x888888), 0, 0.42, 0, ub); mesh(new THREE.SphereGeometry(0.5, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2.4), mat([0x26262a, 0x2a6ad8, 0xe8e8f0][Math.floor(R() * 3)], { side: THREE.DoubleSide }), 0, 0.82, 0, ub); }
+  else if (acc < 0.68 && age === 'adult') { const b = mesh(box(0.28, 0.2, 0.06), mat(0x1a1a1a, { r: 0.5 }), 0, -0.36, 0.02, elbows[1]); }
+  if (age === 'elder') root.rotation.x = 0.07;
+  g.scale.setScalar(age === 'child' ? 0.62 : age === 'elder' ? 0.95 : 0.97 + R() * 0.1);
+  g.add(blobShadow(0.7, 0.7));
+  mergeGroup(root); mergeGroup(head); arms.forEach(a => mergeGroup(a)); legs.forEach(l => mergeGroup(l)); knees.forEach(k => mergeGroup(k)); elbows.forEach(e => mergeGroup(e));
+  g.userData = { root, head, arms, legs, knees, elbows, phase: seed, age, height: 1.75 * g.scale.x };
   return g;
 }

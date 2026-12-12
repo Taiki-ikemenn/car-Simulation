@@ -1,9 +1,9 @@
 // NPC：道路を走る車（左側通行・信号を守る）と、歩道を歩くゆるふわキャラ
 import * as THREE from 'three';
 import * as G from './worldgen.js';
-import { buildCar, buildCritter, animateChar, moodSprite, labelSprite } from './models.js';
+import { buildCar, buildCritter, buildHuman, animateChar, moodSprite, labelSprite } from './models.js';
 import { signalPhase } from './worldrender.js';
-import { NPC_SPECIES, NPC_NAMES, CAR_COLORS } from './data.js';
+import { NPC_SPECIES, NPC_NAMES, CAR_COLORS, HUMAN_NAMES } from './data.js';
 
 const { L, P, N } = G;
 const TYPES = ['kei', 'kei', 'compact', 'compact', 'sedan', 'minivan', 'suv', 'van', 'ev', 'kei_truck', 'luxury', 'sports'];
@@ -27,13 +27,15 @@ export function initNPC(sc, counts) {
     traffic.push({ m, active: false, len: m.userData.dims.L, lane: k % 2 });
   }
   for (let k = 0; k < counts.peds; k++) {
-    const sp = NPC_SPECIES[k % NPC_SPECIES.length];
-    const name = NPC_NAMES[(k * 13) % NPC_NAMES.length];
+    const human = k % 2 === 1;
     const accent = CAR_COLORS[(k * 5 + 3) % CAR_COLORS.length];
-    const m = buildCritter(sp.k, accent, k);
+    let sp, name, m;
+    if (human) { m = buildHuman(k * 7 + 3); sp = { k: 'human', n: { child: 'こども', elder: 'おとしより', adult: 'おとな' }[m.userData.age] }; name = HUMAN_NAMES[(k * 7) % HUMAN_NAMES.length]; }
+    else { sp = NPC_SPECIES[k % NPC_SPECIES.length]; name = NPC_NAMES[(k * 13) % NPC_NAMES.length]; m = buildCritter(sp.k, accent, k); }
     m.visible = false; scene.add(m);
-    const ms = [0, 1, 2].map(l => { const s = moodSprite(l); s.position.y = 1.75; s.visible = false; m.add(s); return s; });
-    const lb = labelSprite(name); lb.position.y = 2.15; lb.visible = false; m.add(lb);
+    const sc = m.scale.x, top = human ? 1.95 / sc * (m.userData.age === 'child' ? 0.85 : 1) : 1.75;
+    const ms = [0, 1, 2].map(l => { const s = moodSprite(l); s.position.y = top; s.scale.multiplyScalar(1 / sc); s.visible = false; m.add(s); return s; });
+    const lb = labelSprite(name); lb.position.y = top + 0.42 / sc; lb.scale.multiplyScalar(1 / sc); lb.visible = false; m.add(lb);
     peds.push({ m, active: false, sp, name, key: name + '_' + sp.k, mood: 1, ms, lb, x: 0, z: 0, h: 0, spd: 1.1 + rnd() * 0.5, tx: 0, tz: 0, wait: 0, hop: 0 });
   }
 }

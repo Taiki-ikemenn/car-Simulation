@@ -76,6 +76,10 @@ function buildingMat(opt) {
       vec2 cid = floor(cell);
       float rnd = fract(sin(dot(cid + floor(vec2(vWP.x + vWP.z * 0.37, vWN.x * 3.0 + vWN.z * 7.0)), vec2(12.9898, 78.233))) * 43758.5453);
       diffuseColor.rgb = mix(diffuseColor.rgb, uWinCol * (0.75 + 0.35 * rnd), win * uWinMix);
+      float inner = step(uWin.z + 0.05, fw.x) * step(fw.x, 1.0 - uWin.z - 0.05) * step(uWin.w + 0.07, fw.y) * step(fw.y, 1.0 - uWin.w - 0.07);
+      diffuseColor.rgb *= 1.0 - win * (1.0 - inner) * 0.5 * uWinMix;
+      float sill = side * step(uWin.z, fw.x) * step(fw.x, 1.0 - uWin.z) * step(uWin.w - 0.06, fw.y) * step(fw.y, uWin.w) * step(2.8, vWP.y);
+      diffuseColor.rgb *= 1.0 + sill * 0.18;
       float roofEdge = step(0.5, vWN.y);
       diffuseColor.rgb *= 1.0 - roofEdge * 0.15;`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -101,6 +105,12 @@ function initMats() {
   MATS.neon = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.05, roughness: 0.4 });
   MATS.vend = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.1, roughness: 0.4 });
   MATS.ground = new THREE.MeshLambertMaterial({ vertexColors: true });
+  MATS.front = new THREE.MeshStandardMaterial({ color: 0x9ab8cc, roughness: 0.1, metalness: 0.4, emissive: 0xfff0d0, emissiveIntensity: 0.1 });
+  MATS.bush = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  MATS.beacon = new THREE.MeshBasicMaterial({ color: 0xff2a1a });
+  const pt = canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 2, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,0.9)'); r.addColorStop(0.5, 'rgba(255,255,255,0.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); });
+  MATS.pool = new THREE.MeshBasicMaterial({ map: pt, color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  MATS.shopLight = new THREE.MeshBasicMaterial({ color: 0xfff6e6 });
   MATS.mark = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   MATS.wire = new THREE.LineBasicMaterial({ color: 0x222222 });
   MATS.sig = {};
@@ -116,6 +126,11 @@ function initGeo() {
   GEO.crownA = new THREE.IcosahedronGeometry(1, 1);
   GEO.crownB = new THREE.ConeGeometry(1, 1, 7).translate(0, 0.5, 0);
   GEO.sphere = new THREE.SphereGeometry(0.5, 8, 6);
+  GEO.tri = new THREE.ConeGeometry(0.5, 1, 3).rotateX(Math.PI).translate(0, 0.5, 0);
+  GEO.disk = new THREE.CylinderGeometry(0.5, 0.5, 1, 16).translate(0, 0.5, 0);
+  GEO.diskV = new THREE.CylinderGeometry(0.5, 0.5, 1, 16).rotateX(Math.PI / 2);
+  GEO.pool = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  GEO.bush = new THREE.IcosahedronGeometry(0.5, 0).translate(0, 0.35, 0);
 }
 // ---------- インスタンスのバッファ ----------
 class Inst {
@@ -142,7 +157,7 @@ class Inst {
 const KEYMAP = {
   glass: ['box', 'glass'], office: ['box', 'office'], apart: ['box', 'apart'], house: ['box', 'house'], ware: ['box', 'ware'],
   plain: ['box', 'plain'], roof: ['roof', 'roof'], cyl: ['cyl', 'plain'], trunk: ['trunk', 'trunk'], crownA: ['crownA', 'crown'], crownB: ['crownB', 'crown'],
-  lampPole: ['cyl', 'lampPole'], lampHead: ['box', 'lampHead'], neon: ['box', 'neon'], vend: ['box', 'vend'], ball: ['sphere', 'plain'],
+  lampPole: ['cyl', 'lampPole'], front: ['box', 'front'], bush: ['bush', 'bush'], beacon: ['sphere', 'beacon'], pool: ['pool', 'pool'], tri: ['tri', 'plain'], disk: ['disk', 'plain'], diskV: ['diskV', 'plain'], lampHead: ['box', 'lampHead'], neon: ['box', 'neon'], vend: ['box', 'vend'], ball: ['sphere', 'plain'],
   sns_r: ['sphere', null], sns_y: ['sphere', null], sns_g: ['sphere', null], sew_r: ['sphere', null], sew_y: ['sphere', null], sew_g: ['sphere', null],
 };
 
@@ -210,7 +225,7 @@ function addRoads(gb, mk, inst, ci, cj) {
         else { const xx = x + dx * (h + 4.6); mk.quad(xx - 0.25, dx > 0 ? z - cw : z, xx + 0.25, dx > 0 ? z : z + cw, 0.03, COL.white, 0); }
       }
       if (G.nodeDegree(i, j) >= 3) trafficLight(inst, x, z, h);
-    }
+    } else if (deg >= 3 && urban) stopSign(inst, x, z, h);
   }
 }
 function roadMarks(mk, k, vertical, c, a, b) {
@@ -235,7 +250,31 @@ function roadside(inst, k, vertical, c, a, b, li, lj) {
     inst.add('lampPole', x, 0, z, 0.16, 7.5, 0.16, 0xffffff);
     const ax = vertical ? -side * 1.2 : 0, az = vertical ? 0 : -side * 1.2;
     inst.add('lampHead', x + ax, 7.3, z + az, vertical ? 1.8 : 0.4, 0.22, vertical ? 0.4 : 1.8, 0xffffff);
+    inst.add('pool', x + ax * 2.5, 0.2, z + az * 2.5, 11, 1, 11, 0xffffff);
+    // マンホール・植え込み
+    const mo = -side * (hw - G.WALK_W[k]) * 0.45;
+    if (Math.floor(s / 36) % 3 === 0) inst.add('disk', vertical ? c + mo : s + 6, 0, vertical ? s + 6 : c + mo, 0.9, 0.025, 0.9, 0x4a4a4e);
+    if (urban && G.WALK_W[k]) inst.add('bush', vertical ? c - o : s + 14, 0.14, vertical ? s + 14 : c - o, 1.3, 0.9, 1.3, 0x4f8a3a);
   }
+  // 制限速度の標識（区間に1つ）
+  if (b - a > 40) {
+    const o = hw - 0.4, x = vertical ? c + o : a + 18, z = vertical ? a + 18 : c - o;
+    inst.add('plain', x, 0, z, 0.08, 2.6, 0.08, 0x9a9a9a);
+    inst.add('diskV', x, 2.6, z, 0.62, 0.62, 0.05, 0xd83a3a, vertical ? 0 : Math.PI / 2);
+    inst.add('diskV', x + (vertical ? 0 : 0.03), 2.6, z + (vertical ? 0.03 : 0), 0.46, 0.46, 0.05, 0xf4f4f4, vertical ? 0 : Math.PI / 2);
+  }
+  // 郊外の幹線はガードレール
+  if (!urban && k === 3) for (const sd of [-1, 1]) {
+    const o = sd * (hw - G.WALK_W[k] + 0.2), len = b - a - 8, mid = (a + b) / 2;
+    inst.add('plain', vertical ? c + o : mid, 0.55, vertical ? mid : c + o, vertical ? 0.06 : len, 0.3, vertical ? len : 0.06, 0xf0f0ec);
+    for (let q = a + 6; q < b - 4; q += 8) inst.add('plain', vertical ? c + o : q, 0, vertical ? q : c + o, 0.1, 0.75, 0.1, 0xb8b8b4);
+  }
+}
+// 止まれの標識（信号のない交差点）
+function stopSign(inst, x, z, h) {
+  const px = x + h + 0.5, pz = z - h - 0.5;
+  inst.add('plain', px, 0, pz, 0.08, 2.4, 0.08, 0x9a9a9a);
+  inst.add('tri', px, 1.95, pz + 0.05, 0.9, 0.8, 0.06, 0xd83a3a);
 }
 function trafficLight(inst, x, z, h) {
   // 4つの角に信号。NS（z方向に走る車用）と EW を別色で
@@ -269,10 +308,20 @@ const GLASS = [0x5a7a9a, 0x4d6b88, 0x6a8aa8, 0x3f5f7f, 0x7a9ab0, 0x56707e];
 const NEONS = [0xff3a6a, 0x3affd0, 0xffd23a, 0x3a8aff, 0xff7a2a, 0xb03aff, 0x3aff6a];
 
 function tree(inst, x, z, s, kind, color) {
-  inst.add('trunk', x, 0, z, 0.5 * s, 2.2 * s, 0.5 * s, 0xffffff);
-  if (kind === 'B') inst.add('crownB', x, 1.6 * s, z, 2.2 * s, 5.5 * s, 2.2 * s, color);
-  else inst.add('crownA', x, 3.2 * s, z, 2.3 * s, 2.1 * s, 2.3 * s, color);
+  if (kind === 'K') { // ケヤキ：大きく広がる
+    inst.add('trunk', x, 0, z, 0.6 * s, 3.4 * s, 0.6 * s, 0xffffff);
+    inst.add('crownA', x, 4.6 * s, z, 3.8 * s, 1.9 * s, 3.8 * s, color);
+  } else if (kind === 'P') { // 松：段になった深い緑
+    inst.add('trunk', x, 0, z, 0.45 * s, 3 * s, 0.45 * s, 0xffffff);
+    inst.add('crownA', x, 3.0 * s, z, 2.2 * s, 0.8 * s, 2.0 * s, 0x2f5a2a); inst.add('crownA', x + 0.5 * s, 4.2 * s, z, 1.6 * s, 0.7 * s, 1.5 * s, 0x2f5a2a);
+  } else if (kind === 'G') { // いちょう：細長い
+    inst.add('trunk', x, 0, z, 0.4 * s, 2.6 * s, 0.4 * s, 0xffffff);
+    inst.add('crownA', x, 3.8 * s, z, 1.5 * s, 2.7 * s, 1.5 * s, SEASON === 'autumn' ? 0xf2c81d : SEASON === 'winter' ? 0x8a7a5a : 0x6aa84f);
+  } else if (kind === 'B') { inst.add('trunk', x, 0, z, 0.5 * s, 2.2 * s, 0.5 * s, 0xffffff); inst.add('crownB', x, 1.6 * s, z, 2.2 * s, 5.5 * s, 2.2 * s, color); }
+  else { inst.add('trunk', x, 0, z, 0.5 * s, 2.2 * s, 0.5 * s, 0xffffff); inst.add('crownA', x, 3.2 * s, z, 2.3 * s, 2.1 * s, 2.3 * s, color); }
 }
+const parkKind = (r) => r < 0.45 ? 'A' : r < 0.8 ? 'K' : 'P';
+const forestKind = (r) => r < 0.35 ? 'B' : r < 0.6 ? 'A' : r < 0.8 ? 'P' : 'K';
 function treeColor(r, zone, season) {
   if (season === 'autumn' && r < 0.7) return pick([0xd8662a, 0xe8b23a, 0xc8402a, 0xd88a2a], r * 7);
   if (season === 'spring' && (zone === Z.PARK || zone === Z.CAMP) && r < 0.55) return pick([0xf7c6d8, 0xf4b0c8, 0xfbd6e2], r * 5);
@@ -282,6 +331,10 @@ function treeColor(r, zone, season) {
 let SEASON = 'summer';
 export function setSeason(s) { SEASON = s; }
 
+function rail(inst, x0, z0, x1, z1, y) {
+  inst.add('plain', (x0 + x1) / 2, y, z0 + 0.2, x1 - x0, 1.0, 0.08, 0xa8a8a8); inst.add('plain', (x0 + x1) / 2, y, z1 - 0.2, x1 - x0, 1.0, 0.08, 0xa8a8a8);
+  inst.add('plain', x0 + 0.2, y, (z0 + z1) / 2, 0.08, 1.0, z1 - z0, 0xa8a8a8); inst.add('plain', x1 - 0.2, y, (z0 + z1) / 2, 0.08, 1.0, z1 - z0, 0xa8a8a8);
+}
 function addBox(ctx, key, x0, z0, x1, z1, h, color, y0 = 0) {
   const w = x1 - x0, d = z1 - z0;
   ctx.inst.add(key, (x0 + x1) / 2, y0, (z0 + z1) / 2, w, h, d, color);
@@ -300,7 +353,7 @@ function blockContent(ctx, bi, bj) {
   if (zn === Z.RIVER) {
     for (const [di, dj, ax, az, bx, bz] of [[-1, 0, bx0, bz1, bx0, bz0], [1, 0, bx1, bz0, bx1, bz1], [0, -1, bx0, bz0, bx1, bz0], [0, 1, bx1, bz1, bx0, bz1]]) {
       const nz = G.zoneAt(bi + di, bj + dj);
-      if (!G.isWaterZone(nz)) { gb.wall(ax, az, bx, bz, -3, 0.05, 0x8a8a84); gb.quad(Math.min(ax, bx) - (di ? 0.6 : 0), Math.min(az, bz) - (dj ? 0.6 : 0), Math.max(ax, bx) + (di ? 0.6 : 0), Math.max(az, bz) + (dj ? 0.6 : 0), 0.06, 0x9a9890); }
+      if (!G.isWaterZone(nz)) { for (let q = 0.05; q < 1; q += 0.07) inst.add('bush', ax + (bx - ax) * q + di * 1.8, 0.05, az + (bz - az) * q + dj * 1.8, 1.4, 0.7, 1.4, 0x5f9a45); gb.wall(ax, az, bx, bz, -3, 0.05, 0x8a8a84); gb.quad(Math.min(ax, bx) - (di ? 0.6 : 0), Math.min(az, bz) - (dj ? 0.6 : 0), Math.max(ax, bx) + (di ? 0.6 : 0), Math.max(az, bz) + (dj ? 0.6 : 0), 0.06, 0x9a9890); }
     }
     return;
   }
@@ -334,7 +387,8 @@ function blockContent(ctx, bi, bj) {
     if (r(3) < 0.25) { const x = (lr.x0 + lr.x1) / 2, z = lr.z0 + 20; for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) inst.add('plain', x + dx, 0, z + dz, 0.15, 3, 0.15, 0xf4f4f0); inst.add('plain', x, 3, z, 2.6, 1.4, 2.6, 0xe84a3a); }
     return;
   }
-  gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.06, ground);
+  if ([Z.PARK, Z.SUBURB, Z.FOREST, Z.CAMP, Z.RESIDENTIAL, Z.FARM].includes(zn)) { const n = 5, sw = (lr.x1 - lr.x0) / n, sd = (lr.z1 - lr.z0) / n; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) gb.quad(lr.x0 + a * sw, lr.z0 + b * sd, lr.x0 + (a + 1) * sw, lr.z0 + (b + 1) * sd, 0.06, ground, 0.16); }
+  else gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.06, ground);
   const fac = G.facilityAt(bi, bj);
   if (fac) ctx.facilities.push(fac);
   const houseId = G.HOUSE_BLOCKS.get(hkey);
@@ -389,10 +443,13 @@ function blockContent(ctx, bi, bj) {
         // 屋上：ヘリポート / アンテナ / 設備
         const cx = (tx0 + tx1) / 2, cz = (tz0 + tz1) / 2;
         if (r(s + 12) < 0.35) { inst.add('plain', cx, y, cz, (tx1 - tx0) * 0.8, 0.4, (tz1 - tz0) * 0.8, 0x4a4d52); inst.add('plain', cx, y + 0.4, cz, 6, 0.05, 1, 0xffffff); }
-        else { inst.add('plain', cx, y, cz, 0.4, 12 + r(s + 13) * 18, 0.4, 0xb0b0b0); inst.add('neon', cx, y + 12 + r(s + 13) * 18, cz, 0.8, 0.8, 0.8, 0xff2a2a); }
+        else { inst.add('plain', cx, y, cz, 0.4, 12 + r(s + 13) * 18, 0.4, 0xb0b0b0); inst.add('beacon', cx, y + 12 + r(s + 13) * 18, cz, 0.9, 0.9, 0.9, 0xffffff); }
+        if (h > 100) for (const [qx, qz] of [[tx0, tz0], [tx1, tz1]]) inst.add('beacon', qx, y + 0.5, qz, 0.7, 0.7, 0.7, 0xffffff);
         for (let u = 0; u < 4; u++) inst.add('plain', tx0 + 2 + r(s + 20 + u) * (tx1 - tx0 - 4), y, tz0 + 2 + r(s + 30 + u) * (tz1 - tz0 - 4), 2.4, 1.6, 2.4, 0x9a9a98);
       } else {
         addBox(ctx, key, x0, z0, x1, z1, h, col);
+        if (!glassy) { inst.add('front', (x0 + x1) / 2, 0.25, z1 + 0.05, (x1 - x0) * 0.9, 3.0, 0.1, 0xffffff); inst.add('front', x1 + 0.05, 0.25, (z0 + z1) / 2, 0.1, 3.0, (z1 - z0) * 0.9, 0xffffff); inst.add('plain', (x0 + x1) / 2, 3.25, z1 + 0.4, x1 - x0, 0.25, 0.8, 0x7a7a7a); }
+        if (h < 50) rail(inst, x0, z0, x1, z1, h);
         for (let u = 0; u < 3; u++) inst.add('plain', x0 + 2 + r(s + 20 + u) * (x1 - x0 - 4), h, z0 + 2 + r(s + 30 + u) * (z1 - z0 - 4), 2, 1.4, 2, 0x9a9a98);
         if (r(s + 14) < 0.4) inst.add('cyl', x0 + 4, h, z0 + 4, 3, 2.5, 3, 0x8a9aa0);
         // 1階の店先（ネオン看板・縦看板）
@@ -408,7 +465,7 @@ function blockContent(ctx, bi, bj) {
       }
     }
     // 街路樹
-    for (let k = 0; k < 4; k++) { const x = lr.x0 + 6 + k * (W_ - 12) / 3; if (free(x - 2, lr.z1 - 2, x + 2, lr.z1 + 2)) tree(inst, x, lr.z1 + 0.5, 0.75, 'A', treeColor(r(k + 100), zn, SEASON)); }
+    for (let k = 0; k < 4; k++) { const x = lr.x0 + 6 + k * (W_ - 12) / 3; if (free(x - 2, lr.z1 - 2, x + 2, lr.z1 + 2)) tree(inst, x, lr.z1 + 0.5, 0.75, 'G', 0); }
     if (r(120) < 0.5) inst.add('vend', lr.x0 + 1, 0.1, lr.z1 - 1.5, 1.0, 1.85, 0.75, pick([0xf4f4f4, 0xe83a3a, 0x2a6aff, 0x3aaa5a], r(121)));
     return;
   }
@@ -422,7 +479,10 @@ function blockContent(ctx, bi, bj) {
         const h = 9 + Math.floor(r(a + 3) * 6) * 3;
         addBox(ctx, 'apart', x0, z0, x1, z1, h, pick(WALLS, r(a + 4)));
         // ベランダ（各階の横帯）
-        for (let y = 3; y < h - 1; y += 3) inst.add('plain', (x0 + x1) / 2, y, z1 + 0.6, x1 - x0, 0.15, 1.2, 0xe8e8e4);
+        for (let y = 3; y < h - 1; y += 3) { inst.add('plain', (x0 + x1) / 2, y, z1 + 0.6, x1 - x0, 0.15, 1.2, 0xe8e8e4); inst.add('plain', (x0 + x1) / 2, y + 0.15, z1 + 1.15, x1 - x0, 1.0, 0.08, 0xd8d4cc); }
+        for (let x = x0 + 6; x < x1 - 1; x += 6) inst.add('plain', x, 0, z1 + 0.6, 0.12, h - 1, 1.2, 0xd0ccc4);
+        inst.add('cyl', x1 - 4, h + 0.6, z0 + 4, 2.4, 2.2, 2.4, 0xc8ccd0); for (const dx of [-0.8, 0.8]) inst.add('plain', x1 - 4 + dx, h + 0.3, z0 + 4, 0.15, 0.5, 2, 0x8a8a8a);
+        rail(inst, x0, z0, x1, z1, h + 0.6);
         inst.add('plain', (x0 + x1) / 2, h, (z0 + z1) / 2, x1 - x0 + 0.4, 0.6, z1 - z0 + 0.4, 0x8a8a8a);
       }
     } else {
@@ -436,11 +496,14 @@ function blockContent(ctx, bi, bj) {
         const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
         if (!free(x0 - 2, z0 - 2, x1 + 2, z1 + 2)) continue;
         addBox(ctx, 'house', x0, z0, x1, z1, h, pick(WALLS, r(s + 6)));
+        inst.add('plain', cx, 0.1, z1 + 0.04, 1.0, 2.1, 0.08, pick([0x6b4a2e, 0x3a2a20, 0xf4f0e8, 0x2a3a50], r(s + 14)));
+        for (const wx of [-0.3, 0.3]) { inst.add('plain', cx + wx * w + (wx < 0 ? -0.4 : 0.4), 1.0, z1 + 0.04, 1.3, 1.1, 0.06, 0x2a3a50); if (h > 5) inst.add('plain', cx + wx * w, 3.9, z1 + 0.04, 1.2, 1.0, 0.06, 0x2a3a50); }
+        for (const gx of [-1.1, 1.1]) inst.add('plain', cx + gx, 0, cz + pd / 2 - 1.2, 0.35, 1.5, 0.35, 0x9a948a);
         const rotRoof = r(s + 7) < 0.5;
         inst.add('roof', cx, h, cz, rotRoof ? d + 0.8 : w + 0.8, 2.4, rotRoof ? w + 0.8 : d + 0.8, pick(ROOFS, r(s + 8)), rotRoof ? Math.PI / 2 : 0);
         // 塀・植木・車庫
         gb.quad(cx - pw / 2 + 1.5, cz - pd / 2 + 1.5, cx + pw / 2 - 1.5, cz + pd / 2 - 1.5, 0.12, zn === Z.SUBURB ? COL.grass : 0x7aa260);
-        inst.add('plain', cx, 0, cz + pd / 2 - 1.2, pw - 3, 1.1, 0.18, 0xbdb8ae);
+        for (const sd of [-1, 1]) inst.add('plain', cx + sd * (pw / 4 + 0.35), 0, cz + pd / 2 - 1.2, pw / 2 - 2.2, 1.1, 0.18, 0xbdb8ae);
         if (r(s + 9) < 0.6) tree(inst, cx + w / 2 + 1.8, cz - d / 2, 0.55, 'A', treeColor(r(s + 10), zn, SEASON));
         if (r(s + 11) < 0.35) ctx.parked.push([cx - w / 2 - 1.5, cz + d / 2 + 2.2, Math.PI / 2 * (r(s + 12) < 0.5 ? 0 : 2), r(s + 13)]);
       }
@@ -483,7 +546,7 @@ function blockContent(ctx, bi, bj) {
       const x = lr.x0 + r(k * 3 + 1) * W_, z = lr.z0 + r(k * 3 + 2) * D_;
       if (!free(x - 1, z - 1, x + 1, z + 1)) continue;
       const s = 0.8 + r(k * 3 + 3) * 0.9;
-      tree(inst, x, z, s, r(k + 500) < 0.45 ? 'B' : 'A', treeColor(r(k + 700), zn, SEASON));
+      tree(inst, x, z, s, forestKind(r(k + 500)), treeColor(r(k + 700), zn, SEASON));
       ctx.col.push({ x0: x - 0.4 * s, z0: z - 0.4 * s, x1: x + 0.4 * s, z1: z + 0.4 * s, h: 3 });
     }
     return;
@@ -496,8 +559,9 @@ function blockContent(ctx, bi, bj) {
       if (Math.abs(x - cx) < 5 || Math.abs(z - cz) < 5) continue;
       if (!free(x - 1, z - 1, x + 1, z + 1)) continue;
       if (zn === Z.CAMP && Math.hypot(x - G.TENT_POS.x, z - G.TENT_POS.z) < 10) continue;
-      tree(inst, x, z, 0.8 + r(k + 90) * 0.6, 'A', treeColor(r(k + 300), zn, SEASON));
+      tree(inst, x, z, 0.8 + r(k + 90) * 0.6, parkKind(r(k + 120)), treeColor(r(k + 300), zn, SEASON));
     }
+    for (let k = 0; k < 14; k++) { const t = k / 14; inst.add('bush', cx + 3.2, 0.12, lr.z0 + 4 + t * (D_ - 8), 1.1, 0.8, 1.1, 0x4a8a3a); inst.add('bush', lr.x0 + 4 + t * (W_ - 8), 0.12, cz - 3.2, 1.1, 0.8, 1.1, 0x548f3e); }
     for (let k = 0; k < 6; k++) { // ベンチ
       const x = cx + (k % 2 ? 4 : -4), z = lr.z0 + 10 + k * (D_ - 20) / 6;
       inst.add('plain', x, 0.42, z, 0.6, 0.08, 1.8, 0x8a5a3a); inst.add('plain', x + (k % 2 ? 0.3 : -0.3), 0.5, z, 0.08, 0.5, 1.8, 0x8a5a3a); for (const dz of [-0.75, 0.75]) inst.add('plain', x, 0, z + dz, 0.5, 0.42, 0.08, 0x4a4a4e);
@@ -553,7 +617,7 @@ function blockContent(ctx, bi, bj) {
 // ---------- 施設の建物 ----------
 const facMat = {};
 function fMat(color, opt = {}) { const k = color + (opt.e || ''); return facMat[k] ||= new THREE.MeshStandardMaterial({ color, roughness: opt.r ?? 0.7, metalness: opt.m ?? 0, emissive: opt.e ?? 0, emissiveIntensity: opt.ei ?? 0.0 }); }
-export const shopGlass = new THREE.MeshStandardMaterial({ color: 0x8fb8d0, roughness: 0.1, metalness: 0.5, emissive: 0xfff2d0, emissiveIntensity: 0.15 });
+export const shopGlass = new THREE.MeshStandardMaterial({ color: 0x8fb8d0, roughness: 0.1, metalness: 0.5, emissive: 0xfff2d0, emissiveIntensity: 0.15, transparent: true, opacity: 0.55 });
 function buildFacility(f) {
   const g = new THREE.Group();
   const c = CHAINS[f.chain];
@@ -579,6 +643,7 @@ function buildFacility(f) {
     // 正面ガラス
     const gh = Math.min(3.2, h * 0.55);
     add(new THREE.BoxGeometry(w * 0.86, gh, 0.2), shopGlass, 0, gh / 2 + 0.2, d / 2 + 0.05);
+    add(new THREE.PlaneGeometry(w * 0.84, gh * 0.95), MATS.shopLight, 0, gh / 2 + 0.2, d / 2 - 0.25);
     // 帯（チェーンカラー）と看板
     add(new THREE.BoxGeometry(w + 0.2, 0.6, d + 0.2), fMat(col.getHex()), 0, gh + 0.6, 0);
     const shh = Math.max(1.1, Math.min(Math.min(w * 0.8, 16) / 4, h - gh - 1.2)), sw = shh * 4;
@@ -641,7 +706,7 @@ function buildChunk(ci, cj) {
   if (mk.v) { const mm = new THREE.Mesh(mk.build(), MATS.mark); mm.receiveShadow = true; detail.add(mm); }
   inst.build(group);
   // 小物は遠いと隠す
-  group.children.forEach(o => { const k = o.userData.key; if (['lampPole', 'lampHead', 'vend', 'ball', 'trunk', 'cyl', 'plain'].includes(k) || (k && k.startsWith('s'))) { group.remove(o); detail.add(o); } });
+  group.children.forEach(o => { const k = o.userData.key; if (['lampPole', 'lampHead', 'vend', 'ball', 'trunk', 'cyl', 'plain', 'bush', 'pool', 'tri', 'disk', 'diskV'].includes(k) || (k && k.startsWith('s'))) { group.remove(o); detail.add(o); } });
   if (ctx.wires.length) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(ctx.wires, 3)); detail.add(new THREE.LineSegments(lg, MATS.wire)); }
   for (const f of ctx.facilities) { const m = buildFacility(f); facs.add(m); ctx.col.push({ x0: f.box.x0, z0: f.box.z0, x1: f.box.x1, z1: f.box.z1, h: f.h, fac: f.id }); }
   for (const [x, z, c, rot] of ctx.tents) { const t = buildTent(c); t.position.set(x, 0, z); t.rotation.y = rot; t.scale.setScalar(0.9); detail.add(t); ctx.col.push({ x0: x - 1.6, z0: z - 1.6, x1: x + 1.6, z1: z + 1.6, h: 2 }); }
@@ -691,7 +756,7 @@ export function updateChunks(px, pz, budget = 1, force = false) {
     const k = chunkKey(ci, cj); keep.add(k);
     let c = chunks.get(k);
     if (!c && (built < budget || force)) { c = buildChunk(ci, cj); chunks.set(k, c); root.add(c.group); built++; facList = null; }
-    if (c) { c.detail.visible = d < 600; c.facs.visible = d < 820; }
+    if (c) { c.detail.visible = d < 470; c.facs.visible = d < 480; }
   }
   for (const [k, c] of chunks) if (!keep.has(k)) { const cx = (c.ci + 0.5) * CH * P - G.HALF, cz = (c.cj + 0.5) * CH * P - G.HALF; if (Math.hypot(cx - px, cz - pz) > viewDist + 700) { disposeChunk(c); chunks.delete(k); facList = null; } }
   return built;
@@ -839,6 +904,10 @@ export function updateSky(hour, cam, focus, weather = 0, t = 0, fireworks = fals
   MATS.lampHead.emissiveIntensity = n * 2.2;
   MATS.neon.emissiveIntensity = 0.12 + n * 1.6;
   MATS.vend.emissiveIntensity = 0.15 + n * 0.9;
+  MATS.pool.opacity = n * 0.75;
+  MATS.front.emissiveIntensity = 0.08 + n * 0.8;
+  MATS.shopLight.color.setScalar(0.55 + n * 0.45);
+  MATS.beacon.color.setHex(n > 0.2 ? ((Math.floor(t * 1.1) % 2) ? 0xff2a1a : 0x401010) : 0xc83a2a);
   shopGlass.emissiveIntensity = 0.12 + n * 0.9;
   for (const k in facMat) if (facMat[k].emissiveIntensity > 0 || facMat[k].emissive.getHex()) { /* keep */ }
   scene.environment = bright > 0.6 ? env.maps.day : bright > 0.2 ? env.maps.dusk : env.maps.night;
