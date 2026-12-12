@@ -10,6 +10,7 @@ import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 
+export const APP_VERSION = '2.1.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -125,6 +126,7 @@ function giftMenu(ped, rec) {
 // ---------- タイトル ----------
 export function refreshTitle() {
   const menu = $('titleMenu'); if (!menu) return;
+  document.querySelector('.title-foot').textContent = `v.${APP_VERSION}　・　たいアカウント対応`;
   const local = SV.loadLocal();
   const d = local ? GM.dateOf(local.min) : null;
   menu.innerHTML = `
@@ -196,7 +198,7 @@ export function openPause() {
       <button class="btn big" data-a="stats">${icon('chart', 22)} きろく</button>
       <button class="btn big danger" data-a="title">${icon('title', 22)} タイトルに戻る</button></div>
       <div class="sec">${icon('info', 16)} いまの状態</div>
-      <div class="kv"><span>日付</span><b>${d.y}年${d.mo}月${d.d}日（${GM.WD[d.wd]}） ${GM.fmtTime(d.h, d.mi)}　${d.day}日目</b><span>場所</span><b>${esc(G.areaName(api.P.x, api.P.z))}</b><span>気分</span><b>${GM.MOOD_NAMES[GM.moodLevel()]}（${Math.round(S.stats.mood)}）</b></div>`;
+      <div class="kv"><span>日付</span><b>${d.y}年${d.mo}月${d.d}日（${GM.WD[d.wd]}） ${GM.fmtTime(d.h, d.mi)}　${d.day}日目</b><span>場所</span><b>${esc(G.areaName(api.P.x, api.P.z))}</b><span>気分</span><b>${GM.MOOD_NAMES[GM.moodLevel()]}（${Math.round(S.stats.mood)}）</b><span>バージョン</span><b>v.${APP_VERSION}</b></div>`;
     bind(b, '[data-a]', (el) => {
       const a = el.dataset.a;
       if (a === 'resume') closePanel(); if (a === 'save') api.saveNow(); if (a === 'watch') { closePanel(); openWatch(); }
