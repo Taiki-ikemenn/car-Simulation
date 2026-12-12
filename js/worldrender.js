@@ -251,7 +251,7 @@ function addRoads(gb, mk, inst, ci, cj) {
       // 横断歩道（信号の交差点と、街なかの広めの交差点）
       if ((ctrl === 2 || urban) && h >= 7 && k >= 2) for (let sx = -cw + 0.6; sx < cw - 0.4; sx += 1.2) Q(h + 0.4, h + 4, sx, sx + 0.6);
       // 停止線
-      if (stopHere) Q(h + 4.5, h + 5.0, oc, cw);
+      Q(h + 4.5, h + 5.0, oc, cw);
       const sA = stopHere && ctrl === 1 ? [h + 15, h + 26] : [h + 10, h + 22];
       if (k === 3) {
         Q(h + 5, h + 32, 3.25, 3.4); Q(h + 5, h + 32, 6.55, 6.7);
