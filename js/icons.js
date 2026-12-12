@@ -52,6 +52,8 @@ const P = {
   wheel:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 3v7M4 15l6-2M20 15l-6-2"/>',
   speed:'<path d="M3 17a9 9 0 1 1 18 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r="1.2"/>',
   horn:'<path d="M3 10v4h3l7 5V5L6 10z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>',
+  mail:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 7 8.5-7"/>',
+  mailbox:'<path d="M5 10a4 4 0 0 1 8 0v8H5z"/><path d="M9 6h8a4 4 0 0 1 4 4v8h-8"/><path d="M11 22v-4M16 10V3h3v2h-3"/>',
   blinkL:'<path d="M11 5 4 12l7 7v-4h9V9h-9z"/>',
   blinkR:'<path d="M13 5l7 7-7 7v-4H4V9h9z"/>',
   hazard:'<path d="M12 3 2.5 20h19z"/><path d="M12 8.5 7.3 17h9.4z"/>',

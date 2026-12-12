@@ -365,7 +365,7 @@ export const CARS = [
   {id:'volte', n:'ボルテ（電気自動車）', maker:'ヒカリEV', p:4800000, spd:180, acc:6.5, fuel:60, eff:7, type:'ev', seats:5, ev:1, desc:'静かで速い電気自動車。家で充電できます'},
   {id:'strada', n:'ストラーダ GT', maker:'ハヤブサ', p:6800000, spd:260, acc:4.8, fuel:65, eff:10, type:'sports', seats:2, desc:'低くて速いスポーツカー'},
   {id:'van', n:'ハコバン', maker:'ミナト自動車', p:2600000, spd:150, acc:13, fuel:55, eff:11, type:'van', seats:2, desc:'配達バイトにぴったりのバン'},
-  {id:'regalia', n:'レガリア', maker:'ノーブル', p:12000000, spd:250, acc:5.5, fuel:80, eff:9, type:'luxury', seats:5, desc:'最高級セダン'},
+  {id:'regalia', n:'レガリア', maker:'ノーブル', p:980000, spd:250, acc:5.5, fuel:80, eff:9, type:'luxury', seats:5, desc:'最高級セダン'},
   {id:'fulmine', n:'フルミネ', maker:'ハヤブサ', p:28000000, spd:330, acc:2.9, fuel:80, eff:6, type:'super', seats:2, desc:'夢のスーパーカー'},
 ];
 export const CAR_COLORS = [0xf4f4f2,0x1b1b1f,0xc8ccd2,0xd22f2f,0x1f5fbf,0xff9f2d,0x2f8f5a,0xf2d23b,0xf7a6c4,0x7fd8d0,0x5a3a8a,0x8a6a4a];
@@ -374,13 +374,13 @@ export const CAR_COLORS = [0xf4f4f2,0x1b1b1f,0xc8ccd2,0xd22f2f,0x1f5fbf,0xff9f2d
 // lot: 'camp'|'res'|'down'|'farm'|'beach'  room: 室内サイズ[w,d]
 export const HOUSES = [
   {id:'tent', n:'テント', p:0, kind:'tent', room:[4.4,4.4], lot:'camp', tax:0, desc:'最初から持っているテント。キャンプ場に張ってあります'},
-  {id:'apt_1k', n:'コーポさくら（1K）', p:3800000, rent:42000, kind:'apt', room:[6,8], lot:'res', desc:'駅近のワンルーム'},
-  {id:'kominka', n:'田園の古民家', p:6500000, rent:38000, kind:'kominka', room:[12,10], lot:'farm', desc:'畑が近い広い古民家（畑3マスつき）', field:9},
+  {id:'apt_1k', n:'コーポさくら（1K）', p:300000, rent:6000, kind:'apt', room:[6,8], lot:'res', desc:'駅近のワンルーム'},
+  {id:'kominka', n:'田園の古民家', p:550000, rent:5000, kind:'kominka', room:[12,10], lot:'farm', desc:'畑が近い広い古民家（畑3マスつき）', field:9},
   {id:'cottage', n:'海辺のコテージ', p:12000000, kind:'cottage', room:[10,8], lot:'beach', desc:'海と釣り場がすぐそば'},
-  {id:'mansion_2ldk', n:'グランシティ（2LDK）', p:18000000, rent:98000, kind:'mansion', room:[11,9], lot:'down', desc:'都心のマンション'},
-  {id:'house', n:'一戸建て（4LDK）', p:25000000, kind:'house', room:[14,11], lot:'res', desc:'庭つきの一戸建て'},
-  {id:'tower', n:'スカイタワー最上階', p:68000000, kind:'tower', room:[16,12], lot:'down', desc:'都心の夜景が見えるタワーマンション'},
-  {id:'villa', n:'丘の上の大豪邸', p:150000000, kind:'villa', room:[22,16], lot:'res', desc:'プールつきの大豪邸'},
+  {id:'mansion_2ldk', n:'グランシティ（2LDK）', p:1500000, rent:15000, kind:'mansion', room:[11,9], lot:'down', desc:'都心のマンション'},
+  {id:'house', n:'一戸建て（4LDK）', p:2000000, kind:'house', room:[14,11], lot:'res', desc:'庭つきの一戸建て'},
+  {id:'tower', n:'スカイタワー最上階', p:4800000, kind:'tower', room:[16,12], lot:'down', desc:'都心の夜景が見えるタワーマンション'},
+  {id:'villa', n:'丘の上の大豪邸', p:9800000, kind:'villa', room:[22,16], lot:'res', desc:'プールつきの大豪邸'},
 ];
 
 // ---- バイト（ミニゲーム）----
@@ -398,7 +398,7 @@ export const BILLS = {
   waterBase: 400, waterPerUse: 8, // 水道
   gasBase: 400, gasPerUse: 10,    // ガス
   residentTax: 1200,              // 住民税（月）
-  propertyRate: 0.0004,           // 固定資産税（家の価格×率 / 月）
+  propertyRate: 0.002,            // 固定資産税（家の価格×率 / 月）
   carTax: 800,                    // 自動車税（1台あたり/月）
   campFee: 2000,                  // キャンプ場利用料（月）
   fieldRent: 1000,                // 畑レンタル（月）

@@ -10,7 +10,7 @@ import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 
-export const APP_VERSION = '2.9.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '2.10.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -366,7 +366,7 @@ const SHOP_TABS = {
   houses(b, f, c, re) { housesList(b, re); },
   tax(b, f, c, re) {
     const m = GM.monthlyBills();
-    b.innerHTML = `<div class="note">この街の税金と光熱費はとても安く設定されています。毎月1日に自動で支払われます。</div>
+    b.innerHTML = `<div class="note">この街の税金と光熱費はとても安く設定されています。毎月1日に家のポストへ請求書がとどくので、10日以内にポストから払ってね（すぎると延滞金10%つきで自動引き落とし）。</div>
       <div class="sec">${icon('receipt', 16)} 今月の見こみ（${GM.dateOf().mo}月）</div>
       <div class="list">${m.lines.map(([n, v]) => `<div class="li"><div class="grow">${n}</div><b>${yen(v)}</b></div>`).join('') || '<div class="note">今のところ0円です</div>'}<div class="li"><div class="grow"><b>合計</b><small>使った電気 ${m.kwh.toFixed(1)}kWh</small></div><b style="color:var(--acc2)">${yen(m.total)}</b></div></div>
       <div class="sec">${icon('house', 16)} 住所（帰る家）</div>
@@ -520,7 +520,7 @@ export function openHelp(tab) {
       <ol><li>まずはキャンプ場の目の前の <b>川で釣り</b>（水の近くで「釣りをする」）。</li><li>釣った魚は <b>魚市場</b> や <b>釣具店</b> で売れます。</li><li>おなかがすいたら <b>コンビニ</b> でごはん。眠くなったら <b>テントで寝る</b>。</li><li>お金がたまったら <b>カーディーラー</b> で車（中古車なら38万円〜、自転車は1万9800円）。</li><li>いろいろなお店で <b>バイト</b> したり、<b>家</b> を買って <b>家具（全部無料）</b> を置いたり。</li></ol>
       <p>画面下の <b>スマートウォッチ</b> から、マップ・ナビ・ショップ・家電の遠隔操作などができます。</p>`,
     ctrl: `<h3>${icon('gamepad', 20)} 操作方法</h3><div class="kv"><span>移動・ハンドル</span><b>左のスティック / WASD / 矢印キー / コントローラーの左スティック</b><span>視点</span><b>画面をドラッグ / 右スティック / 2本指でズーム</b><span>アクセル・ブレーキ</span><b>右のペダル / W・S / ZR・ZL</b><span>バック</span><b>止まってブレーキを押し続ける、または D/R ボタン（R キー）</b><span>サイドブレーキ（ドリフト）</span><b>サイド / スペース / R</b><span>調べる・入る・話す</span><b>白いボタン / E キー / A ボタン</b><span>乗る・降りる</span><b>オレンジのボタン / F キー / X ボタン</b><span>ライト・ホーン・カメラ切替</span><b>小さいボタン / L・H・C キー</b><span>マップ</span><b>M キー</b><span>スマートウォッチ</span><b>画面下の時計 / Q・Tab キー / − ボタン</b><span>ポーズ</span><b>P・Esc キー / ＋ ボタン</b></div>`,
-    life: `<h3>${icon('wallet', 20)} お金とくらし</h3><ul><li>お金は日本円。バイト・釣り・虫取り・潮干狩り・畑で稼げます。</li><li><b>おなか</b>：食べ物で回復。0に近いと走れません。</li><li><b>眠気</b>：寝ると回復（家のベッド、テントの寝袋、ホテル）。</li><li><b>清潔</b>：お風呂（家・銭湯）と洗濯で回復。</li><li><b>気分</b>：おなか・眠気・清潔・部屋の温度・家具の数・天気などで変わります。NPCにも気分があります。</li><li>毎月1日に <b>電気・水道・ガス代、税金、家賃</b> が自動で支払われます（とても安め）。家計簿アプリで確認できます。</li><li>ゲーム内の時間は、最初は <b>現実の1秒 = ゲームの1分</b>。設定で変えられます。</li></ul>`,
+    life: `<h3>${icon('wallet', 20)} お金とくらし</h3><ul><li>お金は日本円。バイト・釣り・虫取り・潮干狩り・畑で稼げます。</li><li><b>おなか</b>：食べ物で回復。0に近いと走れません。</li><li><b>眠気</b>：寝ると回復（家のベッド、テントの寝袋、ホテル）。</li><li><b>清潔</b>：お風呂（家・銭湯）と洗濯で回復。</li><li><b>気分</b>：ほうっておくと少しずつ下がります。1日に3回くらい楽しいこと（テレビ・おふろ・ドライブなど）をすればOK。NPCにも気分があります。</li><li>毎月1日に <b>電気・水道・ガス代、税金、家賃</b> の請求書が家のポストにとどきます（とても安め）。10日以内にポストで払ってね。ポストからフレンドに手紙やプレゼントも送れます。</li><li>ゲーム内の時間は、最初は <b>現実の1秒 = ゲームの1分</b>。設定で変えられます。</li></ul>`,
     outdoor: `<h3>${icon('fish', 20)} 釣り・虫取り・潮干狩り・畑</h3><ul><li><b>釣り</b>：川・海・池の近くで水の方を向いて「釣りをする」。ウキが沈んだら「引く」、緑のゾーンでタイミングよくタップ。季節と時間で釣れる魚が変わります（全${FISH.filter(f => !f.junk).length}種）。エサ・ルアー・クーラーボックスがあると有利。</li><li><b>虫取り</b>：森・公園・田んぼ・川の近くで、キラキラ光る虫に近づいて「捕まえる」（虫取り網が必要。かんたんに捕まえられます）。夜はカブトムシやクワガタ（全${BUGS.length}種）。</li><li><b>潮干狩り</b>：海辺の砂浜の波打ちぎわで、熊手（またはスコップ）を持って「潮干狩りをする」。</li><li><b>森の幸</b>：森・公園・野原の地面に、いちご・くり・キノコ・タケノコなどがキラキラ光って生えています。近づいて「ひろう」。いちご類はそのまま、キノコなどは焼くと食べられます（毒キノコに注意）。直売所・スーパーで売れます。</li><li><b>畑</b>：直売所で畑を借りる（月1,000円）か古民家を買う。クワ → 種 → 毎日水やり → 収穫。</li><li>売り先：魚・貝は魚市場（高い）や釣具店、虫は昆虫ショップ、作物は直売所やスーパー。</li></ul>`,
     house: `<h3>${icon('house', 20)} 家と家具</h3><ul><li>不動産屋で家を買う・借りる。買った家の玄関で「家に入る」。</li><li>家の中で「家具をおく・動かす」→ カタログから選んで「置く」。家具は <b>${FURNITURE.length}種類以上、全部無料</b>。</li><li>電気・ベッド・エアコン・洗濯機・テレビ・冷蔵庫・コンロ・お風呂・ピアノ・水槽など、ほとんどの家具が実際に使えます。</li><li>スマートウォッチの <b>ホーム</b> アプリで、外からエアコンや電気を操作できます。</li><li>家電をつけっぱなしにすると電気代が少し上がります。</li></ul>`,
     job: `<h3>${icon('briefcase', 20)} バイト</h3><ul><li>ほとんどのお店で働けます（お店に入って「バイト」タブ）。</li><li>レジ打ち・品出し・調理・給油は、ミニゲームのできばえでお給料が変わります（4時間のシフト）。</li><li>宅配やピザの <b>配達</b> は、車や自転車で実際に届けます。距離が長いほど高い！</li><li>スマートウォッチの <b>バイト</b> アプリで、近くの働ける場所がわかります。</li></ul>`,
@@ -934,7 +934,7 @@ function openSettings() {
     if (t === 'sound') b.innerHTML = `${row('全体の音量', '', rg('master', 0, 1, 0.05))}${row('効果音', '', rg('sfx', 0, 1, 0.05))}${row('エンジン音', '', rg('engine', 0, 1, 0.05))}${row('BGM の音量', '', rg('bgm', 0, 1, 0.05))}${row('BGM', '', tg('bgmOn'))}`;
     if (t === 'ctrl') b.innerHTML = `${row('視点の感度', '', rg('sens', 0.3, 2.5, 0.1))}${row('上下を反転', '', tg('invertY'))}${row('スティックの位置', '', seg('joySide', [['left', '左'], ['right', '右']]))}${row('運転のハンドル', 'タッチ操作のとき', seg('steerMode', [['slider', 'スライダー'], ['stick', 'スティック']]))}${row('ヘッドライト自動', '暗くなると自動でつきます', tg('autoLights'))}${row('振動', '対応している端末のみ', tg('vibrate'))}
       <div class="note" style="margin-top:10px">${icon('gamepad', 16)} Switch のプロコン・ジョイコンなどのコントローラーにも対応しています（左スティック：移動、ZR：アクセル、ZL：ブレーキ、A：調べる、X：乗る/降りる、＋：ポーズ、−：ウォッチ）。</div>`;
-    if (t === 'data') b.innerHTML = `<div class="note">${SV.cloud.user ? `${icon('cloudup', 16)} たいアカウント（${esc(SV.cloud.name)}）に保存されます。` : `${icon('info', 16)} ゲストです。端末の中に保存されています。`}</div>
+    if (t === 'data') b.innerHTML = `${row('オートセーブ', 'この間かくで自動でセーブします', seg('autosave', [['0', 'オフ'], ['30', '30秒'], ['60', '1分'], ['180', '3分'], ['300', '5分'], ['600', '10分']]))}<div class="note">${SV.cloud.user ? `${icon('cloudup', 16)} たいアカウント（${esc(SV.cloud.name)}）に保存されます。` : `${icon('info', 16)} ゲストです。端末の中に保存されています。`}</div>
       <div class="grid" style="margin-top:10px"><button class="btn big primary" id="dSave">${icon('cloudup', 18)} 今すぐセーブ</button><button class="btn big" id="dLogin">${icon('user', 18)} たいアカウント</button><button class="btn big" id="dExport">${icon('download', 18)} データを書き出す</button><button class="btn big" id="dImport">${icon('cloudup', 18)} データを読みこむ</button><button class="btn big" id="dReload">${icon('rotate', 18)} 再読み込み（最新版）</button><button class="btn big danger" id="dReset">${icon('trash', 18)} この端末のデータを消す</button></div>`;
     bind(b, '[data-tg]', (el) => { st[el.dataset.tg] = !st[el.dataset.tg]; api.applySettings(); if (el.dataset.tg === 'bgmOn') AU.bgm(st.bgmOn); re(); });
     bind(b, '[data-seg]', (el) => { st[el.dataset.seg] = el.dataset.v; api.applySettings(); re(); });
@@ -947,4 +947,64 @@ function openSettings() {
       $('dReset').onclick = () => { if (confirm('この端末のセーブデータを消しますか？（たいアカウントのデータは消えません）')) { SV.clearLocal(); toast('消しました', '', 'trash'); closePanel(); api.toTitle(); } };
     }
   } });
+}
+
+// ---------- ポスト（家の前） ----------
+export async function syncPost() {
+  if (!SV.cloud.user) return 0;
+  const list = await SV.readMail(); let n = 0;
+  for (const m of list.slice().reverse()) {
+    if (!m.at || m.at <= (S.postSeen || 0)) continue;
+    S.postSeen = m.at; n++;
+    S.post.unshift({ id: 'm' + m.at, kind: m.item ? 'gift' : 'letter', from: m.name || 'フレンド', fromUid: m.from, title: m.item ? `${m.name}さんからのプレゼント` : `${m.name}さんからの手紙`, text: m.text || '', item: m.item || null, got: false, read: false, at: m.at });
+  }
+  if (n) GM.trimPost();
+  return n;
+}
+export function openPost() {
+  openPanel({ title: 'ポスト', icon: 'mailbox', color: '#e8603a', tabs: [['in', 'とどいたもの', 'mail'], ['send', '手紙・プレゼントを送る', 'gift']], render(b, t, re) {
+    if (t === 'send') return postSend(b, re);
+    const list = S.post || [];
+    const day = GM.dateOf().day;
+    const card = (m, i) => {
+      const ic = m.kind === 'bill' ? 'receipt' : m.kind === 'gift' ? 'gift' : 'mail';
+      let body = '', acts = '';
+      if (m.kind === 'bill') {
+        body = `<div class="bill">${m.lines.map(([n, v]) => `<div><span>${esc(n)}</span><b>${yen(v)}</b></div>`).join('')}<div class="sum"><span>合計</span><b>${yen(m.amount)}</b></div></div>`;
+        if (m.paid) body += `<small style="color:#8af0b8">${icon('check', 13)} 支払いずみ（${yen(m.paidTotal || m.amount)}）</small>`;
+        else { body += `<small style="color:${day > m.due - 3 ? '#ff8a7a' : '#cfd3da'}">支払い期限：あと${Math.max(0, m.due - day)}日（すぎると延滞金10%つきで自動引き落とし）</small>`; acts = `<button class="btn small primary" data-pay="${i}">${icon('yen', 14)} ${yen(m.amount)} を払う</button>`; }
+      } else {
+        body = m.text ? `<div class="letter">${esc(m.text).replace(/\n/g, '<br>')}</div>` : '';
+        if (m.kind === 'gift' && m.item) { body += `<small>${icon(m.item.ic || 'gift', 13)} プレゼント：${esc(m.item.n)}</small>`; if (!m.got) acts = `<button class="btn small primary" data-get="${i}">${icon('gift', 14)} 受け取る</button>`; }
+      }
+      const done = (m.kind === 'bill' && m.paid) || (m.kind === 'gift' && m.got) || m.kind === 'letter';
+      if (done) acts += `<button class="btn small" data-del="${i}">${icon('trash', 14)}</button>`;
+      return `<div class="post-card ${m.read ? '' : 'new'}"><div class="ph">${icon(ic, 22)}<div class="grow"><b>${esc(m.title)}</b><small>${esc(m.from)}　${new Date(m.at).toLocaleDateString('ja-JP')}</small></div>${m.read ? '' : '<span class="chip acc">NEW</span>'}</div>${body}<div class="acts">${acts}</div></div>`;
+    };
+    b.innerHTML = `${SV.cloud.user ? '' : `<div class="note">${icon('info', 16)} たいアカウントでログインすると、フレンドからの手紙やプレゼントもとどきます</div>`}${list.length ? `<div class="post-list">${list.map(card).join('')}</div>` : `<div class="empty">${icon('mailbox', 40)}ポストはからっぽです<div class="note">毎月の電気代などの請求書や、フレンドからの手紙がここにとどきます</div></div>`}`;
+    list.forEach(m => { if (m.kind === 'letter') m.read = true; });
+    bind(b, '[data-pay]', (el) => { const m = list[+el.dataset.pay]; if (S.money < m.amount) { toast('お金が足りません', 'bad', 'yen'); return; } GM.payBill(m); AU.sfx('coin'); toast(`${yen(m.amount)} を支払いました`, 'good', 'receipt'); re(); });
+    bind(b, '[data-get]', (el) => { const m = list[+el.dataset.get]; if (m.got) return; m.got = true; m.read = true; if (ITEMS[m.item.id]) GM.give(m.item.id, 1); AU.sfx('buy'); toast(`${m.item.n} を受け取りました`, 'good', 'gift'); re(); });
+    bind(b, '[data-del]', (el) => { list.splice(+el.dataset.del, 1); re(); });
+    if (SV.cloud.user && !b._synced) { b._synced = true; syncPost().then(n => { if (n) re(); }); }
+  } });
+}
+function postSend(b, re) {
+  if (!SV.cloud.user) { b.innerHTML = `<div class="empty">${icon('user', 40)}手紙を送るには、たいアカウントでログインしてね<button class="btn primary" id="poLogin">ログイン</button></div>`; $('poLogin').onclick = () => openLogin(); return; }
+  if (!S.friends.length) { b.innerHTML = `<div class="empty">${icon('users', 40)}まだフレンドがいません<div class="note">スマートウォッチの「フレンド」アプリで追加してね</div></div>`; return; }
+  const inv = Object.keys(S.inv).filter(id => ITEMS[id] && S.inv[id] > 0 && id !== 'rod');
+  b.innerHTML = `<div class="login-form">
+    <label>だれに送る？</label><select id="poTo">${S.friends.map(f => `<option value="${esc(f.uid)}">${esc(f.name)}</option>`).join('')}</select>
+    <label>手紙（200文字まで）</label><textarea id="poText" maxlength="200" rows="4" placeholder="例：きのう大きい魚が釣れたよ！"></textarea>
+    <label>プレゼント（もちものから1こ）</label><select id="poItem"><option value="">なし（手紙だけ）</option>${inv.map(id => `<option value="${id}">${esc(ITEMS[id].n)}（${S.inv[id]}こ）</option>`).join('')}</select>
+    <button class="btn primary big" id="poGo">${icon('mail', 18)} 送る</button><div class="err" id="poErr"></div></div>`;
+  $('poGo').onclick = async () => {
+    const to = $('poTo').value, text = $('poText').value.trim(), iid = $('poItem').value;
+    if (!text && !iid) { $('poErr').textContent = '手紙かプレゼントを入れてね'; return; }
+    let item = null;
+    if (iid) { if (!GM.take(iid, 1)) { $('poErr').textContent = 'もちものにありません'; return; } item = { id: iid, n: ITEMS[iid].n, ic: ITEMS[iid].ic }; }
+    $('poGo').disabled = true;
+    try { await SV.sendPost(to, text, item); AU.sfx('buy'); toast(item ? `${item.n} を送りました` : '手紙を送りました', 'good', 'mail'); re(); }
+    catch (e) { if (item) GM.give(iid, 1); $('poErr').textContent = '送れませんでした：' + e.message; $('poGo').disabled = false; }
+  };
 }

@@ -19,7 +19,7 @@ export function newGame(name = 'プレイヤー') {
     bills: { kwh: 0, water: 0, gas: 0, history: [], lastMonth: 4 },
     fishLog: {}, bugLog: {}, clamLog: {}, cropLog: {},
     friends: [], status: '', mailRead: 0, hands: { L: null, R: null },
-    settings: { quality: 'mid', viewDist: 950, sens: 1, invertY: false, master: 0.8, sfx: 0.8, engine: 0.6, bgm: 0.35, bgmOn: true, hud: 1, topPad: 0, shadows: true, fps: false, minimapRotate: true, autoLights: true, speedUnit: 'kmh', cam: 0, npcCount: 'mid', joySide: 'left', steerMode: 'slider', vibrate: true, clock24: true },
+    settings: { quality: 'mid', viewDist: 950, sens: 1, invertY: false, master: 0.8, sfx: 0.8, engine: 0.6, bgm: 0.35, bgmOn: true, hud: 1, topPad: 0, shadows: true, fps: false, minimapRotate: true, autoLights: true, speedUnit: 'kmh', cam: 0, npcCount: 'mid', joySide: 'left', steerMode: 'slider', autosave: '60', vibrate: true, clock24: true },
     pos: { x: G.START_POS.x, z: G.START_POS.z, h: G.START_POS.rot, mode: 'walk' },
     log: [], achievements: {}, totalEarned: 0, played: 0,
   };
@@ -66,22 +66,23 @@ export const WEATHER_NAMES = { sun: '晴れ', cloud: 'くもり', rain: '雨', s
 export function tickStats(dmin, ctx) {
   const s = S.stats;
   const k = dmin;
-  s.hunger = Math.max(0, s.hunger - 0.075 * k * (ctx.working ? 1.4 : 1));
-  if (!ctx.sleeping) s.sleep = Math.min(100, s.sleep + 0.09 * k * (ctx.working ? 1.3 : 1));
-  s.hyg = Math.max(0, s.hyg - 0.032 * k * (ctx.working ? 1.5 : 1));
-  // 気分の目標値
-  let target = 60;
-  if (s.hunger < 25) target -= (25 - s.hunger) * 1.2;
-  if (s.sleep > 70) target -= (s.sleep - 70) * 1.0;
-  if (s.hyg < 25) target -= (25 - s.hyg) * 0.8;
-  if (ctx.comfort !== undefined) target += ctx.comfort;
-  if (ctx.weather === 'rain' && !ctx.indoor && !S.inv.umbrella) target -= 10;
-  if (ctx.driving && S.inv.earphones) target += 6;
-  if (ctx.driving) target += 4;
-  if (ctx.event) target += 5;
-  target = Math.max(0, Math.min(100, target));
-  s.mood += (target - s.mood) * Math.min(1, 0.004 * k);
-  s.mood = Math.max(0, Math.min(100, s.mood));
+  // 1分（ゲーム内）あたりの変化。1日＝1440分
+  // おなか：朝・昼・夜に1食ずつ食べてちょうどいいくらい（寝ている間はゆっくり）
+  s.hunger = Math.max(0, s.hunger - (ctx.sleeping ? 0.025 : 0.07) * k * (ctx.working ? 1.2 : 1));
+  // 眠気：1日（24時間）寝ないで起きているとMAX
+  if (!ctx.sleeping) s.sleep = Math.min(100, s.sleep + (100 / 1440) * k * (ctx.working ? 1.15 : 1));
+  // おふろ：1日1回入れば大丈夫
+  s.hyg = Math.max(0, s.hyg - 0.045 * k * (ctx.working ? 1.3 : 1));
+  // 気分：ほうっておくと少しずつ下がる。1日に3回くらい楽しいことをすればOK
+  let d = ctx.sleeping ? 0 : -0.025;
+  if (s.hunger < 25) d -= (25 - s.hunger) * 0.004;
+  if (s.sleep > 75) d -= (s.sleep - 75) * 0.004;
+  if (s.hyg < 25) d -= (25 - s.hyg) * 0.003;
+  if (ctx.weather === 'rain' && !ctx.indoor && !S.inv.umbrella) d -= 0.02;
+  if (ctx.comfort) d += Math.min(0.02, ctx.comfort * 0.001);
+  if (ctx.driving) d += S.inv.earphones ? 0.015 : 0.008;
+  if (ctx.event) d += 0.01;
+  s.mood = Math.max(0, Math.min(100, s.mood + d * k));
 }
 export function moodLevel(m = S.stats.mood) { return m >= 65 ? 2 : m >= 35 ? 1 : 0; }
 export const MOOD_NAMES = ['しょんぼり', 'ふつう', 'ごきげん'];
@@ -245,6 +246,33 @@ export function monthlyBills() {
   const lines = [['電気代', onlyTent ? 0 : elec], ['水道代', onlyTent ? 0 : water], ['ガス代', onlyTent ? 0 : gas], ['住民税', tax], ['固定資産税', prop], ['家賃', rent], ['自動車税', car], ['キャンプ場利用料', camp], ['畑のレンタル料', field]].filter(l => l[1] > 0);
   return { lines, total: lines.reduce((a, l) => a + l[1], 0), kwh: b.kwh };
 }
+// 請求書をポストに届ける（払うのはポストから）
+export function issueBill(mo) {
+  const r = monthlyBills();
+  S.bills.kwh = 0; S.bills.water = 0; S.bills.gas = 0;
+  if (r.total <= 0) return null;
+  const day = dateOf().day;
+  const bill = { id: 'b' + Date.now(), kind: 'bill', mo, from: 'まちの役所・電力ガス水道', title: `${mo}月分の生活費の請求書`, lines: r.lines, amount: r.total, kwh: +r.kwh.toFixed(1), due: day + 10, paid: false, read: false, at: Date.now() };
+  (S.post ||= []).unshift(bill); trimPost();
+  return bill;
+}
+export function payBill(b, late = false) {
+  if (b.paid) return false;
+  const total = late ? Math.round(b.amount * 1.1) : b.amount;
+  addMoney(-total, `${b.mo}月の生活費${late ? '（延滞金つき）' : ''}`);
+  b.paid = true; b.read = true; b.paidTotal = total;
+  S.bills.history.unshift({ mo: b.mo, total, lines: b.lines, kwh: b.kwh });
+  if (S.bills.history.length > 24) S.bills.history.length = 24;
+  return true;
+}
+// 期限切れの請求書は延滞金（10%）つきで自動で引き落とし
+export function checkOverdue() {
+  const day = dateOf().day, done = [];
+  for (const b of S.post || []) if (b.kind === 'bill' && !b.paid && day > b.due) { payBill(b, true); done.push(b); }
+  return done;
+}
+export function unreadPost() { return (S.post || []).filter(m => !m.read || (m.kind === 'bill' && !m.paid) || (m.kind === 'gift' && !m.got)).length; }
+export function trimPost() { if (S.post.length > 60) { const keep = S.post.filter((m, i) => i < 60 || (m.kind === 'bill' && !m.paid) || (m.kind === 'gift' && !m.got)); S.post = keep; } }
 export function payMonthly(mo) {
   const r = monthlyBills();
   addMoney(-r.total, `${mo}月の生活費（光熱費・税金など）`);

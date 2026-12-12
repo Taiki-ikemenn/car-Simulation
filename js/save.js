@@ -130,6 +130,13 @@ export async function sendMail(toUid, text) {
   if (!cloud.user) throw new Error('ログインが必要です');
   await F.setDoc(F.doc(cloud.db, 'carsim_mail', toUid), { list: F.arrayUnion({ from: cloud.user.uid, name: cloud.name, text: text.slice(0, 120), at: Date.now() }) }, { merge: true });
 }
+// ポスト：手紙・プレゼント（item: {id, n, ic}）
+export async function sendPost(toUid, text, item) {
+  if (!cloud.user) throw new Error('ログインが必要です');
+  const m = { from: cloud.user.uid, name: cloud.name, text: String(text || '').slice(0, 200), at: Date.now() };
+  if (item) m.item = { id: item.id, n: item.n, ic: item.ic || 'gift' };
+  await F.setDoc(F.doc(cloud.db, 'carsim_mail', toUid), { list: F.arrayUnion(m) }, { merge: true });
+}
 export async function readMail() {
   if (!cloud.user) return [];
   try { const s = await F.getDoc(F.doc(cloud.db, 'carsim_mail', cloud.user.uid)); return s.exists() ? (s.data().list || []).slice(-30).reverse() : []; } catch { return []; }

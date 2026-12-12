@@ -42,6 +42,7 @@ let paused = false;
 const P = { x: G.START_POS.x, z: G.START_POS.z, h: G.START_POS.rot, speed: 0, anim: null, animT: 0 };
 let player = null, vehicles = new Map(), curVeh = null, tentModel = null;
 const cam = { yaw: 0, pitch: 0.28, dist: 7, yawOff: 0, idle: 0, mode: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() };
+let lastPostT = -1, frameN = 0;
 let gameT = 0, lastAuto = 0, lastToastArea = '', areaTimer = 0, routeTimer = 0;
 const nav = { target: null, route: null, label: '' };
 const job = { active: null };   // 配達バイト
@@ -63,7 +64,7 @@ function applySettings() {
   document.documentElement.style.setProperty('--hud', st.hud);
   document.documentElement.style.setProperty('--user-top', (st.topPad || 0) + 'px');
   document.body.classList.toggle('joy-right', st.joySide === 'right');
-  st.steerMode ||= 'slider';
+  st.steerMode ||= 'slider'; st.autosave ??= '60';
   document.body.classList.toggle('steer-slider', st.steerMode !== 'stick');
   setSensitivity(st.sens);
   Object.assign(AU.vol, { master: st.master, sfx: st.sfx, engine: st.engine, bgm: st.bgm }); AU.applyVol();
@@ -131,6 +132,7 @@ async function startGame(state) {
   // 車
   for (const v of vehicles.values()) scene.remove(v.model);
   vehicles.clear(); curVeh = null;
+  S.post ||= []; S.postSeen ||= 0;
   if (!S.starterCar) {
     S.starterCar = true;
     const r = GM.giveCar('poko', 5);
@@ -167,7 +169,7 @@ function spawnOwnedCar(c) {
   return v;
 }
 function rebuildHouseMarks() {
-  houseMarks.clear();
+  houseMarks.clear(); mailFlags = [];
   if (tentModel) scene.remove(tentModel);
   tentModel = buildTent(0xff9f2d); tentModel.position.set(G.TENT_POS.x, 0, G.TENT_POS.z); scene.add(tentModel);
   for (const h of HOUSES) {
@@ -176,7 +178,30 @@ function rebuildHouseMarks() {
     const lb = labelSprite(own ? `自宅：${h.n}` : `販売中：${h.n}`, own ? '#9effc8' : '#ffd38a');
     lb.position.set(lot.doorX, 4, lot.doorZ); lb.scale.set(5, 1.25, 1); houseMarks.add(lb);
   }
+  // 自分の家の前のポスト
+  for (const hid of S.houses) { const mp = mailboxPos(hid); if (!mp) continue; const mb = buildMailbox(); mb.position.set(mp.x, 0, mp.z); mb.rotation.y = mp.rot; houseMarks.add(mb); mailFlags.push(mb.userData.flag); }
 }
+let mailFlags = [];
+function mailboxPos(hid) {
+  const lot = G.HOUSE_LOTS[hid]; if (!lot) return null;
+  const ns = !lot.face || lot.face === 'N' || lot.face === 'S';
+  const fz = lot.face === 'N' ? -1 : lot.face === 'S' ? 1 : 0, fx = lot.face === 'W' ? -1 : lot.face === 'E' ? 1 : 0;
+  return { x: lot.doorX + (ns ? 2.4 : fx * 0.4), z: lot.doorZ + (ns ? fz * 0.4 : 2.4), rot: Math.atan2(fx, fz || (fx ? 0 : 1)) };
+}
+function buildMailbox() {
+  const g = new THREE.Group();
+  const m = (geo, color, x, y, z, opt = {}) => { const o = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: opt.r ?? 0.5, metalness: opt.mt ?? 0.1 })); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  m(new THREE.CylinderGeometry(0.05, 0.06, 1.05, 8), 0x5a4a3a, 0, 0.52, 0, { r: 0.8 });
+  m(new THREE.BoxGeometry(0.42, 0.34, 0.5), 0xf2efe6, 0, 1.2, 0);
+  const roof = m(new THREE.CylinderGeometry(0.21, 0.21, 0.5, 14, 1, false, 0, Math.PI), 0xe8603a, 0, 1.37, 0); roof.rotation.set(Math.PI / 2, 0, Math.PI / 2);
+  m(new THREE.BoxGeometry(0.3, 0.05, 0.02), 0x333333, 0, 1.24, 0.26);
+  const flag = new THREE.Group(); flag.position.set(0.23, 1.2, -0.05); g.add(flag);
+  const fp = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.36, 0.03), new THREE.MeshStandardMaterial({ color: 0x777777 })); fp.position.y = 0.18; flag.add(fp);
+  const ff = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.1, 0.14), new THREE.MeshStandardMaterial({ color: 0xff3a2a, emissive: 0xff2a1a, emissiveIntensity: 0.3 })); ff.position.set(0, 0.32, 0.06); flag.add(ff);
+  g.userData.flag = flag;
+  return g;
+}
+function updateMailFlags() { const up = GM.unreadPost() > 0; for (const f of mailFlags) f.rotation.x = up ? 0 : -Math.PI / 2 + 0.05; }
 
 // ---------- 車の乗り降り ----------
 function enterCar(v, silent) {
@@ -357,6 +382,7 @@ function checkCalendar() {
   if (d.day !== lastDay) {
     lastDay = d.day;
     GM.fieldDailyGrowth(); ACT.rebuildField();
+    for (const b of GM.checkOverdue()) UI.toast(`${b.mo}月分の請求書の期限が過ぎたので、延滞金つき ${GM.yen(b.paidTotal)} が引き落とされました`, 'bad', 'receipt');
     if (d.mo === 1 && d.d === 1) { GM.addMoney(10000, 'お年玉'); UI.toast('あけましておめでとう！お年玉 ¥10,000 をもらいました', 'gold', 'gift'); }
     const ev = GM.activeEvents(d).filter(e => e.d1 === d.d);
     for (const e of ev) UI.toast(`イベント：${e.n}　${e.desc}`, 'gold', e.ic);
@@ -364,8 +390,8 @@ function checkCalendar() {
   }
   if (d.mo !== lastMonth) {
     const prev = lastMonth; lastMonth = d.mo;
-    const r = GM.payMonthly(prev);
-    UI.toast(`${prev}月の生活費 ${GM.yen(r.total)} を支払いました（くわしくは家計簿アプリ）`, r.total > 0 ? '' : 'good', 'receipt');
+    const bl = GM.issueBill(prev);
+    if (bl) UI.toast(`ポストに${prev}月分の請求書（${GM.yen(bl.amount)}）が届きました。${bl.due - d.day}日以内に払ってね`, '', 'receipt');
     W.rebuildAll();
   }
 }
@@ -559,7 +585,9 @@ function update(dt) {
   document.getElementById('vignette').style.opacity = S.stats.sleep > 75 ? (S.stats.sleep - 75) / 25 : 0;
   updateHUD(d, weather);
   // 自動保存
-  if (gameT - lastAuto > 30) autosave();
+  { const iv = +(S.settings.autosave ?? 60); if (iv > 0 && gameT - lastAuto > iv) { autosave(); if (iv >= 180) UI.toast('オートセーブしました', '', 'cloudup'); } }
+  if (gameT - lastPostT > 120 || lastPostT < 0) { lastPostT = gameT; if (SV.cloud.user) UI.syncPost().then(n => { if (n) { UI.toast(`ポストに手紙が${n}通とどきました`, 'gold', 'mail'); AU.sfx('bell'); } }).catch(() => {}); }
+  if ((frameN = (frameN + 1) % 30) === 0) updateMailFlags();
   // 空腹・眠気のお知らせ
   warnStats();
 }
@@ -734,7 +762,7 @@ function walkPrompts() {
     const lot = G.HOUSE_LOTS[hid]; if (!lot) continue;
     const d = Math.hypot(lot.doorX - P.x, lot.doorZ - P.z);
     if (d < (hid === 'tent' ? 4 : 5)) {
-      if (S.houses.includes(hid)) p1 = [hid === 'tent' ? 'テントに入る' : '家に入る', () => enterHome(hid)];
+      if (S.houses.includes(hid)) { p1 = [hid === 'tent' ? 'テントに入る' : '家に入る', () => enterHome(hid)]; const un = GM.unreadPost(); if (!p2) p2 = [un ? `ポストを見る（${un}件）` : 'ポストを見る', () => { AU.sfx('door'); UI.openPost(); }]; }
       else p1 = ['物件を見る', () => UI.openHouseInfo(hid)];
       doorRing.visible = true; doorRing.position.set(lot.doorX, 0.2, lot.doorZ);
     }
