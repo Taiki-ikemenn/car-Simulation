@@ -29,37 +29,61 @@ export function fbm(x, y, s = 0) { return noise(x, y, s) * 0.55 + noise(x * 2.1,
 export const coastZ = x => 7000 + 350 * Math.sin(x / 1700) + 200 * Math.sin(x / 530 + 2);
 export const riverX = z => 1800 + 700 * Math.sin(z / 2600) + 300 * Math.sin(z / 1100 + 1);
 const C0 = [0, -800];
-const SUBS = [[-6200, -5200], [6000, -3500], [-5200, 3600], [5600, 4000], [-1500, 5200], [0, 4200], [-7200, -800], [7400, 800], [2500, -6200], [-3200, -7200], [6200, -7000]];
+const SUBS = [[-4200, -3600], [4200, -3200], [-3800, 3000], [3900, 3200], [-1500, 4800], [1200, -5400], [-5600, 200], [5600, 600]];
+// ---- 島 ----
+export const MAIN_ISLAND = { n: '本島', x: 0, z: -300, rx: 7300, rz: 7100 };
+export const ISLANDS = [
+  { n: 'みどり島', x: -7700, z: -7400, r: 1750, theme: 'forest' },
+  { n: 'はたけ島', x: 7500, z: -7500, r: 1800, theme: 'farm' },
+  { n: 'こもれび島', x: -8300, z: 1500, r: 1350, theme: 'village' },
+  { n: 'サンゴ島', x: 8300, z: 2000, r: 1500, theme: 'resort' },
+  { n: 'ほしぞら島', x: -5700, z: 8300, r: 1450, theme: 'forest' },
+  { n: 'みなと島', x: 5700, z: 8400, r: 1400, theme: 'port' },
+];
+function mainLand(x, z) { const e = Math.hypot((x - MAIN_ISLAND.x) / MAIN_ISLAND.rx, (z - MAIN_ISLAND.z) / MAIN_ISLAND.rz); return 1 - e + (fbm(x / 1800, z / 1800, 21) - 0.5) * 0.32; }
+function islandLand(k, x, z) { const I = ISLANDS[k]; return 1 - Math.hypot(x - I.x, z - I.z) / I.r + (fbm(x / 900, z / 900, 22 + k) - 0.5) * 0.45; }
+const islandIdx = new Int8Array(N * N);   // -1=海 0=本島 1..=島
+export function islandOf(x, z) { const v = islandIdx[blockOf(z) * N + blockOf(x)]; return v <= 0 ? (v === 0 ? MAIN_ISLAND : null) : ISLANDS[v - 1]; }
 const dist = (x, z, c) => Math.hypot(x - c[0], z - c[1]);
 
 const zone = new Uint8Array(N * N);
-export const zoneAt = (bi, bj) => (bi < 0 || bj < 0 || bi >= N || bj >= N) ? Z.FOREST : zone[bj * N + bi];
+export const zoneAt = (bi, bj) => (bi < 0 || bj < 0 || bi >= N || bj >= N) ? Z.SEA : zone[bj * N + bi];
 export const zoneAtPos = (x, z) => zoneAt(blockOf(x), blockOf(z));
 export const isWaterZone = zn => zn === Z.SEA || zn === Z.RIVER || zn === Z.POND;
 export const isUrban = zn => zn === Z.DOWNTOWN || zn === Z.COMMERCIAL || zn === Z.RESIDENTIAL || zn === Z.PORT;
 export const isRural = zn => zn === Z.FARM || zn === Z.FOREST;
 
+const CAMP_Z = 5600, CAMP_X = riverX(CAMP_Z) + 120;
 function computeZones() {
   for (let bj = 0; bj < N; bj++) for (let bi = 0; bi < N; bi++) {
     const cx = L(bi) + 50, cz = L(bj) + 50;
     const n1 = fbm(cx / 1500, cz / 1500, 1);
     let zn;
-    const cz0 = coastZ(cx);
-    if (bi === 0 || bj === 0 || bi === N - 1 || bj === N - 1) zn = Z.FOREST;
-    else if (cz > cz0) zn = Z.SEA;
+    // どの島か
+    let isl = -1, best = 0;
+    const m = mainLand(cx, cz); if (m > best) { best = m; isl = 0; }
+    for (let k = 0; k < ISLANDS.length; k++) { const v = islandLand(k, cx, cz); if (v > best) { best = v; isl = k + 1; } }
+    if (Math.abs(cx - CAMP_X) < 260 && Math.abs(cz - CAMP_Z) < 260) isl = 0;   // キャンプ場のまわりは必ず陸
+    if (bi === 0 || bj === 0 || bi === N - 1 || bj === N - 1) isl = -1;
+    islandIdx[bj * N + bi] = isl;
+    if (isl < 0) zn = Z.SEA;
+    else if (isl > 0) {
+      const I = ISLANDS[isl - 1], dr = Math.hypot(cx - I.x, cz - I.z) / I.r, h = hash(bi, bj, 40 + isl);
+      if (I.theme === 'forest') zn = dr < 0.3 ? (h < 0.5 ? Z.PARK : Z.SUBURB) : (h < 0.12 ? Z.SUBURB : Z.FOREST);
+      else if (I.theme === 'farm') zn = dr < 0.25 ? Z.SUBURB : (h < 0.15 ? Z.FOREST : Z.FARM);
+      else if (I.theme === 'village') zn = dr < 0.25 ? Z.COMMERCIAL : dr < 0.6 ? Z.RESIDENTIAL : (h < 0.5 ? Z.SUBURB : Z.FOREST);
+      else if (I.theme === 'resort') zn = dr < 0.3 ? Z.COMMERCIAL : (h < 0.45 ? Z.PARK : Z.RESIDENTIAL);
+      else zn = dr < 0.45 ? Z.PORT : (h < 0.6 ? Z.RESIDENTIAL : Z.COMMERCIAL);
+    }
     else if (Math.abs(cx - riverX(cz)) < 58) zn = Z.RIVER;
-    else if (cz > cz0 - 230) zn = (cx > 3200 && cx < 6800) ? Z.PORT : Z.BEACH;
-    else if (cx > 3000 && cx < 7200 && cz > cz0 - 900) zn = Z.PORT;
     else {
       const d0 = dist(cx, cz, C0);
-      let u = Math.max(0, 1 - d0 / 9800);
+      let u = Math.max(0, 1 - d0 / 7400);
       for (const s of SUBS) u = Math.max(u, 0.72 * Math.max(0, 1 - dist(cx, cz, s) / 3600));
       u += (n1 - 0.5) * 0.22;
       if (d0 < 3200 + (n1 - 0.5) * 600) zn = Z.DOWNTOWN;
       else if (u > 0.47) zn = Z.COMMERCIAL;
       else if (u > 0.07) zn = Z.RESIDENTIAL;
-      else if (cz < -8600 + (n1 - 0.5) * 800 || cx > 9400) zn = Z.FOREST;
-      else if (cx < -7600 + (n1 - 0.5) * 1200) zn = n1 > 0.7 ? Z.FOREST : Z.FARM;
       else zn = n1 > 0.7 ? Z.FARM : (n1 < 0.16 ? Z.FOREST : Z.SUBURB);
       // 公園
       const pn = noise(cx / 700, cz / 700, 9);
@@ -75,6 +99,17 @@ function computeZones() {
     if ((zn === Z.PARK && hash(bi, bj, 31) < 0.14) || ((zn === Z.FOREST || zn === Z.FARM) && hash(bi, bj, 32) < 0.01)) zone[bj * N + bi] = Z.POND;
   }
   zone[74 * N + 109] = Z.POND;
+  // 海岸：海に面したブロックは砂浜・港に
+  const z2 = zone.slice();
+  for (let bj = 1; bj < N - 1; bj++) for (let bi = 1; bi < N - 1; bi++) {
+    const zn = z2[bj * N + bi]; if (isWaterZone(zn)) continue;
+    if (!(z2[bj * N + bi - 1] === Z.SEA || z2[bj * N + bi + 1] === Z.SEA || z2[(bj - 1) * N + bi] === Z.SEA || z2[(bj + 1) * N + bi] === Z.SEA)) continue;
+    const h = hash(bi, bj, 51), isl = islandIdx[bj * N + bi], th = isl > 0 ? ISLANDS[isl - 1].theme : '';
+    if (th === 'resort') zone[bj * N + bi] = Z.BEACH;
+    else if (zn === Z.DOWNTOWN || zn === Z.COMMERCIAL || zn === Z.PORT) zone[bj * N + bi] = h < 0.55 || zn === Z.PORT ? Z.PORT : Z.BEACH;
+    else if (zn === Z.FOREST) { if (h < 0.25) zone[bj * N + bi] = Z.BEACH; }
+    else if (zn !== Z.CAMP && h < 0.6) zone[bj * N + bi] = Z.BEACH;
+  }
 }
 computeZones();
 
@@ -97,8 +132,43 @@ function segKind(a, b, idx) {
   return idx % 4 === 0 ? 1 : 0;
 }
 const vSeg = new Uint8Array((N + 1) * N), hSeg = new Uint8Array((N + 1) * N);
-for (let i = 0; i <= N; i++) for (let bj = 0; bj < N; bj++) vSeg[i * N + bj] = segKind(zoneAt(i - 1, bj), zoneAt(i, bj), i);
-for (let j = 0; j <= N; j++) for (let bi = 0; bi < N; bi++) hSeg[j * N + bi] = segKind(zoneAt(bi, j - 1), zoneAt(bi, j), j);
+// 島どうしをつなぐ橋（幹線道路の線の上）
+const BRIDGE_V = new Set(), BRIDGE_H = new Set();
+export const BRIDGES = [];
+function findBridges() {
+  const land = (bi, bj) => bi >= 0 && bj >= 0 && bi < N && bj < N && zone[bj * N + bi] !== Z.SEA;
+  const islOf = (bi, bj) => (bi < 0 || bj < 0 || bi >= N || bj >= N) ? -1 : islandIdx[bj * N + bi];
+  for (let k = 0; k < ISLANDS.length; k++) {
+    const I = ISLANDS[k];
+    let bestPlan = null;
+    for (const vert of [true, false]) for (const off of [0, -10, 10]) {
+      const line = Math.round((((vert ? I.x : I.z) + HALF) / P) / 10) * 10 + off;
+      if (line <= 0 || line >= N) continue;
+      const tgt = vert ? MAIN_ISLAND.z : MAIN_ISLAND.x, from = vert ? I.z : I.x;
+      const dir = Math.sign(tgt - from) || 1;
+      let b = blockOf(from), water = 0, segs = [], ok = false, left = false;
+      for (let st = 0; st < 70; st++, b += dir) {
+        if (b < 1 || b >= N - 1) break;
+        const a1 = vert ? [line - 1, b] : [b, line - 1], a2 = vert ? [line, b] : [b, line];
+        const l1 = land(...a1), l2 = land(...a2);
+        if (st === 0 && islOf(...a1) !== k + 1 && islOf(...a2) !== k + 1) break;
+        segs.push(line * N + b);
+        if (!l1 || !l2) { left = true; water++; }
+        else if (left && islOf(...a1) !== k + 1 && islOf(...a2) !== k + 1) { ok = true; break; }
+      }
+      if (ok && water > 0 && (!bestPlan || water < bestPlan.water)) bestPlan = { vert, segs, water, line };
+    }
+    if (!bestPlan) continue;
+    for (const key of bestPlan.segs) (bestPlan.vert ? BRIDGE_V : BRIDGE_H).add(key);
+    BRIDGES.push({ island: I.n, vert: bestPlan.vert, line: bestPlan.line, len: bestPlan.water * 100 });
+  }
+}
+function buildSegs() {
+  for (let i = 0; i <= N; i++) for (let bj = 0; bj < N; bj++) vSeg[i * N + bj] = BRIDGE_V.has(i * N + bj) ? 3 : segKind(zoneAt(i - 1, bj), zoneAt(i, bj), i);
+  for (let j = 0; j <= N; j++) for (let bi = 0; bi < N; bi++) hSeg[j * N + bi] = BRIDGE_H.has(j * N + bi) ? 3 : segKind(zoneAt(bi, j - 1), zoneAt(bi, j), j);
+}
+findBridges();
+buildSegs();
 export const vRoad = (i, bj) => (i < 0 || i > N || bj < 0 || bj >= N) ? 0 : vSeg[i * N + bj];
 export const hRoad = (j, bi) => (j < 0 || j > N || bi < 0 || bi >= N) ? 0 : hSeg[j * N + bi];
 export const ROAD_HALF = [0, 4, 7, 13];      // 道路の半分の幅（歩道込み）
@@ -168,8 +238,7 @@ export function carriageAt(x, z) {
 }
 
 // ---- キャンプ場（スタート地点） ----
-const campZ = 5600, campX0 = riverX(campZ) + 120;
-export const CAMP = { bi: blockOf(campX0), bj: blockOf(campZ) };
+export const CAMP = { bi: blockOf(CAMP_X), bj: blockOf(CAMP_Z) };
 for (let dj = 0; dj < 2; dj++) for (let di = 0; di < 2; di++) {
   const bi = CAMP.bi + di, bj = CAMP.bj + dj;
   if (!isWaterZone(zoneAt(bi, bj))) zone[bj * N + bi] = Z.CAMP;
@@ -178,8 +247,7 @@ for (let dj = 0; dj < 2; dj++) for (let di = 0; di < 2; di++) {
 export const TENT_POS = { x: L(CAMP.bi) + 40, z: L(CAMP.bj) + 60 };
 export const START_POS = { x: L(CAMP.bi) + 52, z: L(CAMP.bj) + 52, rot: Math.PI };
 // 道路をもう一度（キャンプ場を反映）
-for (let i = 0; i <= N; i++) for (let bj = 0; bj < N; bj++) vSeg[i * N + bj] = segKind(zoneAt(i - 1, bj), zoneAt(i, bj), i);
-for (let j = 0; j <= N; j++) for (let bi = 0; bi < N; bi++) hSeg[j * N + bi] = segKind(zoneAt(bi, j - 1), zoneAt(bi, j), j);
+buildSegs();
 
 // ---- 施設 ----
 const W = (o) => { const a = []; for (const k in o) for (let i = 0; i < o[k]; i++) a.push(k); return a; };
@@ -326,10 +394,7 @@ export function blockedWater(x, z) {
     const bi = blockOf(x), bj = blockOf(z), m = 14;
     return x > L(bi) + m && x < L(bi + 1) - m && z > L(bj) + m && z < L(bj + 1) - m;
   }
-  if (!isWaterZone(zn)) {
-    // 砂浜から海へは、海岸線より先は入れない
-    return z > coastZ(x) - 2 && zn !== Z.PORT ? true : false;
-  }
+  if (!isWaterZone(zn)) return false;
   return !roadAt(x, z);
 }
 export function inBounds(x, z) { return Math.abs(x) < HALF - 120 && Math.abs(z) < HALF - 120; }
@@ -340,7 +405,6 @@ export function waterKind(x, z) {
   if (zn === Z.SEA || zn === Z.PORT || zn === Z.BEACH) return 'sea';
   if (zn === Z.RIVER) return 'river';
   if (zn === Z.POND) return 'pond';
-  if (z > coastZ(x) - 10) return 'sea';
   return null;
 }
 export function bugZone(x, z) {
@@ -352,10 +416,18 @@ export function bugZone(x, z) {
   for (const [dx, dz] of [[30, 0], [-30, 0], [0, 30], [0, -30]]) if (zoneAtPos(x + dx, z + dz) === Z.RIVER || zoneAtPos(x + dx, z + dz) === Z.POND) return 'river';
   return null;
 }
+// そのブロックの、海に面した辺までの距離（海に面していなければ Infinity）
+export function seaEdgeDist(x, z) {
+  const bi = blockOf(x), bj = blockOf(z); let d = Infinity;
+  if (zoneAt(bi - 1, bj) === Z.SEA) d = Math.min(d, x - L(bi));
+  if (zoneAt(bi + 1, bj) === Z.SEA) d = Math.min(d, L(bi + 1) - x);
+  if (zoneAt(bi, bj - 1) === Z.SEA) d = Math.min(d, z - L(bj));
+  if (zoneAt(bi, bj + 1) === Z.SEA) d = Math.min(d, L(bj + 1) - z);
+  return d;
+}
 export function isTidalFlat(x, z) {
   const zn = zoneAtPos(x, z);
-  const c = coastZ(x);
-  return zn === Z.BEACH && z > c - 70 && z < c;
+  return zn === Z.BEACH && seaEdgeDist(x, z) < 32;
 }
 export function areaName(x, z) {
   const zn = zoneAtPos(x, z);
@@ -363,5 +435,7 @@ export function areaName(x, z) {
   const towns = ['さくら町','みなと町','ひかり台','あおば','かえで坂','しらかば','ほたる野','つばさ','あさひ','みどり丘','はなみずき','こはる','ゆめが丘','かざぐるま','ひだまり'];
   const t = towns[(Math.floor(bi / 12) * 7 + Math.floor(bj / 12) * 3) % towns.length];
   const chome = 1 + (bi + bj) % 5;
+  const isl = islandOf(x, z);
+  if (isl && isl !== MAIN_ISLAND) return `${isl.n} ${t}${chome}丁目（${ZONE_NAMES[zn]}）`;
   return `${t}${chome}丁目（${ZONE_NAMES[zn]}）`;
 }

@@ -213,6 +213,7 @@ function addRoads(gb, mk, inst, ci, cj) {
     gb.quad(x - cw, za, x + cw, zb, 0, k === 1 ? COL.asphalt2 : COL.asphalt);
     if (G.WALK_W[k]) { gb.quad(x - hw, za, x - cw, zb, 0.14, COL.walk); gb.quad(x + cw, za, x + hw, zb, 0.14, COL.walk); gb.wall(x - cw, za, x - cw, zb, 0, 0.14, COL.curb); gb.wall(x + cw, zb, x + cw, za, 0, 0.14, COL.curb); }
     roadMarks(mk, k, true, x, za, zb, G.nodeCtrl(i, bj) ? 32 : 0, G.nodeCtrl(i, bj + 1) ? 32 : 0);
+    if (G.isWaterZone(G.zoneAt(i - 1, bj)) && G.isWaterZone(G.zoneAt(i, bj))) bridgeDeck(gb, inst, true, x, L(bj), L(bj + 1), hw);
     roadside(inst, k, true, x, za, zb, i, bj);
   }
   // 横の道路（z = L(j)）
@@ -224,6 +225,7 @@ function addRoads(gb, mk, inst, ci, cj) {
     gb.quad(xa, z - cw, xb, z + cw, 0, k === 1 ? COL.asphalt2 : COL.asphalt);
     if (G.WALK_W[k]) { gb.quad(xa, z - hw, xb, z - cw, 0.14, COL.walk); gb.quad(xa, z + cw, xb, z + hw, 0.14, COL.walk); gb.wall(xb, z - cw, xa, z - cw, 0, 0.14, COL.curb); gb.wall(xa, z + cw, xb, z + cw, 0, 0.14, COL.curb); }
     roadMarks(mk, k, false, z, xa, xb, G.nodeCtrl(bi, j) ? 32 : 0, G.nodeCtrl(bi + 1, j) ? 32 : 0);
+    if (G.isWaterZone(G.zoneAt(bi, j - 1)) && G.isWaterZone(G.zoneAt(bi, j))) bridgeDeck(gb, inst, false, z, L(bi), L(bi + 1), hw);
     roadside(inst, k, false, z, xa, xb, bi, j);
   }
   // 交差点
@@ -279,6 +281,19 @@ function addRoads(gb, mk, inst, ci, cj) {
     }
     if (ctrl === 2) trafficLight(inst, x, z, h);
   }
+}
+// 橋：らんかん・橋げた・橋脚
+function bridgeDeck(gb, inst, vertical, c, a, b, hw) {
+  const len = b - a, mid = (a + b) / 2;
+  for (const sd of [-1, 1]) {
+    const o = c + sd * (hw + 0.15);
+    inst.add('plain', vertical ? o : mid, 0, vertical ? mid : o, vertical ? 0.3 : len, 1.05, vertical ? len : 0.3, 0xe4e2dc);
+    inst.add('plain', vertical ? o : mid, 1.05, vertical ? mid : o, vertical ? 0.4 : len, 0.12, vertical ? len : 0.4, 0xd8603a);
+  }
+  if (vertical) { gb.wall(c - hw - 0.3, a, c - hw - 0.3, b, -1.6, 0, 0x9a9890); gb.wall(c + hw + 0.3, b, c + hw + 0.3, a, -1.6, 0, 0x9a9890); }
+  else { gb.wall(b, c - hw - 0.3, a, c - hw - 0.3, -1.6, 0, 0x9a9890); gb.wall(a, c + hw + 0.3, b, c + hw + 0.3, -1.6, 0, 0x9a9890); }
+  const pz = a + 50;
+  inst.add('plain', vertical ? c : pz, -9, vertical ? pz : c, vertical ? hw * 1.4 : 3, 7.6, vertical ? 3 : hw * 1.4, 0xb8b6ae);
 }
 function roadMarks(mk, k, vertical, c, a, b, ka = 0, kb = 0) {
   const q = (o0, o1, s0, s1, col) => vertical ? mk.quad(c + o0, s0, c + o1, s1, 0.03, col, 0) : mk.quad(s0, c + o0, s1, c + o1, 0.03, col, 0);
@@ -395,7 +410,19 @@ function blockContent(ctx, bi, bj) {
   const bx0 = L(bi), bz0 = L(bj), bx1 = bx0 + P, bz1 = bz0 + P;
   const hkey = bi + ',' + bj;
   // 水
-  if (zn === Z.SEA) return;
+  if (zn === Z.SEA) {
+    // 陸との境目：砂浜はなだらかな波打ちぎわ、それ以外は護岸
+    for (let [di, dj, ax, az, bx, bz] of [[-1, 0, bx0, bz1, bx0, bz0], [1, 0, bx1, bz0, bx1, bz1], [0, -1, bx0, bz0, bx1, bz0], [0, 1, bx1, bz1, bx0, bz1]]) {
+      const nz = G.zoneAt(bi + di, bj + dj); if (G.isWaterZone(nz)) continue;
+      const rk = di < 0 ? G.vRoad(bi, bj) : di > 0 ? G.vRoad(bi + 1, bj) : dj < 0 ? G.hRoad(bj, bi) : G.hRoad(bj + 1, bi);
+      if (rk) { const o = G.ROAD_HALF[rk]; ax -= di * o; bx -= di * o; az -= dj * o; bz -= dj * o; }
+      if (nz === Z.BEACH || nz === Z.CAMP) {
+        const ox = -di * 38, oz = -dj * 38;
+        gb.quad4([[ax, 0.04, az], [bx, 0.04, bz], [bx + ox, -2.4, bz + oz], [ax + ox, -2.4, az + oz]], COL.wetsand);
+      } else gb.wall(ax, az, bx, bz, -3, 0.05, nz === Z.PORT ? 0x7a7a76 : 0x8a8a84);
+    }
+    return;
+  }
   if (zn === Z.RIVER) {
     for (let [di, dj, ax, az, bx, bz] of [[-1, 0, bx0, bz1, bx0, bz0], [1, 0, bx1, bz0, bx1, bz1], [0, -1, bx0, bz0, bx1, bz0], [0, 1, bx1, bz1, bx0, bz1]]) {
       const nz = G.zoneAt(bi + di, bj + dj);
@@ -423,16 +450,21 @@ function blockContent(ctx, bi, bj) {
     return;
   }
   if (zn === Z.BEACH) {
-    const c = G.coastZ((bx0 + bx1) / 2);
-    gb.quad(lr.x0, lr.z0, lr.x1, Math.min(lr.z1, c), 0.05, COL.sand);
-    // 波打ちぎわ（干潟）：海の中へなだらかに
-    if (bz1 > c - 80) {
-      const zz = Math.min(c - 70, bz1);
-      gb.quad(bx0, zz, bx1, Math.min(c, bz1), 0.04, COL.wetsand, 0.03);
-      if (G.zoneAt(bi, bj + 1) === Z.SEA || bz1 >= c) gb.quad4([[bx0, 0.04, Math.min(c, bz1)], [bx1, 0.04, Math.min(c, bz1)], [bx1, -2.2, bz1 + 40], [bx0, -2.2, bz1 + 40]], COL.wetsand);
+    gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.05, COL.sand);
+    // 波打ちぎわ（干潟）：海に面した辺に沿って
+    const sea = [[-1, 0], [1, 0], [0, -1], [0, 1]].filter(([di, dj]) => G.zoneAt(bi + di, bj + dj) === Z.SEA);
+    for (const [di, dj] of sea) {
+      const x0 = di > 0 ? bx1 - 30 : bx0, x1 = di < 0 ? bx0 + 30 : bx1, z0 = dj > 0 ? bz1 - 30 : bz0, z1 = dj < 0 ? bz0 + 30 : bz1;
+      gb.quad(Math.max(x0, lr.x0), Math.max(z0, lr.z0), Math.min(x1, lr.x1), Math.min(z1, lr.z1), 0.06, COL.wetsand, 0.03);
+      // 道路がない海側の辺は、砂浜を端まで
+      const rk = di < 0 ? G.vRoad(bi, bj) : di > 0 ? G.vRoad(bi + 1, bj) : dj < 0 ? G.hRoad(bj, bi) : G.hRoad(bj + 1, bi);
+      if (rk) continue;
+      if (di) gb.quad(di < 0 ? bx0 : lr.x1, lr.z0, di < 0 ? lr.x0 : bx1, lr.z1, 0.05, COL.wetsand);
+      else gb.quad(lr.x0, dj < 0 ? bz0 : lr.z1, lr.x1, dj < 0 ? lr.z0 : bz1, 0.05, COL.wetsand);
     }
     for (let k = 0; k < 5; k++) if (r(k + 10) < 0.6) {
-      const x = lr.x0 + 8 + r(k + 20) * (lr.x1 - lr.x0 - 16), z = lr.z0 + 8 + r(k + 30) * Math.max(4, (Math.min(lr.z1, c - 75) - lr.z0 - 16));
+      const x = lr.x0 + 8 + r(k + 20) * (lr.x1 - lr.x0 - 16), z = lr.z0 + 8 + r(k + 30) * (lr.z1 - lr.z0 - 16);
+      if (G.seaEdgeDist(x, z) < 38) continue;
       inst.add('cyl', x, 0, z, 0.08, 2.4, 0.08, 0xdddddd);
       inst.add('ball', x, 2.4, z, 3.2, 0.9, 3.2, pick([0xff6a5a, 0x3aa0ff, 0xffd23a, 0x5adfa0, 0xff9f2d], r(k + 50)));
     }
@@ -638,21 +670,19 @@ function blockContent(ctx, bi, bj) {
     return;
   }
   if (zn === Z.PORT) {
-    const c = G.coastZ((bx0 + bx1) / 2);
-    if (bz1 > c - 30) {
-      // 岸壁とクレーン、コンテナ
-      gb.wall(bx1, Math.min(bz1, c), bx0, Math.min(bz1, c), -3, 0.1, 0x7a7a76);
-      if (r(1) < 0.5) {
-        const x = (bx0 + bx1) / 2, z = Math.min(bz1, c) - 14;
-        for (const dx of [-6, 6]) for (const dz of [-5, 5]) inst.add('plain', x + dx, 0, z + dz, 1, 30, 1, 0xd84a2a);
-        inst.add('plain', x, 30, z + 6, 14, 3, 50, 0xd84a2a);
-        ctx.col.push({ x0: x - 7, z0: z - 6, x1: x + 7, z1: z + 6, h: 2 });
-      }
+    // 海に面した側に、岸壁とクレーン
+    for (const [di, dj] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      if (G.zoneAt(bi + di, bj + dj) !== Z.SEA || r(1 + di + dj * 3) > 0.55) continue;
+      const ex = di ? (di > 0 ? lr.x1 : lr.x0) : (bx0 + bx1) / 2, ez = dj ? (dj > 0 ? lr.z1 : lr.z0) : (bz0 + bz1) / 2;
+      const x = ex - di * 10, z = ez - dj * 10;
+      for (const dx of [-6, 6]) for (const dz of [-5, 5]) inst.add('plain', x + dx, 0, z + dz, 1, 30, 1, 0xd84a2a);
+      inst.add('plain', x + di * 14, 30, z + dj * 14, di ? 50 : 14, 3, di ? 14 : 50, 0xd84a2a);
+      ctx.col.push({ x0: x - 7, z0: z - 6, x1: x + 7, z1: z + 6, h: 2 });
     }
     for (let k = 0; k < 6; k++) {
       const x0 = lr.x0 + 4 + (k % 3) * (W_ / 3), z0 = lr.z0 + 4 + Math.floor(k / 3) * (D_ / 2.2);
       const x1 = x0 + W_ / 3 - 8, z1 = z0 + D_ / 2.2 - 10;
-      if (!free(x0, z0, x1, z1) || z1 > c - 20) continue;
+      if (!free(x0, z0, x1, z1) || Math.min(G.seaEdgeDist(x0, z0), G.seaEdgeDist(x1, z1), G.seaEdgeDist(x0, z1), G.seaEdgeDist(x1, z0)) < 26) continue;
       if (r(k + 3) < 0.5) {
         addBox(ctx, 'ware', x0, z0, x1, z1, 8 + r(k + 4) * 6, pick([0xc8c4b8, 0xa8b0b8, 0xd8d0c0, 0x8aa0b0], r(k + 5)));
       } else {

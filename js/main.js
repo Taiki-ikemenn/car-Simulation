@@ -117,8 +117,12 @@ function toTitle() {
   if (player) player.visible = false;
   UI.refreshTitle();
 }
+// 島になって海になった場所にいたら、テントの前へ
+const inSea = (x, z) => G.zoneAtPos(x, z) === G.Z.SEA && !G.roadAt(x, z);
 async function startGame(state) {
   GM.setState(state);
+  if (S.pos && inSea(S.pos.x, S.pos.z)) { S.pos = { ...S.pos, x: G.START_POS.x, z: G.START_POS.z, h: G.START_POS.rot, mode: 'walk' }; setTimeout(() => UI.toast('まちが島になったので、テントの前にもどりました', 'gold', 'map'), 2500); }
+  (S.cars || []).forEach((c, k) => { if (c.pos && inSea(c.pos.x, c.pos.z)) c.pos = { x: G.TENT_POS.x + 6 + k * 3, z: G.TENT_POS.z + 1, h: 0 }; });
   document.getElementById('title').classList.add('hidden');
   const fade = document.getElementById('fade'); fade.classList.add('on');
   AU.initAudio(); applySettings();
