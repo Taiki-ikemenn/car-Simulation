@@ -244,17 +244,25 @@ export const BUGS = [
 ];
 add('bug', BUGS.map(b => ({id:'b_'+b.id, n:b.n, ic:'bug', p:b.sell*2, sell:b.sell})));
 
-// ---- 服（コーデ） ----
-const COLORS = [['ホワイト',0xf4f4f0],['ブラック',0x26262a],['ネイビー',0x23345e],['レッド',0xd83a3a],['オレンジ',0xff9f2d],['イエロー',0xf2d23b],['ミント',0x7fd8b8],['スカイ',0x7fbfff],['ピンク',0xf7a6c4],['ラベンダー',0xb9a3e8],['ベージュ',0xd9c4a0],['カーキ',0x7a7a4a],['ブラウン',0x7a4a2a],['グレー',0x8a8a92]];
+// ---- 服（コーデ）：トップス10・ボトムス6・ぼうし5・くつ4 種類 × 20色 = 500種類 ----
+const COLORS = [['ホワイト',0xf4f4f0],['ブラック',0x26262a],['ネイビー',0x23345e],['レッド',0xd83a3a],['オレンジ',0xff9f2d],['イエロー',0xf2d23b],['ミント',0x7fd8b8],['スカイ',0x7fbfff],['ピンク',0xf7a6c4],['ラベンダー',0xb9a3e8],['ベージュ',0xd9c4a0],['カーキ',0x7a7a4a],['ブラウン',0x7a4a2a],['グレー',0x8a8a92],['ワイン',0x7a1f2e],['ターコイズ',0x2ab0b0],['オリーブ',0x6b7a3a],['コーラル',0xff7a6a],['チャコール',0x3a3a40],['クリーム',0xf4ecd0]];
+export const CLOTH_STYLES = {
+  top: [['basic','Tシャツ',1990,'cl_top_'],['hoodie','パーカー',3990,'cl_top2_'],['shirt','シャツ',2990],['polo','ポロシャツ',2490],['sweater','セーター',3490],['jacket','ジャケット',5990],['coat','コート',7990],['tank','タンクトップ',1490],['border','ボーダーT',2290],['cardigan','カーディガン',3290]],
+  bottom: [['basic','パンツ',2990,'cl_bottom_'],['jeans','ジーンズ',3990],['shorts','ショートパンツ',1990],['skirt','スカート',2990],['chino','チノパン',3490],['jogger','ジョガーパンツ',2990]],
+  hat: [['basic','キャップ',1990,'cl_hat_'],['beanie','ニット帽',1490],['hat','ハット',2990],['beret','ベレー帽',2490],['bucket','バケットハット',1990]],
+  shoes: [['basic','スニーカー',4990,'cl_shoes_'],['boots','ブーツ',7990],['sandal','サンダル',1990],['loafer','ローファー',6990]],
+};
 export const CLOTHES = [];
-for (const [slot, label, base] of [['top','Tシャツ',1990],['top2','パーカー',3990],['bottom','パンツ',2990],['hat','キャップ',1990],['shoes','スニーカー',4990]]) {
-  for (const [cn, col] of COLORS) {
-    const id = `cl_${slot}_${col.toString(16)}`;
-    const s = slot === 'top2' ? 'top' : slot;
-    CLOTHES.push({id, n:`${cn}の${label}`, slot:s, col, style: slot === 'top2' ? 'hoodie' : 'basic'});
-    ITEMS[id] = {id, n:`${cn}の${label}`, ic: s==='hat'?'hat':s==='shoes'?'walk':'shirt', p: base, cat:'clothes', slot:s, col, style: slot==='top2'?'hoodie':'basic'};
-  }
+for (const [slot, styles] of Object.entries(CLOTH_STYLES)) for (const [style, label, price, oldPrefix] of styles) for (const [cn, col] of COLORS) {
+  const hex = col.toString(16);
+  const id = oldPrefix ? oldPrefix + hex : `cl_${slot}_${style}_${hex}`;   // 前からある服は同じIDのまま
+  const c = { id, n: `${cn}の${label}`, slot, col, style, label };
+  CLOTHES.push(c);
+  ITEMS[id] = { id, n: c.n, ic: slot === 'hat' ? 'hat' : slot === 'shoes' ? 'walk' : slot === 'bottom' ? 'layers' : 'shirt', p: price, cat: 'clothes', slot, col, style };
 }
+export const clothId = (slot, style, col) => (CLOTHES.find(c => c.slot === slot && c.style === style && c.col === col) || {}).id;
+// 最初から持っている15着
+export const STARTER_CLOTHES = [['top','basic',0xf4f4f0],['top','border',0x23345e],['top','hoodie',0x8a8a92],['top','shirt',0x7fbfff],['bottom','jeans',0x23345e],['bottom','chino',0xd9c4a0],['bottom','shorts',0x7a7a4a],['bottom','basic',0x26262a],['hat','basic',0xd83a3a],['hat','beanie',0x8a8a92],['hat','bucket',0xd9c4a0],['shoes','basic',0xf4f4f0],['shoes','boots',0x7a4a2a],['shoes','sandal',0x26262a],['shoes','basic',0x26262a]];
 
 // ---- 店（チェーンごとに品ぞろえが違います） ----
 // kind: 施設の種類。job: バイトの種類。buy: 売っている物。sell: 買い取る物のカテゴリ
@@ -316,8 +324,9 @@ export const CHAINS = {
   park_shop: {kind:'kiosk', n:'こうえん売店', color:'#9e9d24', sub:'売店', ic:'store', job:'register', wage:1050, buy:['icecream','water','tea','dorayaki','bugnet']},
 };
 // 服屋の品ぞろえ
-CHAINS.cloth_a.buy = CLOTHES.filter((c,i) => c.style==='basic' && (c.slot==='top'||c.slot==='bottom')).map(c=>c.id);
-CHAINS.cloth_b.buy = CLOTHES.filter(c => c.style==='hoodie' || c.slot==='hat' || c.slot==='shoes').map(c=>c.id);
+const A_STYLES = ['basic','shirt','polo','sweater','cardigan','coat','chino','skirt','hat','beret','loafer','sandal'];
+CHAINS.cloth_a.buy = CLOTHES.filter(c => A_STYLES.includes(c.style) && !(c.slot === 'shoes' && c.style === 'basic') && !(c.slot === 'hat' && c.style === 'basic')).map(c=>c.id);
+CHAINS.cloth_b.buy = CLOTHES.filter(c => !CHAINS.cloth_a.buy.includes(c.id)).map(c=>c.id);
 
 // ---- 車 ----
 // spd: 最高速km/h, acc: 0-100加速の目安(秒), fuel: タンクL, eff: 燃費km/L, type: モデル形状

@@ -307,10 +307,23 @@ export function buildPlayer(outfit = {}) {
   const g = new THREE.Group();
   const skin = mat(0xffdcc0, { r: 0.8 }), hairM = mat(outfit.hair ?? 0x3a2a20, { r: 0.75 });
   const topM = mat(outfit.top ?? 0xff9f2d, { r: 0.8 }), botM = mat(outfit.bottom ?? 0x23345e, { r: 0.85 }), shoeM = mat(outfit.shoes ?? 0xf4f4f0, { r: 0.6 });
+  const ts = outfit.style || 'basic', bs = outfit.bottomStyle || 'basic', hs = outfit.hatStyle || 'basic', ss = outfit.shoesStyle || 'basic';
+  const tc = new THREE.Color(outfit.top ?? 0xff9f2d), dark = mat(tc.clone().multiplyScalar(0.72).getHex(), { r: 0.8 });
+  const white = mat(0xf6f6f2, { r: 0.8 });
   const root = new THREE.Group(); g.add(root);
-  const torso = mesh(new THREE.CapsuleGeometry(0.2, 0.28, 6, 14), topM, 0, 0.78, 0, root); torso.scale.set(1.1, 1, 0.8);
-  if (outfit.style === 'hoodie') { const hood = mesh(new THREE.TorusGeometry(0.18, 0.07, 8, 16), topM, 0, 1.02, -0.06, root); hood.rotation.x = Math.PI / 2.3; mesh(box(0.2, 0.1, 0.04), topM, 0, 0.66, 0.16, root); }
+  const long = ts === 'coat';
+  const torso = mesh(new THREE.CapsuleGeometry(long ? 0.22 : 0.2, long ? 0.4 : 0.28, 6, 14), (ts === 'jacket' || ts === 'cardigan') ? white : topM, 0, long ? 0.72 : 0.78, 0, root); torso.scale.set(1.1, 1, 0.8);
+  if (ts === 'hoodie') { const hood = mesh(new THREE.TorusGeometry(0.18, 0.07, 8, 16), topM, 0, 1.02, -0.06, root); hood.rotation.x = Math.PI / 2.3; mesh(box(0.2, 0.1, 0.04), topM, 0, 0.66, 0.16, root); }
+  if (ts === 'shirt' || ts === 'polo') { for (const sx of [-1, 1]) { const c = mesh(box(0.12, 0.05, 0.1), ts === 'shirt' ? white : topM, sx * 0.07, 1.0, 0.11, root); c.rotation.z = sx * 0.5; } if (ts === 'shirt') for (let k = 0; k < 4; k++) mesh(new THREE.SphereGeometry(0.012, 6, 4), white, 0, 0.94 - k * 0.08, 0.175, root); }
+  if (ts === 'sweater') { mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.06, 16), dark, 0, 0.58, 0, root).scale.z = 0.8; mesh(new THREE.TorusGeometry(0.1, 0.025, 6, 14), dark, 0, 1.0, 0, root).rotation.x = Math.PI / 2; }
+  if (ts === 'jacket' || ts === 'cardigan') { for (const sx of [-1, 1]) { const f = mesh(box(0.14, 0.42, 0.06), topM, sx * 0.13, 0.8, 0.13, root); f.rotation.y = sx * 0.25; } mesh(box(0.42, 0.4, 0.1), topM, 0, 0.8, -0.12, root); if (ts === 'jacket') for (const sx of [-1, 1]) { const l = mesh(box(0.05, 0.16, 0.03), dark, sx * 0.08, 0.94, 0.17, root); l.rotation.z = sx * 0.3; } else for (let k = 0; k < 3; k++) mesh(new THREE.SphereGeometry(0.014, 6, 4), dark, 0.07, 0.92 - k * 0.1, 0.17, root); }
+  if (ts === 'coat') { mesh(new THREE.CylinderGeometry(0.22, 0.27, 0.3, 16), topM, 0, 0.42, 0, root).scale.z = 0.8; for (let k = 0; k < 2; k++) for (const sx of [-1, 1]) mesh(new THREE.SphereGeometry(0.016, 6, 4), dark, sx * 0.06, 0.9 - k * 0.14, 0.18, root); mesh(new THREE.TorusGeometry(0.12, 0.035, 6, 14), dark, 0, 1.0, 0, root).rotation.x = Math.PI / 2; }
+  if (ts === 'border') for (let k = 0; k < 4; k++) { const b = mesh(new THREE.CylinderGeometry(0.223, 0.223, 0.035, 16), white, 0, 0.66 + k * 0.09, 0, root); b.scale.z = 0.81; }
+  // ボトムス
+  const skinM = mat(0xffdcc0, { r: 0.8 });
   const hips = mesh(box(0.38, 0.16, 0.26), botM, 0, 0.5, 0, root);
+  if (bs === 'skirt') { const sk = mesh(new THREE.CylinderGeometry(0.19, 0.3, 0.3, 18), botM, 0, 0.4, 0, root); sk.scale.z = 0.85; }
+  if (bs === 'jeans') { const belt = mesh(box(0.39, 0.03, 0.27), mat(0x3a2a1a), 0, 0.57, 0, root); }
   const head = new THREE.Group(); head.position.y = 1.32; root.add(head);
   const hd = mesh(sph(0.3, 24, 18), skin, 0, 0, 0, head); hd.scale.set(1, 1.02, 0.96);
   const hair = mesh(new THREE.SphereGeometry(0.315, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), hairM, 0, 0.02, -0.02, head); hair.rotation.x = -0.25;
@@ -321,16 +334,30 @@ export function buildPlayer(outfit = {}) {
     const c = mesh(new THREE.CircleGeometry(0.045, 12), mat(0xff9fb0, { t: true, o: 0.7 }), s * 0.19, -0.07, 0.25, head); c.rotation.y = s * 0.6;
   }
   const mouth = mesh(new THREE.TorusGeometry(0.03, 0.007, 6, 12, Math.PI), mat(0x7a3a2a), 0, -0.1, 0.28, head); mouth.rotation.z = Math.PI;
-  if (outfit.hat != null) { const cap = mesh(new THREE.SphereGeometry(0.32, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(outfit.hat, { r: 0.7 }), 0, 0.08, 0, head); const brim = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 16, 1, false, -Math.PI / 2, Math.PI), mat(outfit.hat, { r: 0.7 }), 0, 0.08, 0.2, head); brim.rotation.x = 0.1; }
+  if (outfit.hat != null) {
+    const hm = mat(outfit.hat, { r: 0.75 });
+    if (hs === 'beanie') { mesh(new THREE.SphereGeometry(0.325, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), hm, 0, 0.06, 0, head); const band = mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.08, 20), mat(new THREE.Color(outfit.hat).multiplyScalar(0.8).getHex()), 0, 0.08, 0, head); mesh(new THREE.SphereGeometry(0.06, 8, 6), hm, 0, 0.38, 0, head); }
+    else if (hs === 'hat') { mesh(new THREE.CylinderGeometry(0.25, 0.29, 0.22, 20), hm, 0, 0.25, 0, head); mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.025, 24), hm, 0, 0.15, 0, head); mesh(new THREE.CylinderGeometry(0.292, 0.292, 0.05, 20), mat(0x2a2a2a), 0, 0.17, 0, head); }
+    else if (hs === 'beret') { const b = mesh(new THREE.CylinderGeometry(0.3, 0.33, 0.1, 22), hm, 0.04, 0.24, 0, head); b.rotation.z = -0.25; mesh(new THREE.SphereGeometry(0.025, 6, 4), hm, 0.02, 0.32, 0, head); }
+    else if (hs === 'bucket') { mesh(new THREE.CylinderGeometry(0.25, 0.31, 0.2, 20), hm, 0, 0.22, 0, head); mesh(new THREE.CylinderGeometry(0.31, 0.42, 0.08, 22, 1, true), hm, 0, 0.1, 0, head).material.side = THREE.DoubleSide; }
+    else { mesh(new THREE.SphereGeometry(0.32, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), hm, 0, 0.08, 0, head); const brim = mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 16, 1, false, -Math.PI / 2, Math.PI), hm, 0, 0.08, 0.2, head); brim.rotation.x = 0.1; }
+  }
   const arms = [], legs = [];
   for (const s of [-1, 1]) {
     const ap = new THREE.Group(); ap.position.set(s * 0.27, 0.98, 0); root.add(ap);
-    mesh(new THREE.CapsuleGeometry(0.065, 0.26, 4, 8), topM, 0, -0.16, 0, ap);
+    if (ts === 'tank') mesh(new THREE.CapsuleGeometry(0.06, 0.26, 4, 8), skinM, 0, -0.16, 0, ap);
+    else if (ts === 'basic' || ts === 'border' || ts === 'polo') { mesh(new THREE.CapsuleGeometry(0.07, 0.08, 4, 8), topM, 0, -0.07, 0, ap); mesh(new THREE.CapsuleGeometry(0.058, 0.18, 4, 8), skinM, 0, -0.22, 0, ap); }
+    else { mesh(new THREE.CapsuleGeometry(0.068, 0.26, 4, 8), topM, 0, -0.16, 0, ap); if (ts === 'sweater' || ts === 'coat') mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 10), dark, 0, -0.3, 0, ap); }
     mesh(sph(0.065, 10, 8), skin, 0, -0.36, 0, ap);
     arms.push(ap);
     const lp = new THREE.Group(); lp.position.set(s * 0.1, 0.46, 0); root.add(lp);
-    mesh(new THREE.CapsuleGeometry(0.075, 0.24, 4, 8), botM, 0, -0.18, 0, lp);
-    mesh(box(0.13, 0.08, 0.22), shoeM, 0, -0.38, 0.03, lp);
+    if (bs === 'shorts') { mesh(new THREE.CapsuleGeometry(0.08, 0.08, 4, 8), botM, 0, -0.08, 0, lp); mesh(new THREE.CapsuleGeometry(0.06, 0.16, 4, 8), skinM, 0, -0.24, 0, lp); }
+    else if (bs === 'skirt') mesh(new THREE.CapsuleGeometry(0.06, 0.24, 4, 8), skinM, 0, -0.18, 0, lp);
+    else { mesh(new THREE.CapsuleGeometry(0.075, 0.24, 4, 8), botM, 0, -0.18, 0, lp); if (bs === 'jogger') mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 10), mat(new THREE.Color(outfit.bottom ?? 0x23345e).multiplyScalar(0.7).getHex()), 0, -0.31, 0, lp); if (bs === 'jeans') mesh(box(0.01, 0.26, 0.01), mat(0xd8b05a), s * 0.07, -0.18, 0.02, lp); }
+    if (ss === 'boots') { mesh(box(0.14, 0.2, 0.2), shoeM, 0, -0.33, 0.02, lp); mesh(box(0.15, 0.03, 0.23), mat(0x2a2018), 0, -0.42, 0.03, lp); }
+    else if (ss === 'sandal') { mesh(box(0.12, 0.025, 0.22), shoeM, 0, -0.415, 0.03, lp); mesh(box(0.12, 0.04, 0.05), skinM, 0, -0.38, 0.05, lp); mesh(box(0.125, 0.02, 0.02), shoeM, 0, -0.37, 0.06, lp); }
+    else if (ss === 'loafer') { mesh(box(0.12, 0.07, 0.21), shoeM, 0, -0.385, 0.03, lp); mesh(box(0.125, 0.02, 0.22), mat(0x1a1a1a), 0, -0.42, 0.03, lp); }
+    else { mesh(box(0.13, 0.08, 0.22), shoeM, 0, -0.38, 0.03, lp); mesh(box(0.135, 0.025, 0.225), white, 0, -0.415, 0.03, lp); }
     legs.push(lp);
   }
   g.add(blobShadow(0.8, 0.8));

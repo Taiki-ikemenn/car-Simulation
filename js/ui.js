@@ -10,7 +10,7 @@ import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 
-export const APP_VERSION = '2.3.1';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '2.3.2';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -544,14 +544,22 @@ function openCamera() {
 // ---------- コーデ ----------
 function openOutfit() {
   const HAIR = [0x3a2a20, 0x1a1a1a, 0x8a5a3a, 0xd8b070, 0xf4e0b0, 0xc84a3a, 0x7a5ab0, 0x5ab0c8];
+  const SK = { top: 'style', bottom: 'bottomStyle', hat: 'hatStyle', shoes: 'shoesStyle' };
+  let filter = 'all';
   openPanel({ title: 'コーデ', icon: 'shirt', color: '#e84a8a', tabs: [['top', 'トップス', 'shirt'], ['bottom', 'ボトムス', 'layers'], ['hat', 'ぼうし', 'hat'], ['shoes', 'くつ', 'walk'], ['hair', '髪の色', 'palette']], render(b, t, re) {
     const apply = () => { api.rebuildPlayer(); AU.sfx('click'); re(); };
     if (t === 'hair') { b.innerHTML = `<div class="colors">${HAIR.map(c => `<button class="color-dot ${S.outfit.hair === c ? 'on' : ''}" data-c="${c}" style="width:52px;height:52px;background:#${c.toString(16).padStart(6, '0')}"></button>`).join('')}</div>`; bind(b, '[data-c]', (el) => { S.outfit.hair = +el.dataset.c; apply(); }); return; }
     const owned = CLOTHES.filter(c => c.slot === t && S.clothes.includes(c.id));
-    const def = t === 'top' ? [{ id: 'def', n: 'いつものオレンジT', col: 0xff9f2d, style: 'basic' }] : t === 'bottom' ? [{ id: 'def', n: 'いつものネイビーパンツ', col: 0x23345e }] : t === 'shoes' ? [{ id: 'def', n: 'いつもの白スニーカー', col: 0xf4f4f0 }] : [{ id: 'none', n: 'かぶらない', col: null }];
-    const list = [...def, ...owned];
-    b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('info', 16)} 服は「ゆるっとウェア」や「STREET PARADE」で買えます。家の鏡やクローゼットからも着がえられます。</div><div class="grid">${list.map(c => { const on = S.outfit[t] === c.col && (t !== 'top' || (S.outfit.style || 'basic') === (c.style || 'basic')); return `<button class="item" data-id="${c.id}" style="${on ? 'border-color:var(--acc)' : ''}"><div class="row"><div class="ic" style="background:${c.col == null ? '#333' : '#' + c.col.toString(16).padStart(6, '0')}">${icon(t === 'hat' ? 'hat' : t === 'shoes' ? 'walk' : 'shirt', 22)}</div><div class="nm">${esc(c.n)}</div></div>${on ? '<span class="own">着ている</span>' : ''}</button>`; }).join('')}</div>`;
-    bind(b, '[data-id]', (el) => { const c = list.find(x => x.id === el.dataset.id); S.outfit[t] = c.col; if (t === 'top') S.outfit.style = c.style || 'basic'; apply(); });
+    const def = t === 'top' ? [{ id: 'def', n: 'いつものオレンジT', col: 0xff9f2d, style: 'basic', label: 'Tシャツ' }] : t === 'bottom' ? [{ id: 'def', n: 'いつものネイビーパンツ', col: 0x23345e, style: 'basic', label: 'パンツ' }] : t === 'shoes' ? [{ id: 'def', n: 'いつもの白スニーカー', col: 0xf4f4f0, style: 'basic', label: 'スニーカー' }] : [{ id: 'none', n: 'かぶらない', col: null, style: 'basic', label: 'なし' }];
+    const styles = [...new Set(owned.map(c => c.label))];
+    if (filter !== 'all' && !styles.includes(filter)) filter = 'all';
+    const list = [...def, ...owned].filter(c => filter === 'all' || c.label === filter || c.id === 'def' || c.id === 'none');
+    const total = CLOTHES.filter(c => c.slot === t).length;
+    b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('info', 16)} 持っている服 ${owned.length} / ${total}種類（全部で${CLOTHES.length}種類）。服は「ゆるっとウェア」「STREET PARADE」で買えます。家の鏡やクローゼットからも着がえられます。</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"><button class="tab ${filter === 'all' ? 'on' : ''}" data-f="all">すべて</button>${styles.map(st => `<button class="tab ${filter === st ? 'on' : ''}" data-f="${st}">${st}</button>`).join('')}</div>
+      <div class="grid">${list.map(c => { const on = S.outfit[t] === c.col && (S.outfit[SK[t]] || 'basic') === (c.style || 'basic'); return `<button class="item" data-id="${c.id}" style="${on ? 'border-color:var(--acc)' : ''}"><div class="row"><div class="ic" style="background:${c.col == null ? '#333' : '#' + c.col.toString(16).padStart(6, '0')};color:${c.col > 0xaaaaaa ? '#222' : '#fff'}">${icon(t === 'hat' ? 'hat' : t === 'shoes' ? 'walk' : t === 'bottom' ? 'layers' : 'shirt', 22)}</div><div class="nm">${esc(c.n)}</div></div>${on ? '<span class="own">着ている</span>' : ''}</button>`; }).join('')}</div>`;
+    bind(b, '[data-f]', (el) => { filter = el.dataset.f; re(); });
+    bind(b, '[data-id]', (el) => { const c = list.find(x => x.id === el.dataset.id); S.outfit[t] = c.col; S.outfit[SK[t]] = c.style || 'basic'; apply(); });
   } });
 }
 // ---------- フレンド ----------

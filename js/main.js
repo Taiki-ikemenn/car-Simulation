@@ -4,7 +4,7 @@ import * as G from './worldgen.js';
 import * as W from './worldrender.js';
 import * as GM from './game.js';
 import { S } from './game.js';
-import { CARS, CHAINS, HOUSES, ITEMS, CROPS } from './data.js';
+import { CARS, CHAINS, HOUSES, ITEMS, CROPS, STARTER_CLOTHES, clothId } from './data.js';
 import { buildCar, buildPlayer, animateChar, buildTent, labelSprite, buildHeld } from './models.js';
 import { Vehicle, collideWalker } from './vehicle.js';
 import { initNPC, updateNPC, nearestPed, trafficCollide, hideAllNPC, setPedMood } from './npc.js';
@@ -122,6 +122,7 @@ async function startGame(state) {
   await tick();
   // プレイヤー
   if (player && player.parent) player.parent.remove(player);
+  if (!S.starterClothes) { S.starterClothes = true; for (const [slot, style, col] of STARTER_CLOTHES) { const id = clothId(slot, style, col); if (id && !S.clothes.includes(id)) S.clothes.push(id); } setTimeout(() => UI.toast('服を15着もらいました（ウォッチの「コーデ」で着がえられます）', 'gold', 'shirt'), 2600); }
   player = buildPlayer(S.outfit); scene.add(player); attachHands(true);
   cam.fp = false; document.body.classList.remove('fp');
   P.x = S.pos.x; P.z = S.pos.z; P.h = S.pos.h;
