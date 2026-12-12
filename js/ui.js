@@ -38,6 +38,7 @@ export function isBlocking() { return !$('panel').classList.contains('hidden') |
 export function openPanel(cfg) { stack.push(cfg); showPanel(cfg); AU.sfx('open'); }
 function showPanel(cfg) {
   const p = $('panel'); p.classList.remove('hidden');
+  p.querySelector('.panel-box').className = 'panel-box ' + (cfg.cls || '');
   $('panelTitle').textContent = cfg.title;
   $('panelIcon').innerHTML = icon(cfg.icon || 'info', 22);
   $('panelIcon').style.background = cfg.color || 'var(--acc)';
@@ -183,9 +184,9 @@ export function openLogin() {
 
 // ---------- ポーズ ----------
 export function openPause() {
-  openPanel({ title: 'ポーズ', icon: 'pause', render(b) {
+  openPanel({ title: 'ポーズ', icon: 'pause', cls: 'pause-sheet', render(b) {
     const d = GM.dateOf();
-    b.innerHTML = `<div class="grid wide">
+    b.innerHTML = `<div class="pause-list">
       <button class="btn big primary" data-a="resume">${icon('play', 22)} ゲームにもどる</button>
       <button class="btn big" data-a="save">${icon('cloudup', 22)} セーブする</button>
       <button class="btn big" data-a="watch">${icon('watch', 22)} スマートウォッチ</button>

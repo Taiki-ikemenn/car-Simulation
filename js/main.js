@@ -830,7 +830,7 @@ const mm = document.getElementById('mm'), mmc = mm.getContext('2d');
 let mmTick = 0;
 function drawMinimap(x, z) {
   if (++mmTick % 2) return;
-  const rot = S.settings.minimapRotate ? -(curVeh ? curVeh.h : P.h) + Math.PI : 0;
+  const rot = S.settings.minimapRotate ? (curVeh ? curVeh.h : P.h) - Math.PI : 0;
   const scale = curVeh && Math.abs(curVeh.vf) > 15 ? 0.55 : 0.8;
   const marks = [];
   for (const hid of S.houses) { const l = G.HOUSE_LOTS[hid]; if (l) marks.push([l.doorX, l.doorZ, '#3ad68a', 'house', 8]); }
