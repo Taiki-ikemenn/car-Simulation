@@ -18,7 +18,7 @@ export function newGame(name = 'プレイヤー') {
     npc: {}, field: null, jobs: { shifts: 0, earned: 0, deliveries: 0 },
     bills: { kwh: 0, water: 0, gas: 0, history: [], lastMonth: 4 },
     fishLog: {}, bugLog: {}, clamLog: {}, cropLog: {},
-    friends: [], status: '', mailRead: 0,
+    friends: [], status: '', mailRead: 0, hands: { L: null, R: null },
     settings: { quality: 'mid', viewDist: 950, sens: 1, invertY: false, master: 0.8, sfx: 0.8, engine: 0.6, bgm: 0.35, bgmOn: true, hud: 1, topPad: 0, shadows: true, fps: false, minimapRotate: true, autoLights: true, speedUnit: 'kmh', cam: 0, npcCount: 'mid', joySide: 'left', vibrate: true, clock24: true },
     pos: { x: G.START_POS.x, z: G.START_POS.z, h: G.START_POS.rot, mode: 'walk' },
     log: [], achievements: {}, totalEarned: 0, played: 0,

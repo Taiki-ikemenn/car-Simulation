@@ -708,21 +708,49 @@ function openJobs() {
 }
 // ---------- もちもの ----------
 function openBag() {
-  const cats = [['food', '食べ物', 'food'], ['ingredient', '食材', 'kitchen'], ['tool', '道具', 'wrench'], ['seed', '種', 'seed'], ['fish', '魚', 'fish'], ['clam', '貝', 'shell'], ['bug', '虫', 'bug'], ['crop', '作物', 'sprout']];
-  openPanel({ title: 'もちもの', icon: 'bag', tabs: cats, render(b, t, re) {
-    const ids = Object.keys(S.inv).filter(id => ITEMS[id] && ITEMS[id].cat === t);
-    if (!ids.length) { b.innerHTML = `<div class="empty">${icon('box', 40)}何も持っていません</div>`; return; }
-    b.innerHTML = `<div class="grid">${ids.map(id => { const it = ITEMS[id]; const uses = S.uses[id] != null ? `（のこり${S.uses[id]}回）` : '';
+  const cats = [['all', 'すべて', 'grid'], ['food', '食べ物', 'food'], ['ingredient', '食材', 'kitchen'], ['tool', '道具', 'wrench'], ['seed', '種', 'seed'], ['fish', '魚', 'fish'], ['clam', '貝', 'shell'], ['bug', '虫', 'bug'], ['crop', '作物', 'sprout']];
+  const ORDER = cats.map(c => c[0]);
+  openPanel({ title: 'バックパック', icon: 'bag', tabs: cats, render(b, t, re) {
+    const ids = Object.keys(S.inv).filter(id => ITEMS[id] && (t === 'all' || ITEMS[id].cat === t)).sort((a, c) => ORDER.indexOf(ITEMS[a].cat) - ORDER.indexOf(ITEMS[c].cat));
+    // テントは「キャンプ場に張ってある」ことを表示
+    const tentCard = (t === 'all' || t === 'tool') ? itemCard({ name: 'テント', ic: 'tent', own: 'キャンプ場に設置中', desc: `いまは かわらキャンプ場 に張ってあります（最初の家）。テントの入口で「テントに入る」と中に入れます。`, acts: `<button class="btn small primary" data-tent="1">${icon('route', 14)} テントへナビ</button>` }) : '';
+    if (!ids.length && !tentCard) { b.innerHTML = `<div class="empty">${icon('box', 40)}何も持っていません</div>`; return; }
+    const hands = S.hands || {};
+    b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('hand', 16)} 右手：<b>${hands.R ? esc(ITEMS[hands.R]?.n || '') : 'なし'}</b>　左手：<b>${hands.L ? esc(ITEMS[hands.L]?.n || '') : 'なし'}</b>　（画面下の手のボタンからも持ちかえられます）</div><div class="grid">${tentCard}${ids.map(id => { const it = ITEMS[id]; const uses = S.uses[id] != null ? `（のこり${S.uses[id]}回）` : '';
       let acts = '';
-      if (t === 'food') acts = `<button class="btn small primary" data-eat="${id}">食べる</button>`;
+      if (it.cat === 'food') acts = `<button class="btn small primary" data-eat="${id}">食べる</button>`;
       if (id === 'toolkit') acts = `<button class="btn small primary" data-kit="1">車をなおす</button>`;
       if (['novel', 'magazine', 'game_console'].includes(id)) acts = `<button class="btn small primary" data-fun="${id}">使う</button>`;
-      if (!it.nosell) acts += `<button class="btn small" data-drop="${id}">すてる</button>`;
-      return itemCard({ name: it.n, ic: it.ic, own: `${S.inv[id]}こ${uses}`, desc: effectText(it) || (it.sell ? `売値の目安 ${yen(it.sell)}` : ''), acts }); }).join('')}</div>`;
-    bind(b, '[data-eat]', (el) => { const it = GM.eat(el.dataset.eat); if (it) { AU.sfx('eat'); toast(`${it.n} を食べました`, 'good', 'food'); } re(); });
+      acts += `<button class="btn small" data-hold="${id}" data-side="R">右手</button><button class="btn small" data-hold="${id}" data-side="L">左手</button>`;
+      if (!it.nosell) acts += `<button class="btn small" data-drop="${id}">${icon('trash', 14)}</button>`;
+      const held = [hands.R === id ? '右手' : '', hands.L === id ? '左手' : ''].filter(Boolean).join('・');
+      return itemCard({ name: it.n, ic: it.ic, own: `${S.inv[id]}こ${uses}${held ? '・' + held : ''}`, desc: effectText(it) || (it.sell ? `売値の目安 ${yen(it.sell)}` : ''), acts }); }).join('')}</div>`;
+    bind(b, '[data-tent]', () => { const l = G.HOUSE_LOTS.tent; api.setNav(l.doorX, l.doorZ, 'テント'); closePanel(); toast('テントへの道を案内します', 'good', 'tent'); });
+    bind(b, '[data-eat]', (el) => { const it = GM.eat(el.dataset.eat); if (it) { AU.sfx('eat'); toast(`${it.n} を食べました`, 'good', 'food'); } api.attachHands(); re(); });
     bind(b, '[data-kit]', () => { const v = nearCar(10); if (!v) return toast('近くに車がありません', 'bad', 'car'); v.data.cond = Math.min(100, (v.data.cond ?? 100) + 20); GM.take('toolkit'); toast('車を少しなおしました', 'good', 'wrench'); re(); });
     bind(b, '[data-fun]', (el) => { if (el.dataset.fun === 'game_console' && api.sub !== 'interior') return toast('ゲーム機は家の中で遊べます', '', 'gamepad'); api.fastForward(60); S.stats.mood = Math.min(100, S.stats.mood + (el.dataset.fun === 'game_console' ? 18 : 10)); if (el.dataset.fun !== 'game_console') GM.take(el.dataset.fun); toast('楽しい時間をすごした', 'good', 'smile'); re(); });
-    bind(b, '[data-drop]', (el) => { GM.take(el.dataset.drop); AU.sfx('close'); re(); });
+    bind(b, '[data-hold]', (el) => { holdItem(el.dataset.side, el.dataset.hold); re(); });
+    bind(b, '[data-drop]', (el) => { GM.take(el.dataset.drop); AU.sfx('close'); api.attachHands(); re(); });
+  } });
+}
+function holdItem(side, id) {
+  const hands = S.hands || (S.hands = { L: null, R: null });
+  const other = side === 'R' ? 'L' : 'R';
+  if (id && hands[other] === id && (S.inv[id] || 0) < 2) hands[other] = null;   // 1こしかないときは持ちかえ
+  hands[side] = id;
+  api.attachHands(); AU.sfx('click');
+  toast(id ? `${side === 'R' ? '右手' : '左手'}に ${ITEMS[id].n} を持ちました` : `${side === 'R' ? '右手' : '左手'}をあけました`, '', 'hand');
+}
+export function openHand(side) {
+  const name = side === 'R' ? '右手' : '左手';
+  openPanel({ title: `${name}に持つ`, icon: 'hand', tabs: [['tool', '道具', 'wrench'], ['food', '食べ物', 'food'], ['other', 'そのほか', 'box']], render(b, t, re) {
+    const cur = (S.hands || {})[side];
+    const ids = Object.keys(S.inv).filter(id => ITEMS[id] && (t === 'tool' ? ITEMS[id].cat === 'tool' : t === 'food' ? ['food', 'ingredient'].includes(ITEMS[id].cat) : !['tool', 'food', 'ingredient'].includes(ITEMS[id].cat)));
+    b.innerHTML = `<div class="li" style="margin-bottom:10px">${icon(cur ? ITEMS[cur].ic : 'hand', 26)}<div class="grow"><b>いま${name}に持っているもの：${cur ? esc(ITEMS[cur].n) : 'なし'}</b><small>持っている道具は、キャラクターの手に表示されます</small></div>${cur && ITEMS[cur].cat === 'food' ? `<button class="btn small primary" id="hEat">食べる</button>` : ''}${cur ? `<button class="btn small" id="hEmpty">しまう</button>` : ''}</div>
+      <div class="grid">${ids.map(id => itemCard({ name: ITEMS[id].n, ic: ITEMS[id].ic, own: `${S.inv[id]}こ`, desc: effectText(ITEMS[id]), acts: `<button class="btn small ${id === cur ? '' : 'primary'}" data-h="${id}">${id === cur ? '持っています' : '持つ'}</button>` })).join('') || `<div class="note">${t === 'tool' ? '道具を持っていません（ホームセンターなどで買えます）' : 'ありません'}</div>`}</div>`;
+    if ($('hEat')) $('hEat').onclick = () => { const it = GM.eat(cur); if (it) { AU.sfx('eat'); toast(`${it.n} を食べました`, 'good', 'food'); } api.attachHands(); re(); };
+    if ($('hEmpty')) $('hEmpty').onclick = () => { holdItem(side, null); re(); };
+    bind(b, '[data-h]', (el) => { holdItem(side, el.dataset.h); closePanel(); });
   } });
 }
 // ---------- 車庫 ----------

@@ -5,7 +5,7 @@ import * as W from './worldrender.js';
 import * as GM from './game.js';
 import { S } from './game.js';
 import { CARS, CHAINS, HOUSES, ITEMS, CROPS } from './data.js';
-import { buildCar, buildPlayer, animateChar, buildTent, labelSprite } from './models.js';
+import { buildCar, buildPlayer, animateChar, buildTent, labelSprite, buildHeld } from './models.js';
 import { Vehicle, collideWalker } from './vehicle.js';
 import { initNPC, updateNPC, nearestPed, trafficCollide, hideAllNPC, setPedMood } from './npc.js';
 import { input, initInput, pollInput, consume, resetInputFrame, setSensitivity } from './input.js';
@@ -122,7 +122,8 @@ async function startGame(state) {
   await tick();
   // プレイヤー
   if (player && player.parent) player.parent.remove(player);
-  player = buildPlayer(S.outfit); scene.add(player);
+  player = buildPlayer(S.outfit); scene.add(player); attachHands(true);
+  cam.fp = false; document.body.classList.remove('fp');
   P.x = S.pos.x; P.z = S.pos.z; P.h = S.pos.h;
   // 車
   for (const v of vehicles.values()) scene.remove(v.model);
@@ -182,7 +183,7 @@ function exitCar() {
   let nx = v.x + side[0] * (v.wid / 2 + 0.8), nz = v.z + side[1] * (v.wid / 2 + 0.8);
   const r = collideWalker(nx, nz); P.x = r.x; P.z = r.z; P.h = v.h;
   v.data.pos = { x: v.x, z: v.z, h: v.h };
-  curVeh = null; sub = 'walk'; player.visible = true;
+  curVeh = null; sub = 'walk'; player.visible = !cam.fp; if (cam.mode === 2) { cam.mode = 0; }
   player.position.set(P.x, 0, P.z); player.rotation.set(0, P.h, 0);
   document.getElementById('driveBtns').classList.add('hidden'); document.getElementById('walkBtns').classList.remove('hidden'); document.getElementById('speedo').classList.add('hidden'); document.body.classList.remove('driving');
   AU.engine(false); AU.sfx('door'); headL.intensity = 0;
@@ -404,6 +405,7 @@ function handleButtons() {
   if (consume('watch')) UI.openWatch();
   if (consume('bag')) UI.openApp('bag');
   if (consume('photo')) UI.openApp('camera');
+  if (consume('fp')) toggleFP();
 }
 function render() {
   if (interior.active) renderer.render(interior.scene, camera);
@@ -576,14 +578,14 @@ function updateWalk(dt) {
   let mx = input.mx, my = input.my;
   if (busy) { mx = 0; my = 0; }
   // カメラ
-  if (Math.abs(input.camDX) + Math.abs(input.camDY) > 0) { cam.yaw -= input.camDX * 0.006 * S.settings.sens; cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.camDY * 0.004 * (S.settings.invertY ? -1 : 1), -0.1, 1.25); }
+  if (Math.abs(input.camDX) + Math.abs(input.camDY) > 0) { cam.yaw -= input.camDX * 0.006 * S.settings.sens; if (cam.fp) cam.fpPitch = THREE.MathUtils.clamp((cam.fpPitch || 0) - input.camDY * 0.004 * (S.settings.invertY ? -1 : 1), -1.2, 1.2); else cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.camDY * 0.004 * (S.settings.invertY ? -1 : 1), -0.1, 1.25); }
   cam.dist = THREE.MathUtils.clamp(cam.dist + input.zoom, 2.5, 16);
   const mag = Math.min(1, Math.hypot(mx, my));
   const tired = S.stats.hunger < 5 || S.stats.sleep > 95;
   const run = input.run && !tired;
   let spd = 0;
   if (mag > 0.1) {
-    const ang = Math.atan2(mx, my) + cam.yaw + Math.PI;  // カメラから見た向き
+    const ang = Math.atan2(-mx, -my) + cam.yaw + Math.PI;  // カメラから見た向き（上＝前、右＝右）
     spd = (run ? 5.2 : 2.1) * mag;
     let dh = ang - P.h; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
     P.h += dh * Math.min(1, dt * 10);
@@ -594,8 +596,11 @@ function updateWalk(dt) {
     if (tentModel) { const dx = P.x - G.TENT_POS.x, dz = P.z - G.TENT_POS.z; if (Math.abs(dx) < 1.7 && Math.abs(dz) < 1.7) { if (Math.abs(dx) > Math.abs(dz)) P.x = G.TENT_POS.x + Math.sign(dx) * 1.7; else P.z = G.TENT_POS.z + Math.sign(dz) * 1.7; } }
   }
   P.speed = spd;
+  if (cam.fp && !busy) P.h = cam.yaw + Math.PI;
   player.position.set(P.x, 0, P.z); player.rotation.set(0, P.h, 0);
   playerAnimUpdate(dt, spd);
+  player.visible = !cam.fp;
+  if (cam.fp) { fpCamera(P.x, P.z, 1.5); if (busy) { if (consume('act')) ACT.activityPress(); showPrompt(null); showPrompt2(null); return; } walkPrompts(); return; }
   // カメラ（三人称）
   const yaw = cam.yaw;
   const tx = P.x + Math.sin(yaw) * cam.dist * Math.cos(cam.pitch), tz = P.z + Math.cos(yaw) * cam.dist * Math.cos(cam.pitch);
@@ -619,6 +624,41 @@ function playerAnimUpdate(dt, spd) {
   const fishing = ACT.act.mode === 'fish';
   animateChar(player, spd, dt, fishing ? -1.1 : 0);
 }
+function fpCamera(x, z, eye) {
+  const yaw = cam.yaw + Math.PI, pit = cam.fpPitch || 0;
+  camera.position.set(x + Math.sin(yaw) * 0.12, eye, z + Math.cos(yaw) * 0.12);
+  camera.lookAt(x + Math.sin(yaw) * Math.cos(pit) * 10, eye + Math.sin(pit) * 10, z + Math.cos(yaw) * Math.cos(pit) * 10);
+  if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
+}
+function toggleFP() {
+  if (sub === 'drive' && curVeh) { cam.mode = cam.mode === 2 ? 0 : 2; cam.fp = cam.mode === 2; }
+  else { cam.fp = !cam.fp; cam.fpPitch = 0; if (!cam.fp) { player.visible = true; camera.fov = 60; camera.updateProjectionMatrix(); } else cam.yaw = (sub === 'interior' ? P.ih : P.h) + Math.PI; }
+  document.body.classList.toggle('fp', !!cam.fp);
+  document.getElementById('fpLabel').textContent = cam.fp ? '三人称' : '一人称';
+  AU.sfx('click');
+  UI.toast(cam.fp ? '一人称の視点にしました' : '三人称の視点にしました', '', 'eye');
+}
+// ---------- 手に持つもの ----------
+let heldNow = { L: undefined, R: undefined };
+function attachHands(force) {
+  if (!player || !S) return;
+  const hands = S.hands || (S.hands = { L: null, R: null });
+  for (const side of ['L', 'R']) {
+    if (hands[side] && !GM.has(hands[side])) hands[side] = null;
+    if (!force && heldNow[side] === hands[side]) continue;
+    heldNow[side] = hands[side];
+    const arm = player.userData.arms[side === 'R' ? 0 : 1];
+    const old = arm.getObjectByName('held'); if (old) arm.remove(old);
+    const id = hands[side];
+    const btn = document.getElementById(side === 'R' ? 'handR' : 'handL');
+    if (id) {
+      const h = buildHeld(id, ITEMS[id]); h.name = 'held'; h.position.set(0, -0.38, 0.04); arm.add(h);
+      btn.classList.add('full'); btn.querySelector('.hic').innerHTML = icon(ITEMS[id].ic, 24); btn.querySelector('small').textContent = ITEMS[id].n.replace(/（.*）/, '');
+    } else { btn.classList.remove('full'); btn.querySelector('.hic').innerHTML = icon('hand', 22); btn.querySelector('small').textContent = side === 'R' ? '右手' : '左手'; }
+  }
+}
+document.getElementById('handL').onclick = () => { if (mode === 'play') UI.openHand('L'); };
+document.getElementById('handR').onclick = () => { if (mode === 'play') UI.openHand('R'); };
 // 歩いているときにできること
 function walkPrompts() {
   let p1 = null, p2 = null;
@@ -677,22 +717,25 @@ function showPrompt2(text, fn) {
 let editState = { def: null, sel: null, rot: 0 };
 function updateInterior(dt) {
   let mx = input.mx, my = input.my;
-  if (Math.abs(input.camDX) + Math.abs(input.camDY) > 0) { cam.yaw -= input.camDX * 0.006 * S.settings.sens; cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.camDY * 0.004, 0.15, 1.3); }
+  if (Math.abs(input.camDX) + Math.abs(input.camDY) > 0) { cam.yaw -= input.camDX * 0.006 * S.settings.sens; if (cam.fp) cam.fpPitch = THREE.MathUtils.clamp((cam.fpPitch || 0) - input.camDY * 0.004 * (S.settings.invertY ? -1 : 1), -1.2, 1.2); else cam.pitch = THREE.MathUtils.clamp(cam.pitch + input.camDY * 0.004, 0.15, 1.3); }
   const mag = Math.min(1, Math.hypot(mx, my)); let spd = 0;
   if (mag > 0.1) {
-    const ang = Math.atan2(mx, my) + cam.yaw + Math.PI;
+    const ang = Math.atan2(-mx, -my) + cam.yaw + Math.PI;
     spd = 1.8 * mag;
     let dh = ang - P.ih; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
     P.ih += dh * Math.min(1, dt * 10);
     [P.ix, P.iz] = roomCollide(P.ix + Math.sin(ang) * spd * dt, P.iz + Math.cos(ang) * spd * dt);
   }
+  if (cam.fp) P.ih = cam.yaw + Math.PI;
   player.position.set(P.ix, 0, P.iz); player.rotation.set(0, P.ih, 0);
   animateChar(player, spd, dt);
+  player.visible = !cam.fp;
   const dist = Math.min(interior.kind === 'tent' ? 3.2 : 5.5, Math.max(interior.w, interior.d) * 0.6);
   const ch = interior.h || 2.5;
   tmpV.set(P.ix + Math.sin(cam.yaw) * dist * Math.cos(cam.pitch), Math.min(ch - 0.15, 1.4 + dist * Math.sin(cam.pitch)), P.iz + Math.cos(cam.yaw) * dist * Math.cos(cam.pitch));
   tmpV.x = THREE.MathUtils.clamp(tmpV.x, -interior.w / 2 + 0.2, interior.w / 2 - 0.2); tmpV.z = THREE.MathUtils.clamp(tmpV.z, -interior.d / 2 + 0.2, interior.d / 2 - 0.2);
-  camera.position.lerp(tmpV, Math.min(1, dt * 8)); camera.lookAt(P.ix, 1.0, P.iz);
+  if (cam.fp) fpCamera(P.ix, P.iz, Math.min(1.5, (interior.h || 2.5) - 0.3));
+  else { camera.position.lerp(tmpV, Math.min(1, dt * 8)); camera.lookAt(P.ix, 1.0, P.iz); }
   // 配置モード
   if (sub === 'interior' && interior.editing) {
     const g = interior.ghost;
@@ -757,6 +800,7 @@ function initEditButtons() {
 // ---------- HUD ----------
 let lastMoney = null;
 function updateHUD(d, weather) {
+  attachHands();
   const s = S.stats;
   document.getElementById('hMoney').textContent = GM.yen(S.money);
   if (lastMoney !== null && S.money > lastMoney) { const c = document.getElementById('hMoneyCard'); c.classList.remove('up'); void c.offsetWidth; c.classList.add('up'); }
@@ -853,7 +897,8 @@ const api = {
   startDelivery, cancelDelivery,
   setNav, clearNav,
   takePhoto, rebuildHouseMarks,
-  rebuildPlayer: () => { const vis = player.visible; const parent = player.parent; parent.remove(player); player = buildPlayer(S.outfit); parent.add(player); player.visible = vis; },
+  rebuildPlayer: () => { const vis = player.visible; const parent = player.parent; parent.remove(player); player = buildPlayer(S.outfit); parent.add(player); player.visible = vis; attachHands(true); },
+  attachHands: () => attachHands(true),
   rebuildField: () => ACT.rebuildField(), plant: (tt, seed) => ACT.plant(tt, seed), chooseSeed: (tt) => UI.chooseSeed(tt),
   useDevice, saveDevices, applyState,
   setPaused: (p) => { paused = p; },

@@ -392,3 +392,42 @@ export function buildTent(color = 0xff9f2d) {
   for (const s of [-1, 1]) { const r = mesh(new THREE.CylinderGeometry(0.01, 0.01, 2.2), mat(0xdddddd), s * 2.1, 0.9, 1.9, g); r.rotation.z = s * 0.7; }
   return g;
 }
+
+// ---------- 手に持つもの ----------
+// 戻り値の group は「手」の位置が原点。tool=true は前に向けて持つ長い道具
+export function buildHeld(id, it) {
+  const g = new THREE.Group(); const inner = new THREE.Group(); g.add(inner);
+  const wood = mat(0x9a6a3a, { r: 0.8 }), metal = mat(0xb8bcc2, { m: 0.8, r: 0.3 });
+  const M = (geo, m, x = 0, y = 0, z = 0) => mesh(geo, m, x, y, z, inner);
+  const stick = (len, r = 0.018, m = wood) => M(new THREE.CylinderGeometry(r, r, len, 6), m, 0, len / 2 - 0.12, 0);
+  let tool = true;
+  switch (id) {
+    case 'fishing_set': { M(new THREE.CylinderGeometry(0.006, 0.02, 1.9, 6), mat(0x2a2a2e, { r: 0.4 }), 0, 0.8, 0); const reel = M(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 12), metal, 0.05, 0.05, 0); reel.rotation.z = Math.PI / 2; M(new THREE.CylinderGeometry(0.025, 0.025, 0.25, 8), mat(0x3a2a20), 0, -0.02, 0); break; }
+    case 'bugnet': { stick(1.2); const ring = M(new THREE.TorusGeometry(0.2, 0.012, 6, 20), metal, 0, 1.28, 0); const net = M(new THREE.ConeGeometry(0.2, 0.4, 14, 1, true), mat(0xf4f4f0, { t: true, o: 0.6, side: THREE.DoubleSide }), 0, 1.28, -0.2); net.rotation.x = -Math.PI / 2; break; }
+    case 'hoe': { stick(1.15); M(new THREE.BoxGeometry(0.22, 0.05, 0.16), metal, 0, 1.05, 0.07); break; }
+    case 'shovel': { stick(0.85); M(new THREE.BoxGeometry(0.2, 0.28, 0.025), metal, 0, 0.9, 0); M(new THREE.BoxGeometry(0.16, 0.03, 0.03), wood, 0, -0.1, 0); break; }
+    case 'rake': { stick(0.6); M(new THREE.BoxGeometry(0.22, 0.03, 0.03), metal, 0, 0.5, 0); for (let k = 0; k < 6; k++) M(new THREE.BoxGeometry(0.012, 0.012, 0.08), metal, -0.1 + k * 0.04, 0.5, 0.04); break; }
+    case 'umbrella': { tool = false; M(new THREE.CylinderGeometry(0.012, 0.012, 1.0, 6), metal, 0, 0.45, 0); const d = M(new THREE.SphereGeometry(0.55, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat(0xf4f8ff, { t: true, o: 0.7, side: THREE.DoubleSide }), 0, 0.85, 0); break; }
+    case 'can': tool = false; M(new THREE.CylinderGeometry(0.09, 0.1, 0.18, 14), mat(0x3aa85a, { r: 0.5 }), 0, -0.12, 0.05); { const sp = M(new THREE.CylinderGeometry(0.012, 0.02, 0.22, 6), mat(0x3aa85a), 0, -0.08, 0.2); sp.rotation.x = 1.0; } break;
+    case 'bucket': tool = false; M(new THREE.CylinderGeometry(0.12, 0.09, 0.2, 14, 1, true), mat(0x3a8ad8, { side: THREE.DoubleSide }), 0, -0.16, 0); break;
+    case 'lantern': case 'sp_lantern': tool = false; M(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 10), mat(0xfff2c8, { e: 0xffd27a, ei: 1.5 }), 0, -0.12, 0); M(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 10), mat(0x2a2a2a), 0, -0.04, 0); break;
+    default: {
+      tool = false;
+      const cat = it ? it.cat : '';
+      if (cat === 'fish') { const f = M(new THREE.SphereGeometry(0.09, 10, 8), mat(0x7a9ab0, { m: 0.4, r: 0.3 }), 0, -0.1, 0.05); f.scale.set(0.5, 0.6, 1.8); M(new THREE.ConeGeometry(0.06, 0.08, 4), mat(0x7a9ab0), 0, -0.1, -0.13).rotation.x = Math.PI / 2; }
+      else if (cat === 'bug') { const b = M(new THREE.SphereGeometry(0.05, 8, 6), mat(0x4a2a12), 0, -0.08, 0.05); b.scale.set(1, 0.6, 1.4); }
+      else if (cat === 'clam') { const c = M(new THREE.SphereGeometry(0.05, 8, 6), mat(0xd8c8a8), 0, -0.08, 0.04); c.scale.set(1.2, 0.5, 1); }
+      else if (it && it.ic === 'onigiri') { const o = M(new THREE.ConeGeometry(0.08, 0.12, 3), mat(0xffffff), 0, -0.1, 0.06); o.rotation.x = Math.PI / 2; o.rotation.y = Math.PI; M(new THREE.BoxGeometry(0.1, 0.05, 0.012), mat(0x1a2a1a), 0, -0.12, 0.13); }
+      else if (it && (it.ic === 'bottle' || it.ic === 'coffee' || it.ic === 'drop')) { M(new THREE.CylinderGeometry(0.035, 0.035, 0.18, 10), mat(it.ic === 'coffee' ? 0xc89a6a : 0x9ad8f0, { r: 0.2 }), 0, -0.1, 0.04); M(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 8), mat(0xffffff), 0, 0.0, 0.04); }
+      else if (it && (it.ic === 'bento' || it.ic === 'bread' || it.ic === 'food')) M(new THREE.BoxGeometry(0.16, 0.05, 0.12), mat(it.ic === 'bento' ? 0x2a2a2a : 0xe8b26a), 0, -0.1, 0.05);
+      else if (it && it.ic === 'apple') M(new THREE.SphereGeometry(0.06, 10, 8), mat(0xd83a3a), 0, -0.1, 0.05);
+      else if (it && it.ic === 'book') M(new THREE.BoxGeometry(0.13, 0.18, 0.03), mat(0x3a6ac8), 0, -0.12, 0.05);
+      else if (it && it.ic === 'flower') { M(new THREE.ConeGeometry(0.08, 0.2, 8), mat(0xf4f0e0), 0, -0.05, 0.05); M(new THREE.SphereGeometry(0.07, 8, 6), mat(0xff6a9a), 0, 0.08, 0.05); }
+      else M(new THREE.BoxGeometry(0.1, 0.1, 0.1), mat(0xff9f2d, { r: 0.6 }), 0, -0.1, 0.05);
+    }
+  }
+  // 長い道具は前に向けて持つ
+  if (tool) inner.rotation.x = 1.15;
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}

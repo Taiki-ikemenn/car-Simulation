@@ -10,7 +10,7 @@ const keys = new Set();
 const touchBtns = new Map();   // id -> pressed
 export function press(name) { input.pressed.add(name); }
 export function consume(name) { const h = input.pressed.has(name); input.pressed.delete(name); return h; }
-const KEYMAP = { KeyE: 'act', Enter: 'act', KeyF: 'enter', KeyH: 'horn', KeyC: 'cam', KeyL: 'lights', KeyM: 'map', Escape: 'pause', KeyP: 'pause', Tab: 'watch', KeyQ: 'watch', KeyR: 'gear', KeyB: 'shop', KeyI: 'bag', KeyK: 'photo' };
+const KEYMAP = { KeyE: 'act', Enter: 'act', KeyF: 'enter', KeyH: 'horn', KeyC: 'cam', KeyL: 'lights', KeyM: 'map', Escape: 'pause', KeyP: 'pause', Tab: 'watch', KeyQ: 'watch', KeyR: 'gear', KeyB: 'shop', KeyI: 'bag', KeyK: 'photo', KeyV: 'fp' };
 
 export function initInput(canvas) {
   window.addEventListener('keydown', (e) => {
@@ -98,7 +98,7 @@ export function pollInput() {
     gas = Math.max(gas, bv(7), b(0) ? 1 : 0); brake = Math.max(brake, bv(6), b(1) && false ? 1 : 0);
     if (b(5)) hand = true; if (b(4)) run = true;
     const edge = (i, name) => { const now = b(i); if (now && !padPrev[p.index + '_' + i]) press(name); padPrev[p.index + '_' + i] = now; };
-    edge(1, 'act'); edge(3, 'enter'); edge(2, 'horn'); edge(9, 'pause'); edge(8, 'watch'); edge(12, 'cam'); edge(13, 'lights'); edge(14, 'map'); edge(15, 'gear'); edge(10, 'cam');
+    edge(1, 'act'); edge(3, 'enter'); edge(2, 'horn'); edge(9, 'pause'); edge(8, 'watch'); edge(12, 'cam'); edge(13, 'lights'); edge(14, 'map'); edge(15, 'gear'); edge(10, 'cam'); edge(11, 'fp');
   }
   input.mx = mx; input.my = my; input.gas = gas; input.brake = brake; input.hand = hand; input.run = run;
 }
