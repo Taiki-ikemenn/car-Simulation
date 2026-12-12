@@ -10,7 +10,7 @@ import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 
-export const APP_VERSION = '3.2.1';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.2.2';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -750,7 +750,6 @@ function openBag() {
       if (id === 'origami') acts = `<button class="btn small primary" data-ori="1">折る</button>`;
       else if (['novel', 'magazine', 'game_console'].includes(id)) acts = `<button class="btn small primary" data-fun="${id}">使う</button>`;
       acts += `<button class="btn small" data-hold="${id}" data-side="R">右手</button><button class="btn small" data-hold="${id}" data-side="L">左手</button>`;
-      if (!it.nosell) acts += `<button class="btn small" data-drop="${id}">${icon('trash', 14)}</button>`;
       const held = [hands.R === id ? '右手' : '', hands.L === id ? '左手' : ''].filter(Boolean).join('・');
       return itemCard({ name: it.n, ic: it.ic, own: `${S.inv[id]}こ${uses}${held ? '・' + held : ''}`, desc: effectText(it) || (it.sell ? `売値の目安 ${yen(it.sell)}` : ''), acts }); }).join('')}</div>`;
     bind(b, '[data-grill]', (el) => {
@@ -763,7 +762,6 @@ function openBag() {
     bind(b, '[data-fun]', (el) => { if (el.dataset.fun === 'game_console' && api.sub !== 'interior') return toast('ゲーム機は家の中で遊べます', '', 'gamepad'); api.fastForward(60); S.stats.mood = Math.min(100, S.stats.mood + (el.dataset.fun === 'game_console' ? 18 : 10)); if (el.dataset.fun !== 'game_console') GM.take(el.dataset.fun); toast('楽しい時間をすごした', 'good', 'smile'); re(); });
     bind(b, '[data-ori]', () => openOrigami());
     bind(b, '[data-hold]', (el) => { holdItem(el.dataset.side, el.dataset.hold); re(); });
-    bind(b, '[data-drop]', (el) => { GM.take(el.dataset.drop); AU.sfx('close'); api.attachHands(); re(); });
   } });
 }
 function holdItem(side, id) {
