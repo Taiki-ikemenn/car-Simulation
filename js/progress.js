@@ -1,6 +1,6 @@
 // 毎日の目標と成長：デイリーミッション・レベル・ログインボーナス・バイトの昇進・図鑑のごほうび・新聞
 import * as GM from './game.js';
-import { ITEMS, FISH, BUGS, CLAMS, FORAGE, CROPS, CHAINS } from './data.js';
+import { ITEMS, FISH, BUGS, CLAMS, FORAGE, CROPS, CHAINS, ANIMALS } from './data.js';
 
 const S = () => GM.S;
 let notify = () => {}, onLevel = () => {};
@@ -18,6 +18,11 @@ export const FEATURES = [
   ['friendMail', 'なかよしの手紙', '仲良くなった人から、ときどきポストに手紙がとどく'],
   ['birthday', '誕生日のおいわい', '自分の誕生日にケーキとプレゼントがとどく'],
   ['pet', 'ペットを表示する', 'オフにするとペットがついてこなくなります（データは残ります）'],
+  ['sales', '週替わりセール', '毎週3つのお店が10〜30%オフ'],
+  ['tour', '週末の大会', '土曜は釣り大会、日曜は虫取り大会（9時〜16時）'],
+  ['animals', '生きもの', 'シカ・タヌキ・イルカなどが出てくる。写真をとると図鑑に入る'],
+  ['sky', '空のできごと', '月・流れ星・虹・オーロラ・台風のゆれ'],
+  ['decor', '季節のかざりと花火', 'ハロウィン・クリスマス・お正月・夏祭りのかざり、夏の花火'],
 ];
 export function feat(k) { const f = S().settings.feat ||= {}; return f[k] !== false; }
 export function setFeat(k, v) { (S().settings.feat ||= {})[k] = !!v; }
@@ -117,10 +122,10 @@ export function rankOf(chain) { const n = P().jobsBy[chain] || 0, fast = P().lvl
 export function wageOf(chain) { const c = CHAINS[chain]; return Math.round((c?.wage || 1000) * rankOf(chain).mult / 10) * 10; }
 
 // ---------- 図鑑のごほうび ----------
-export const DEX = [['fish', '魚', 'fishLog', FISH], ['bug', '虫', 'bugLog', BUGS], ['clam', '貝', 'clamLog', CLAMS], ['crop', '野菜・くだもの', 'cropLog', Object.values(CROPS)]];
+export const DEX = [['fish', '魚', 'fishLog', FISH], ['bug', '虫', 'bugLog', BUGS], ['clam', '貝', 'clamLog', CLAMS], ['crop', '野菜・くだもの', 'cropLog', Object.values(CROPS)], ['animal', '生きもの', 'animalLog', ANIMALS]];
 const DEX_STEPS = [[3, 500], [10, 2000], [20, 5000], [9999, 15000]];
 export function dexStatus() {
-  return DEX.map(([k, n, log, list]) => { const got = Object.keys(S()[log] || {}).length, total = list.length; const steps = DEX_STEPS.map(([c, m]) => ({ c: Math.min(c, total), m, done: !!(P().dex[k] || {})[Math.min(c, total)] })); return { k, n, got, total, steps }; });
+  return DEX.map(([k, n, log, list]) => { const got = Object.keys(S()[log] || {}).length, total = list.length; const steps = []; for (const [c, m] of DEX_STEPS) { const cc = Math.min(c, total); const ex = steps.find(x => x.c === cc); if (ex) ex.m = Math.max(ex.m, m); else steps.push({ c: cc, m, done: !!(P().dex[k] || {})[cc] }); } return { k, n, got, total, steps }; });
 }
 function checkDex() {
   for (const d of dexStatus()) for (const st of d.steps) if (!st.done && d.got >= st.c) {
@@ -151,6 +156,9 @@ let lastIsland = null;
 GM.onEvent((ev, d) => {
   const p = P();
   switch (ev) {
+    case 'animal': if (d.first) addXp(25, '生きもの図鑑'); checkDex(); break;
+    case 'shootingStar': case 'rainbow': case 'aurora': addXp(15); break;
+    case 'tour': addXp(d.rank === 1 ? 120 : 50, '大会'); break;
     case 'catch': addXp(d.kind === 'forage' ? XP.forage : XP.catch); bump('catch', d.kind); checkDex(); break;
     case 'sell': addXp(Math.min(30, Math.round(d.money / 100))); bump('sellMoney', null, d.money); break;
     case 'job': p.jobsBy[d.chain] = (p.jobsBy[d.chain] || 0) + 1; addXp(XP.job, 'バイト'); bump('job');

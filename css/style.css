@@ -464,3 +464,7 @@ body.seccam #hud, body.seccam #actUI, body.seccam #editUI, body.seccam #vignette
 .diary p.muted { opacity: .55; }
 .diary textarea { width: 100%; box-sizing: border-box; border: 1px solid #d8c8b0; border-radius: 8px; background: #fffdf6; color: #3a2e22; padding: 6px; font: inherit; font-size: 13px; }
 .li select { background: rgba(255,255,255,.08); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
+#rain.storm { background-image: repeating-linear-gradient(120deg, transparent 0 10px, rgba(200, 220, 255, 0.3) 10px 12px); animation-duration: .25s !important; }
+#snow { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 2s; background-image: radial-gradient(2px 2px at 20% 30%, #fff, transparent), radial-gradient(3px 3px at 60% 10%, #fff, transparent), radial-gradient(2px 2px at 80% 60%, #fff, transparent), radial-gradient(2.5px 2.5px at 35% 80%, #fff, transparent), radial-gradient(2px 2px at 90% 25%, #fff, transparent); background-size: 220px 220px; animation: snowfall 6s linear infinite; }
+@keyframes snowfall { from { background-position: 0 0; } to { background-position: 40px 440px; } }
+body.seccam #snow { visibility: hidden; }

@@ -54,7 +54,12 @@ export function outsideTemp(dt = dateOf()) {
   return base + Math.sin((dt.hour - 9) / 24 * Math.PI * 2) * 4;
 }
 // 天気（日ごとに決まる）
+// 月（30日でひとまわり）と台風
+export function moonPhase(day = dateOf().day) { return ((day + 7) % 30) / 30; }
+export function fullMoonNight(dt = dateOf()) { return Math.abs(moonPhase(dt.day) - 0.5) < 0.034 && (dt.h >= 19 || dt.h < 5); }
+export function isTyphoon(dt = dateOf()) { return (dt.mo === 8 || dt.mo === 9) && G.hash(dt.day, 31, 97) < 0.07; }
 export function weatherOf(dt = dateOf()) {
+  if (isTyphoon(dt)) return 'rain';
   const r = G.hash(dt.day, 7, 99);
   const rainy = dt.mo === 6 ? 0.45 : dt.mo === 9 ? 0.3 : 0.16;
   const hr = G.hash(dt.day, Math.floor(dt.hour / 6), 98);
@@ -120,9 +125,12 @@ export function priceOf(chainId, itemId) {
   if (c && c.disc) p *= c.disc;
   if (c && c.prem) p *= c.prem;
   const ev = activeEvents();
+  p = priceHook(chainId, p);
   for (const e of ev) { if (e.sale && c && c.kind === 'super') p *= e.sale; if (e.convSale && c && c.kind === 'conv') p *= e.convSale; if (e.m === 2 && itemId === 'choco') p *= 0.5; }
   return Math.max(1, Math.round(p));
 }
+let priceHook = (c, p) => p;
+export function setPriceHook(f) { priceHook = f; }
 export function shopItems(chainId) { const c = CHAINS[chainId]; return (c.buy || []).filter(id => ITEMS[id]); }
 export function sellPrice(chainId, itemId) {
   const c = CHAINS[chainId], it = ITEMS[itemId]; if (!it || it.nosell) return 0;
@@ -309,7 +317,8 @@ export function payMonthly(mo) {
 function weighted(list) { let t = Math.random() * list.reduce((a, x) => a + x.w, 0); for (const x of list) { t -= x.w; if (t <= 0) return x; } return list[0]; }
 export function rollFish(water) {
   const dt = dateOf(), se = season(dt.mo), isNight = dt.h < 5 || dt.h >= 19;
-  const list = FISH.filter(f => (f.w === water || f.w === 'any') && (f.t === 'any' || (f.t === 'night') === isNight)).map(f => {
+  const moon = fullMoonNight(dt);
+  const list = FISH.filter(f => (f.w === water || f.w === 'any') && (f.t === 'any' || (f.t === 'night') === isNight) && (!f.moon || moon)).map(f => {
     let w = f.r; if (f.s && f.s !== se) w *= 0.25; if (S.inv.lure && f.sell >= 800) w *= 1.6; return { f, w };
   });
   const pick = weighted(list).f;
@@ -323,13 +332,14 @@ export function rollClam() {
 }
 export function bugCandidates(zone) {
   const dt = dateOf(), se = season(dt.mo), isNight = dt.h < 5 || dt.h >= 19;
-  return BUGS.filter(b => b.z === zone && (b.t === 'any' || (b.t === 'night') === isNight)).map(b => ({ b, w: b.r * (b.s && b.s !== se ? (se === 4 ? 0.05 : 0.2) : 1) * (isNight && S.inv.lantern ? 1.4 : 1) }));
+  const moon = fullMoonNight(dt);
+  return BUGS.filter(b => b.z === zone && (b.t === 'any' || (b.t === 'night') === isNight) && (!b.moon || moon)).map(b => ({ b, w: b.r * (b.s && b.s !== se ? (se === 4 ? 0.05 : 0.2) : 1) * (isNight && S.inv.lantern ? 1.4 : 1) }));
 }
 export function rollBug(zone) { const c = bugCandidates(zone); return c.length ? weighted(c).b : null; }
 export function logCatch(kind, id, size) {
   const L = S[kind]; const e = L[id] || (L[id] = { n: 0, max: 0 });
   e.n++; if (size && size > e.max) e.max = size;
-  emit('catch', { kind: kind.replace('Log', ''), id });
+  emit('catch', { kind: kind.replace('Log', ''), id, size });
   return e.n === 1;
 }
 // ---------- できごとの通知（ミッション・レベルなどが受けとる） ----------

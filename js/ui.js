@@ -12,8 +12,9 @@ import * as AU from './audio.js';
 import { templatesOf } from './houselayout.js';
 import * as PR from './progress.js';
 import * as TW from './town.js';
+import * as NT from './nature.js';
 
-export const APP_VERSION = '3.6.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.7.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -296,8 +297,8 @@ const SHOP_TABS = {
   info(b, f, c) { b.innerHTML = `<div class="note">${esc(c.sub)}</div>`; },
   buy(b, f, c, re) {
     const items = GM.shopItems(f.chain);
-    const sale = GM.activeEvents().filter(e => e.sale || e.convSale);
-    b.innerHTML = (sale.length ? `<div class="note" style="margin-bottom:10px">${icon('tag', 16)} ${sale.map(e => e.n).join('・')} 開催中！</div>` : '') +
+    const sale = GM.activeEvents().filter(e => e.sale || e.convSale); const ws = NT.weeklySales().find(o => o.id === f.chain);
+    b.innerHTML = (ws ? `<div class="note" style="margin-bottom:10px;border-color:#ff6a5a">${icon('tag', 16)} 今週はセール！ 全部 ${Math.round((1 - ws.off) * 100)}%オフ</div>` : '') + (sale.length ? `<div class="note" style="margin-bottom:10px">${icon('tag', 16)} ${sale.map(e => e.n).join('・')} 開催中！</div>` : '') +
       `<div class="grid">${items.map(id => { const it = ITEMS[id]; const own = it.cat === 'clothes' ? (S.clothes.includes(id) ? '持っている' : '') : (S.inv[id] ? `${S.inv[id]}こ持っている` : '');
         const sw = it.cat === 'clothes' ? `background:#${it.col.toString(16).padStart(6, '0')};color:${it.col > 0xaaaaaa ? '#222' : '#fff'}` : '';
         return itemCard({ name: it.n, ic: it.ic, icStyle: sw, price: yen(GM.priceOf(f.chain, id)), desc: effectText(it), own, acts: `<button class="btn small primary" data-b="${id}" data-n="1">買う</button>${['food', 'ingredient', 'seed', 'tool'].includes(it.cat) && it.cat !== 'clothes' && !['hoe', 'can', 'bugnet', 'rake', 'shovel', 'lure', 'cooler', 'lantern', 'game_console', 'earphones', 'camera_lens', 'sleepingbag', 'bugcage', 'bucket', 'fish_book', 'bug_book'].includes(id) ? `<button class="btn small" data-b="${id}" data-n="5">5こ</button>` : ''}` }); }).join('')}</div>`;
@@ -1225,7 +1226,7 @@ export function openGoals(startTab) {
         <div class="note">${icon('info', 16)} 魚つり・バイト・ドライブ・写真・料理・まちの人と話す、など、何をしても経験値がもらえます。レベルが上がるとお金のごほうび（レベル×300円）がもらえます。</div>
         <div class="list">${Object.entries(PR.UNLOCKS).map(([l, txt]) => `<div class="li ${(p.lvl || 1) >= +l ? 'lvok' : ''}">${icon((p.lvl || 1) >= +l ? 'check' : 'lock', 20)}<div class="grow"><b>Lv.${l}</b><small>${esc(txt)}</small></div></div>`).join('')}</div>`;
     } else if (t === 'dex') {
-      b.innerHTML = `<div class="list">${PR.dexStatus().map(d => `<div class="li">${icon({ fish: 'fish', bug: 'bug', clam: 'shell', crop: 'sprout' }[d.k], 26)}<div class="grow"><b>${d.n}図鑑　${d.got} / ${d.total}</b><div class="mis-bar"><i style="width:${Math.round(d.got / d.total * 100)}%"></i></div><small>${d.steps.map(s => `${s.done ? '済' : '　'} ${s.c >= d.total ? 'コンプ' : s.c + '種'}：${yen(s.m)}`).join('　')}</small></div></div>`).join('')}</div>
+      b.innerHTML = `<div class="list">${PR.dexStatus().map(d => `<div class="li">${icon({ fish: 'fish', bug: 'bug', clam: 'shell', crop: 'sprout', animal: 'paw' }[d.k], 26)}<div class="grow"><b>${d.n}図鑑　${d.got} / ${d.total}</b><div class="mis-bar"><i style="width:${Math.round(d.got / d.total * 100)}%"></i></div><small>${d.steps.map(s => `${s.done ? '済' : '　'} ${s.c >= d.total ? 'コンプ' : s.c + '種'}：${yen(s.m)}`).join('　')}</small></div></div>`).join('')}</div>
         <div class="note">${icon('info', 16)} 新しい種類をつかまえると、図鑑がうまります。区切りの数になると自動でごほうびがもらえます。</div>`;
     } else if (t === 'rank') {
       const chains = Object.entries(CHAINS).filter(([, c]) => c.job && c.job !== 'drive');
@@ -1259,6 +1260,10 @@ export function openPaper() {
         <section><h3>${icon('sun', 18)} 今日の天気</h3><p>今日は<b>${wname[N.w] || N.w}</b>、気温は${N.temp}℃くらい。あしたは${wname[N.w2] || N.w2}の予報です。${N.w === 'rain' ? '傘を手に持って出かけよう。' : ''}</p></section>
         ${ev.length ? `<section><h3>${icon('calendar', 18)} 今日のイベント</h3><p>${ev.map(e => esc(e.n)).join('、')}</p></section>` : ''}
         ${N.missions.length ? `<section><h3>${icon('target', 18)} 今日のミッション</h3><ul>${N.missions.map(m => `<li>${esc(m.txt)}（${yen(m.money)}）</li>`).join('')}</ul></section>` : ''}
+        ${GM.isTyphoon(d) ? `<section><h3>${icon('warn', 18)} 台風が来ています</h3><p>今日は台風で、強い雨と風です。外に出るときは気をつけて。</p></section>` : ''}
+        ${NT.weeklySales().length ? `<section><h3>${icon('tag', 18)} 今週のセール</h3><ul>${NT.weeklySales().map(o => `<li>${esc(CHAINS[o.id].n)}：${Math.round((1 - o.off) * 100)}%オフ</li>`).join('')}</ul></section>` : ''}
+        ${NT.tourToday(d) ? `<section><h3>${icon('trophy', 18)} 今日は${NT.TOUR_NAMES[NT.tourToday(d)]}</h3><p>9時から16時まで。${NT.tourToday(d) === 'fish' ? 'いちばん大きい魚' : 'つかまえた虫の数'}で勝負！ 優勝は1万円。</p></section>` : ''}
+        <section><h3>${icon('moon', 18)} 今夜の月</h3><p>${NT.moonName(d.day)}。${NT.isFullMoon(d) ? '満月の夜は、めずらしい魚や虫が出るといわれています。' : ''}</p></section>
         <section><h3>${icon('fish', 18)} つり情報</h3><p>今日は「${esc(N.fish.n)}」がよくつれているらしい。</p></section>
         <section><h3>${icon('chat', 18)} まちのうわさ</h3><ul>${N.rumors.map(r => `<li>${esc(r)}</li>`).join('')}</ul></section>
       </div></div>`;
@@ -1309,4 +1314,8 @@ function openPet() {
     $('pPet').onclick = () => { if (TW.petPet()) { AU.sfx('catch'); toast(`${p.name}がうれしそう！`, 'good', 'heart'); } else toast('少したってから、またなでてね', '', 'paw'); re(); };
     $('pToy').onclick = () => { if (!GM.take('pettoy')) { toast('おもちゃがありません（スーパー・ホームセンターで買えます）', 'bad', 'paw'); return; } p.love = Math.min(100, p.love + 12); S.stats.mood = Math.min(100, S.stats.mood + 8); AU.sfx('fanfare'); toast(`${p.name}と思いっきりあそんだ！`, 'gold', 'heart'); re(); };
   } });
+}
+
+export function showTourResult(kind, rank, me, prize, npc) {
+  dialog(`${NT.TOUR_NAMES[kind]}の結果`, `あなたの記録：${kind === 'fish' ? me + 'cm' : me + '匹'}　${rank}位！ 賞金 ${yen(prize)}（1位の人：${kind === 'fish' ? npc[0] + 'cm' : npc[0] + '匹'}）`, [['やったね', null]]);
 }

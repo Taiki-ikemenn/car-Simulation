@@ -1,6 +1,7 @@
 // まちライフ ドライブ — メイン
 import * as PR from './progress.js';
 import * as TW from './town.js';
+import * as NT from './nature.js';
 import * as THREE from 'three';
 import * as G from './worldgen.js';
 import * as W from './worldrender.js';
@@ -44,7 +45,7 @@ let paused = false;
 const P = { x: G.START_POS.x, z: G.START_POS.z, h: G.START_POS.rot, speed: 0, anim: null, animT: 0 };
 let player = null, vehicles = new Map(), curVeh = null, tentModel = null;
 const cam = { yaw: 0, pitch: 0.28, dist: 7, yawOff: 0, idle: 0, mode: 0, pos: new THREE.Vector3(), look: new THREE.Vector3() };
-let lastPostT = -1, frameN = 0;
+let lastPostT = -1, frameN = 0, natureInited = false;
 let gameT = 0, lastAuto = 0, lastToastArea = '', areaTimer = 0, routeTimer = 0;
 const nav = { target: null, route: null, label: '' };
 const job = { active: null };   // 配達バイト
@@ -191,6 +192,7 @@ async function startGame(state) {
   GM.migrateLayouts();
   PR.setNotify((t, k, ic) => UI.toast(t, k, ic), (lvl, bonus, unlock) => { TW.noteLevel(lvl); UI.showLevelUp(lvl, bonus, unlock); });
   PR.ensureMissions();
+  if (!natureInited) { natureInited = true; NT.initNature(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) }); }
   setTimeout(() => { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }, 3200);
   setTimeout(() => applyFlash(), 0);
   if (!S.gotOrigami) { S.gotOrigami = true; if (!GM.has('origami')) GM.give('origami', 1); }
@@ -667,7 +669,12 @@ function update(dt) {
     if (sub !== 'drive') { ACT.updateBugs(dt, P.x, P.z, gameT); ACT.updateForage(dt, P.x, P.z); } else ACT.updateBugs(dt, fx, fz, gameT);
     updateRemotes(dt);
     ACT.animateField(dt);
-    document.getElementById('rain').style.opacity = wv >= 1 ? '1' : '0';
+    const typh = GM.isTyphoon(d);
+    document.getElementById('rain').style.opacity = weather === 'rain' ? (typh ? '1' : '1') : '0';
+    document.getElementById('rain').classList.toggle('storm', typh);
+    document.getElementById('snow').style.opacity = weather === 'snow' ? '1' : '0';
+    NT.updateNature(dt, camera, fx, fz, weather, W.loadedFacilities(), false, (kind, rank, me, prize, npc) => { AU.sfx(rank === 1 ? 'fanfare' : 'coin'); UI.showTourResult(kind, rank, me, prize, npc); });
+    if (typh && S.settings.feat?.sky !== false) { const k = NT.typhoonShake(); camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; }
     // ヘッドライト
     const autoOn = S.settings.autoLights && sky.night > 0.35;
     if (curVeh) {
@@ -1378,6 +1385,7 @@ function takePhoto() {
   const d = GM.dateOf();
   SV.addPhoto(url, { place: G.areaName(P.x, P.z), date: `${d.mo}/${d.d} ${GM.fmtTime(d.h, d.mi)}` });
   AU.sfx('shutter'); GM.emit('photo');
+  for (const a of NT.photoAnimals(camera)) UI.toast(a.first ? `生きもの図鑑に「${a.n}」が登録された！` : `${a.n}の写真をとった`, a.first ? 'gold' : '', 'paw');
   const f = document.getElementById('flash'); f.style.opacity = 0.9; setTimeout(() => f.style.opacity = 0, 80);
   return url;
 }

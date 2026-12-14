@@ -169,6 +169,7 @@ add('crop', Object.entries(CROPS).map(([id,c]) => ({id:id.replace('_s','_c'), n:
 // w: 'sea'|'river'|'pond'  t: 'day'|'night'|'any'  s: 季節(1春2夏3秋4冬, 0=通年)
 export const FISH = [
   {id:'aji', n:'アジ', w:'sea', t:'any', s:0, r:30, sell:120, cm:[15,30]},
+  {id:'tsukiuo', n:'ツキノウオ（満月の夜だけ）', w:'any', t:'night', s:0, r:12, sell:6000, cm:[40,90], moon:true},
   {id:'saba', n:'サバ', w:'sea', t:'day', s:3, r:22, sell:180, cm:[25,40]},
   {id:'iwashi', n:'イワシ', w:'sea', t:'any', s:0, r:30, sell:60, cm:[10,20]},
   {id:'kasago', n:'カサゴ', w:'sea', t:'night', s:0, r:14, sell:450, cm:[15,28]},
@@ -220,6 +221,8 @@ add('clam', CLAMS.map(c => ({id:'c_'+c.id, n:c.n, ic:'shell', p:c.sell*2, sell:c
 // z: 'forest'|'park'|'field'|'river'  t, s は魚と同じ
 export const BUGS = [
   {id:'kabuto', n:'カブトムシ', z:'forest', t:'night', s:2, r:10, sell:800, col:0x4a2a12, k:'beetle'},
+  {id:'tsukichou', n:'ツキアカリチョウ（満月の夜だけ）', z:'forest', t:'night', s:0, r:8, sell:5000, col:0xc8d8ff, k:'butterfly', moon:true},
+  {id:'hotaru2', n:'ギンボタル（満月の夜だけ）', z:'park', t:'night', s:0, r:8, sell:3500, col:0xd8f0ff, k:'firefly', moon:true},
   {id:'nokogiri', n:'ノコギリクワガタ', z:'forest', t:'night', s:2, r:8, sell:1200, col:0x5a2e10, k:'stag'},
   {id:'miyama', n:'ミヤマクワガタ', z:'forest', t:'any', s:2, r:5, sell:1800, col:0x3d2a18, k:'stag'},
   {id:'ookuwa', n:'オオクワガタ', z:'forest', t:'night', s:2, r:1, sell:8000, col:0x111111, k:'stag'},
@@ -443,3 +446,15 @@ export const NPC_LINES = {
   night: ['夜の街もきれいだね','そろそろ眠くなってきた…','夜は森でカブトムシが見つかるかも','夜景を見に行こうかな'],
   hint: ['魚市場は魚を高く買ってくれるよ','ホームセンターでクワと種が買えるよ','電気代はエアコンをつけっぱなしにすると上がるよ','直売所で畑を借りられるよ','ガソリンが減ったらスタンドへ！','スマートウォッチでいろんなことができるよ','銭湯でさっぱりすると気分が上がるよ'],
 };
+
+// 生きもの（写真をとると図鑑に入る）
+export const ANIMALS = [
+  { id: 'deer', n: 'シカ', zones: ['FOREST', 'PARK'], time: 'any', ic: 'leaf' },
+  { id: 'tanuki', n: 'タヌキ', zones: ['SUBURB', 'FOREST', 'FARM'], time: 'night', ic: 'paw' },
+  { id: 'fox', n: 'キツネ', zones: ['FARM', 'FOREST'], time: 'any', ic: 'paw' },
+  { id: 'gull', n: 'カモメ', zones: ['BEACH', 'PORT'], time: 'day', ic: 'wind' },
+  { id: 'turtle', n: 'ウミガメ', zones: ['BEACH'], time: 'any', island: 'サンゴ島', ic: 'shell' },
+  { id: 'dolphin', n: 'イルカ', zones: ['SEA'], time: 'day', ic: 'fish' },
+  { id: 'heron', n: 'サギ', zones: ['RIVER', 'POND'], time: 'day', ic: 'wind' },
+  { id: 'owl', n: 'フクロウ', zones: ['FOREST'], time: 'night', ic: 'moon' },
+];
