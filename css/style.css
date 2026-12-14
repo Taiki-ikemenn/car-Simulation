@@ -481,3 +481,28 @@ body.seccam #snow { visibility: hidden; }
 #taHud { position: fixed; top: calc(70px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); background: rgba(16,18,24,.78); color: #fff; padding: 8px 18px; border-radius: 14px; text-align: center; font-size: 13px; pointer-events: none; z-index: 30; display: none; backdrop-filter: blur(6px); }
 #taHud .big { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; color: #ffd21a; }
 body.seccam #taHud { display: none !important; }
+.bankCard { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 16px; border-radius: 16px; background: linear-gradient(135deg, rgba(42,122,90,.5), rgba(42,90,122,.4)); margin-bottom: 10px; }
+.bankCard b { font-size: 28px; font-variant-numeric: tabular-nums; }
+.bankCard small { opacity: .8; font-size: 12px; }
+.fukuWrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 10px 0; }
+.garapon { width: 150px; height: 150px; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); background: linear-gradient(135deg, #e8402a, #b02a1a); display: flex; align-items: center; justify-content: center; }
+.garaIn { width: 70%; height: 70%; clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); background: repeating-linear-gradient(45deg, #f2c21d 0 10px, #e8a020 10px 20px); }
+.garapon.spin { animation: garaSpin .35s linear infinite; }
+@keyframes garaSpin { to { transform: rotate(360deg); } }
+.fukuBall { width: 34px; height: 34px; border-radius: 50%; opacity: 0; transform: translateY(-30px); transition: all .5s cubic-bezier(.3,1.6,.5,1); box-shadow: inset -4px -4px 8px rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.4); }
+.fukuBall.show { opacity: 1; transform: none; }
+.fukuRes { min-height: 26px; font-size: 18px; }
+.fukuRes b { color: #ffd21a; font-size: 22px; }
+.fukuList { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 13px; margin: 6px 0 10px; }
+.artBar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.artCol { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255,255,255,.4); cursor: pointer; }
+.artCol.on { border: 3px solid #ffbd6b; transform: scale(1.12); }
+.artCv { width: 100%; border-radius: 12px; touch-action: none; background: #fffdf6; display: block; }
+.potGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pot { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px; border-radius: 14px; background: rgba(255,255,255,.06); text-align: center; }
+.pot small { font-size: 12px; opacity: .85; min-height: 30px; }
+.potArea { position: relative; width: 70px; height: 96px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+.potBody { width: 56px; height: 34px; background: #b0603a; clip-path: polygon(0 0, 100% 0, 84% 100%, 16% 100%); }
+.potStem { width: 5px; background: #3a9a4a; border-radius: 3px; }
+.potLeaf { position: absolute; bottom: 44px; left: 37px; width: 16px; height: 9px; background: #4ac05a; border-radius: 0 10px 0 10px; }
+.potFl { width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 0 0 5px rgba(255,255,255,.25); }

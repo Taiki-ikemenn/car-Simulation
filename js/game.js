@@ -150,6 +150,7 @@ export function buy(chainId, itemId, n = 1) {
   addMoney(-p, `${CHAINS[chainId].n}で${ITEMS[itemId].n}`);
   if (ITEMS[itemId].cat === 'clothes') { if (!S.clothes.includes(itemId)) S.clothes.push(itemId); }
   else give(itemId, n);
+  emit('buy', { id: itemId, n, money: p });
   return { ok: true, msg: `${ITEMS[itemId].n} を買いました（${yen(p)}）` };
 }
 export function sell(chainId, itemId, n = 1) {

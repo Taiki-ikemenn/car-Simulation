@@ -3,6 +3,7 @@ import * as PR from './progress.js';
 import * as TW from './town.js';
 import * as NT from './nature.js';
 import * as D from './drive.js';
+import * as H from './hobby.js';
 import * as THREE from 'three';
 import * as G from './worldgen.js';
 import * as W from './worldrender.js';
@@ -191,12 +192,14 @@ async function startGame(state) {
   vehicles.clear(); curVeh = null;
   S.post ||= []; S.postSeen ||= 0;
   GM.migrateLayouts();
+  H.reset();
   if (GM.rodGift()) setTimeout(() => UI.toast('ポストに釣りセットのプレゼントがとどいています', 'good', 'mail'), 2500);
   PR.setNotify((t, k, ic) => UI.toast(t, k, ic), (lvl, bonus, unlock) => { TW.noteLevel(lvl); UI.showLevelUp(lvl, bonus, unlock); });
   PR.ensureMissions();
   if (!natureInited) {
     natureInited = true; NT.initNature(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
     D.initDrive(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n), refresh: (uid) => { const v = vehicles.get(uid); if (v) D.applyCustom(v.model, v.data); } });
+    H.initHobby(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
     D.setBoard(boardRide); D.setOnFinish(r => UI.showTAResult(r)); D.setOnStamp((s, isNew, n) => UI.showStamp(s, isNew, n));
   }
   setTimeout(() => { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }, 3200);
@@ -731,7 +734,7 @@ function update(dt) {
   frameN += dt;
   if (mode === 'play') updateTown(dt);
   if (interior.active) petInterior();
-  if (frameN > 0.5) { frameN = 0; updateMailFlags(); updateMisHud(); }
+  if (frameN > 0.5) { frameN = 0; updateMailFlags(); updateMisHud(); H.tick(); }
   if (frameN === 0 && !UI.isBlocking() && !paused && sub !== 'interior' && !(curVeh && Math.abs(curVeh.vf) > 3)) {
     if (PR.paperDue()) UI.openPaper();
     else if (S.prog && S.prog.login !== undefined) { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }
@@ -977,7 +980,7 @@ function walkPrompts() {
     }
   }
   // スタンプ台・のりば
-  if (!p1) { const dp = D.walkPrompt(P.x, P.z); if (dp) p1 = dp; }
+  if (!p1) { const dp = D.walkPrompt(P.x, P.z) || H.walkPrompt(P.x, P.z, () => UI.openMyShop()); if (dp) p1 = dp; }
   // NPC
   if (!p1) { const ped = nearestPed(P.x, P.z, 2.6); if (ped) p1 = [`${ped.name}（${ped.sp.n}）と話す`, () => UI.talkNPC(ped)]; }
   // 虫

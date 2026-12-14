@@ -18,6 +18,10 @@ export const FEATURES = [
   ['friendMail', 'なかよしの手紙', '仲良くなった人から、ときどきポストに手紙がとどく'],
   ['birthday', '誕生日のおいわい', '自分の誕生日にケーキとプレゼントがとどく'],
   ['pet', 'ペットを表示する', 'オフにするとペットがついてこなくなります（データは残ります）'],
+  ['bank', '銀行の利子', '銀行に預けたお金に毎日0.2%の利子がつく'],
+  ['fuku', 'ふくびき', '1日1回むりょう。お買い物3,000円ごとに1回ふえる'],
+  ['myshop', 'マイショップ', 'キャンプ場の屋台で自分のお店を開いて、売れたら通知'],
+  ['hobby', 'しゅみのボーナス', '料理・畑のレベルでもう1つできる、など'],
   ['ta', 'タイムアタック', 'スタート地点で車をとめると、タイムアタックがはじめられる'],
   ['stamp', 'スタンプラリー', '7つの島の名所にあるスタンプ台'],
   ['rides', 'のりもの遊覧', 'キャンプ場から観光バス・モノレール・ヘリ、海辺から遊覧船'],
@@ -48,7 +52,7 @@ export function addXp(n, why = '') {
     else notify(`レベル${p.lvl}になりました（ごほうび ${GM.yen(bonus)}）`, 'gold', 'crown');
   }
 }
-const XP = { ta: 40, wash: 10, ride: 20, stamp: 30, custom: 5, catch: 15, forage: 6, cook: 12, eat: 3, job: 40, highway: 15, photo: 5, talk: 4, gift: 10, origami: 8, mini: 5, sleep: 5, buy: 2 };
+const XP = { fuku: 5, art: 15, garden: 10, land: 20, ta: 40, wash: 10, ride: 20, stamp: 30, custom: 5, catch: 15, forage: 6, cook: 12, eat: 3, job: 40, highway: 15, photo: 5, talk: 4, gift: 10, origami: 8, mini: 5, sleep: 5, buy: 2 };
 
 // ---------- デイリーミッション ----------
 const POOL = [
@@ -69,6 +73,8 @@ const POOL = [
   { id: 'gift', t: 'gift', n: [1], txt: 'まちの人にプレゼントする', ic: 'gift' },
   { id: 'origami', t: 'origami', n: [1], txt: '折り紙の作品を作る', ic: 'sparkle' },
   { id: 'mini', t: 'mini', n: [1, 2], txt: 'おこづかいゲームで{n}回あそぶ', ic: 'gamepad' },
+  { id: 'fuku', t: 'fuku', n: [1], txt: 'ふくびきをひく', ic: 'ticket', f: 'fuku' },
+  { id: 'art', t: 'art', n: [1], txt: 'おえかきで絵をかく', ic: 'palette', f: 'hobby' },
   { id: 'ta', t: 'ta', n: [1], txt: 'タイムアタックを完走する', ic: 'flag', f: 'ta' },
   { id: 'wash', t: 'wash', n: [1], txt: '車を洗車する', ic: 'drop', f: 'dirt' },
   { id: 'ride', t: 'ride', n: [1], txt: 'のりもので遊覧する', ic: 'boat', f: 'rides' },

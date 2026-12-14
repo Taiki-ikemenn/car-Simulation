@@ -307,9 +307,9 @@ export const CHAINS = {
   super_c: {kind:'super', n:'グランマルシェ', color:'#6d4c41', sub:'こだわりの高級食材', ic:'cart', job:'register', wage:1200,
     buy:['wagyu','fruit_set','melon','cheese','eel','salmon','beef','egg','milk','tomato','sushi_pack','bread_loaf','apple','mikan','yogurt','juice','flower_bouquet','gift_sweets'], prem:1.15},
   home_a: {kind:'home', n:'ドッシリホーム', color:'#ef6c00', sub:'ホームセンター', ic:'hammer', job:'sort', wage:1120,
-    buy:['petfood','pettoy','hoe','can','bugnet','bugcage','rake','bucket','shovel','fertilizer','bait','lantern','toolkit','detergent','umbrella','sleepingbag', ...Object.keys(CROPS)]},
+    buy:['seed_flower','petfood','pettoy','hoe','can','bugnet','bugcage','rake','bucket','shovel','fertilizer','bait','lantern','toolkit','detergent','umbrella','sleepingbag', ...Object.keys(CROPS)]},
   home_b: {kind:'home', n:'くらしのDIY館', color:'#00897b', sub:'園芸と工具の専門店', ic:'hammer', job:'sort', wage:1100,
-    buy:['petfood','pettoy','hoe','can','fertilizer','rake','bucket','shovel','bugnet','toolkit','detergent','shampoo','bathsalt', 'tomato_s','cucumber_s','eggplant_s','strawberry_s','watermelon_s','pumpkin_s','edamame_s','sunflower_s','rice_s']},
+    buy:['seed_flower','petfood','pettoy','hoe','can','fertilizer','rake','bucket','shovel','bugnet','toolkit','detergent','shampoo','bathsalt', 'tomato_s','cucumber_s','eggplant_s','strawberry_s','watermelon_s','pumpkin_s','edamame_s','sunflower_s','rice_s']},
   tackle: {kind:'tackle', n:'つりぐのウミネコ', color:'#0277bd', sub:'釣具店', ic:'rod', job:'register', wage:1080,
     buy:['bait','lure','cooler','bucket','rake','fish_book'], sellCat:['fish']},
   fishmarket: {kind:'fishmarket', n:'みなと魚市場', color:'#01579b', sub:'魚と貝を高く買い取ります', ic:'fish', job:'sort', wage:1250,
@@ -458,3 +458,17 @@ export const ANIMALS = [
   { id: 'heron', n: 'サギ', zones: ['RIVER', 'POND'], time: 'day', ic: 'wind' },
   { id: 'owl', n: 'フクロウ', zones: ['FOREST'], time: 'night', ic: 'moon' },
 ];
+
+// しゅみ：絵と花
+add('craft', [
+  {id:'art_1', n:'らくがき風の絵', ic:'palette', p:0, sell:250, desc:'おえかきで描いた絵'},
+  {id:'art_2', n:'すてきな風景画', ic:'palette', p:0, sell:900, desc:'しゅみレベルが上がって描けるようになった絵'},
+  {id:'art_3', n:'名画', ic:'palette', p:0, sell:3200, desc:'まるで美術館の絵みたい'},
+  {id:'fl_tulip', n:'チューリップ', ic:'flower', p:0, sell:180, desc:'ガーデニングで育てた花'},
+  {id:'fl_rose', n:'バラ', ic:'flower', p:0, sell:320, desc:'ガーデニングで育てた花'},
+  {id:'fl_lily', n:'ユリ', ic:'flower', p:0, sell:420, desc:'ガーデニングで育てた花'},
+  {id:'fl_rainbow', n:'にじいろの花', ic:'sparkle', p:0, sell:2500, desc:'とてもめずらしい花'},
+]);
+add('tool', [
+  {id:'seed_flower', n:'花のたね', ic:'seed', p:120, desc:'ガーデニングアプリで植えられます'},
+]);

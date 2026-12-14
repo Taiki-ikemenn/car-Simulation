@@ -14,8 +14,9 @@ import * as PR from './progress.js';
 import * as TW from './town.js';
 import * as NT from './nature.js';
 import * as D from './drive.js';
+import * as H from './hobby.js';
 
-export const APP_VERSION = '3.8.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.9.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -245,6 +246,7 @@ const APPS = [
   ['money', '家計簿', 'wallet', '#2aa85a'], ['book', '図鑑', 'book', '#8a5a4a'], ['taxi', 'タクシー', 'nav', '#d8b020'], ['weather', '天気', 'sun', '#3ab0f0'],
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
   ['goals', '目標', 'target', '#e8a020'], ['town', 'まちの人', 'users', '#e84a8a'], ['pet', 'ペット', 'paw', '#d89050'], ['paper', '新聞', 'news', '#7a7064'], ['music', '音楽', 'music', '#e8476a'], ['minigame', 'おこづかいゲーム', 'gamepad', '#7a5ad8'], ['points', 'あるいてポイント', 'walk', '#2fbf7a'], ['calc', '電卓', 'grid', '#5a6a7a'], ['timer', 'タイマー', 'hourglass', '#d8a020'], ['flash', 'ライト', 'bulb', '#e8c020'],
+  ['bank', '銀行', 'bank', '#2a7a5a'], ['fuku', 'ふくびき', 'ticket', '#e8a020'], ['hobby', 'しゅみ', 'palette', '#d84a8a'], ['myshop', 'マイショップ', 'store', '#e8402a'],
   ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
   ['title', 'タイトルへ', 'title', '#c84a4a'],
 ];
@@ -274,7 +276,7 @@ const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
   settings: openSettings, nav: openNav, car: openCarApp, online: openOnline,
-  ta: openTA, stamp: openStamps, ride: openRides,
+  ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
   goals: () => openGoals(), town: () => openTown(), pet: openPet, paper: openPaper, music: openMusic, minigame: openMiniGames, points: openPoints, calc: openCalc, timer: openTimer, flash: openFlashlight,
 };
 
@@ -712,7 +714,7 @@ export function openPiano() {
   openPanel({ title: 'ピアノ', icon: 'music', render(b) {
     const W = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19, 21, 23, 24];
     b.innerHTML = `<div style="display:flex;justify-content:center;gap:3px;padding:20px 0;touch-action:none">${W.map(k => `<button data-n="${k}" style="width:44px;height:180px;background:#fafaf6;border-radius:0 0 8px 8px;color:#222;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;font-size:11px">${['ド', 'レ', 'ミ', 'ファ', 'ソ', 'ラ', 'シ'][W.indexOf(k) % 7]}</button>`).join('')}</div><div class="note">けんばんをタップして演奏しよう。気分が上がります。</div>`;
-    b.querySelectorAll('[data-n]').forEach(el => el.onpointerdown = () => { AU.pianoNote(+el.dataset.n); el.style.background = '#ffd38a'; setTimeout(() => el.style.background = '#fafaf6', 150); if (++n % 8 === 0) S.stats.mood = Math.min(100, S.stats.mood + 1); });
+    b.querySelectorAll('[data-n]').forEach(el => el.onpointerdown = () => { AU.pianoNote(+el.dataset.n); el.style.background = '#ffd38a'; setTimeout(() => el.style.background = '#fafaf6', 150); { n++; const pb = H.pianoNote(); if (pb) S.stats.mood = Math.min(100, S.stats.mood + pb); } });
   } });
 }
 export function openCatalog(cb) {
@@ -1385,5 +1387,117 @@ function openRides() {
   openPanel({ title: 'のりもの遊覧', icon: 'boat', color: '#1a8ad8', render(b) {
     b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('info', 16)} のりばに行って乗ると、景色を見ながらぐるっと回れます。乗ると気分が上がるよ。とちゅうでおりるとのりばにもどります</div>` + D.RIDES.map(r => `<div class="li">${icon(r.ic, 26)}<div class="grow"><b>${esc(r.n)}　${yen(r.price)}</b><small>${esc(r.desc)}</small></div>${D.rideSpots[r.id] ? `<button class="btn" data-rd="${r.id}">${icon('nav', 16)} のりばへ</button>` : ''}</div>`).join('');
     bind(b, '[data-rd]', (el) => { const s = D.rideSpots[el.dataset.rd], r = D.RIDES.find(q => q.id === el.dataset.rd); api.setNav(s.x, s.z, `${r.n}のりば`); closeAll(); toast(`${r.n}のりばにナビをセットしました`, '', 'nav'); });
+  } });
+}
+
+// ---------- 銀行と土地 ----------
+function openBank() {
+  openPanel({ title: 'たいよう銀行', icon: 'bank', color: '#2a7a5a', tabs: [['dep', '預金', 'bank'], ['land', '土地', 'map']], render(b, t, re) {
+    if (t === 'dep') {
+      const bk = H.bank();
+      b.innerHTML = `<div class="bankCard"><small>預金残高</small><b>${yen(bk.bal)}</b><small>これまでの利子 ${yen(bk.interest)}　・　1日 ${(H.BANK_RATE * 100).toFixed(1)}% の利子${PR.feat('bank') ? '' : '（設定でオフ）'}</small></div>
+        <div class="sec">${icon('download', 16)} 預ける（さいふ ${yen(S.money)}）</div><div class="grid">${[1000, 10000, 50000].map(v => `<button class="btn big" data-dep="${v}">${yen(v)}</button>`).join('')}<button class="btn big primary" data-dep="all">ぜんぶ</button></div>
+        <div class="sec">${icon('cloudup', 16)} 引き出す</div><div class="grid">${[1000, 10000, 50000].map(v => `<button class="btn big" data-wd="${v}">${yen(v)}</button>`).join('')}<button class="btn big" data-wd="all">ぜんぶ</button></div>
+        <div class="note" style="margin-top:10px">${icon('info', 16)} 銀行に預けたお金は、毎日少しずつふえます（1,000万円までに利子がつきます）。いつでも引き出せます</div>`;
+      bind(b, '[data-dep]', (el) => { const v = el.dataset.dep === 'all' ? S.money : +el.dataset.dep; if (!H.deposit(v)) return toast('お金が足りません', 'bad', 'warn'); toast(`${yen(Math.floor(v))} を預けました`, 'good', 'bank'); re(); });
+      bind(b, '[data-wd]', (el) => { const v = el.dataset.wd === 'all' ? H.bank().bal : +el.dataset.wd; if (!H.withdraw(v)) return toast('預金が足りません', 'bad', 'warn'); toast(`${yen(Math.floor(v))} を引き出しました`, 'good', 'bank'); re(); });
+    } else {
+      const own = H.lands();
+      b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('info', 16)} 土地のねだんは毎日かわります。安いときに買って、高いときに売ろう（売るときは手数料5%）</div>` + H.LANDS.map((L, k) => {
+        if (!L) return ''; const p = H.landPrice(k), y = H.landPrice(k, GM.dateOf().day - 1), r = own[k], diff = p - y;
+        return `<div class="li">${icon('map', 26)}<div class="grow"><b>${esc(L.n)}</b><small>${esc(L.isl)}　いま ${yen(p)}　<span style="color:${diff >= 0 ? '#5adf7a' : '#ff7a6a'}">${diff >= 0 ? '+' : ''}${diff.toLocaleString()}</span>${r ? `　買った値段 ${yen(r.paid)}` : ''}</small></div>
+          <button class="btn" data-ln="${k}">${icon('nav', 14)}</button>${r ? `<button class="btn primary" data-sl="${k}">売る</button>` : `<button class="btn" data-by="${k}">買う</button>`}</div>`;
+      }).join('');
+      bind(b, '[data-by]', (el) => { if (!H.buyLand(+el.dataset.by)) return toast('お金が足りません', 'bad', 'warn'); toast('土地を買いました', 'good', 'map'); re(); });
+      bind(b, '[data-sl]', (el) => { const k = +el.dataset.sl, L = H.LANDS[k]; dialog('土地を売る', `${L.n}を ${yen(Math.round(H.landPrice(k) * 0.95))} で売りますか？`, [['売る', () => { const g = H.sellLand(k); toast(g >= 0 ? `${yen(g)} のもうけ！` : `${yen(-g)} のそん…`, g >= 0 ? 'good' : '', 'yen'); re(); }], ['やめる', null]]); });
+      bind(b, '[data-ln]', (el) => { const L = H.LANDS[+el.dataset.ln]; api.setNav(L.x, L.z, L.n); closeAll(); toast(`${L.n}にナビをセットしました`, '', 'nav'); });
+    }
+  } });
+}
+// ---------- ふくびき ----------
+function openFuku() {
+  if (!PR.feat('fuku')) return toast('ふくびきは設定でオフになっています', '', 'ticket');
+  let spinning = false;
+  openPanel({ title: 'ふくびき', icon: 'ticket', color: '#e8a020', render(b, t, re) {
+    const left = H.fukuLeft();
+    b.innerHTML = `<div class="fukuWrap"><div class="garapon" id="gara"><div class="garaIn"></div></div><div class="fukuBall" id="fball"></div><div class="fukuRes" id="fres"></div>
+      <button class="btn big primary" id="fgo" ${left ? '' : 'disabled'}>${icon('rotate', 18)} まわす（のこり ${left}回）</button></div>
+      <div class="fukuList">${H.FUKU.map(x => `<div><span class="cuDot" style="background:${x.col};width:18px;height:18px;display:inline-block;vertical-align:middle"></span> ${x.n}：${x.money ? yen(x.money) : ITEMS[x.item].n}</div>`).join('')}</div>
+      <div class="note">${icon('info', 16)} 1日1回むりょう。お店で3,000円お買い物するごとに、もう1回ひけます</div>`;
+    $('fgo').onclick = () => {
+      if (spinning) return; const pr = H.drawFuku(); if (!pr) return; spinning = true;
+      $('gara').classList.add('spin'); AU.sfx('tick');
+      let k = 0; const iv = setInterval(() => { AU.sfx(k++ % 2 ? 'tick' : 'tock'); if (k > 12) clearInterval(iv); }, 110);
+      setTimeout(() => { $('gara')?.classList.remove('spin'); const bl = $('fball'); if (!bl) { spinning = false; return; } bl.style.background = pr.col; bl.classList.add('show'); AU.sfx(pr.k === 'white' ? 'coin' : 'fanfare');
+        $('fres').innerHTML = `<b>${pr.n}！</b> ${pr.money ? yen(pr.money) : ITEMS[pr.item].n + ' をもらった'}`; setTimeout(() => { spinning = false; if ($('fgo')) re(); }, 1800); }, 1500);
+    };
+  } });
+}
+// ---------- しゅみ ----------
+const ART_COLS = ['#1a1a1e', '#ffffff', '#e8402a', '#ff8a2a', '#f2c21d', '#4ac05a', '#2a8ad8', '#7a4ad8', '#f28ab8', '#8a5a3a'];
+function openHobby(tab) {
+  openPanel({ title: 'しゅみ', icon: 'palette', color: '#d84a8a', tabs: [['lv', 'レベル', 'star'], ['art', 'おえかき', 'palette'], ['garden', 'ガーデニング', 'flower'], ['piano', 'ピアノ', 'music']], tab, render(b, t, re) {
+    if (t === 'lv') {
+      b.innerHTML = H.HOBBIES.map(h => { const l = H.hLevel(h.id); return `<div class="li">${icon(h.ic, 26)}<div class="grow"><b>${h.n}　Lv.${l}${l >= 10 ? '（MAX）' : ''}</b><div class="prog"><i style="width:${Math.round(H.hProg(h.id) * 100)}%"></i></div><small>${esc(h.perk(l))}</small></div></div>`; }).join('') + `<div class="note">${icon('info', 16)} 料理を作る・畑でしゅうかく・ピアノをひく・絵をかく・花を育てると、それぞれのレベルが上がります</div>`;
+    } else if (t === 'art') {
+      b.innerHTML = `<div class="artBar">${ART_COLS.map((c, i) => `<button class="artCol ${i ? '' : 'on'}" data-c="${c}" style="background:${c}"></button>`).join('')}<button class="btn" data-sz="3">細</button><button class="btn" data-sz="8">中</button><button class="btn" data-sz="18">太</button><button class="btn" id="aClr">${icon('trash', 16)}</button></div>
+        <canvas id="artCv" width="640" height="400" class="artCv"></canvas><button class="btn big primary" id="aDone" style="width:100%;margin-top:8px">${icon('check', 18)} かんせい（アルバムに保存して、絵がもらえる）</button>`;
+      const cv = $('artCv'), g = cv.getContext('2d'); g.fillStyle = '#fffdf6'; g.fillRect(0, 0, 640, 400); g.lineCap = g.lineJoin = 'round';
+      let col = ART_COLS[0], sz = 8, down = false, last = null, strokes = 0, segs = 0;
+      const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 640 / r.width, (e.clientY - r.top) * 400 / r.height]; };
+      cv.onpointerdown = (e) => { down = true; last = pos(e); strokes++; cv.setPointerCapture(e.pointerId); g.fillStyle = col; g.beginPath(); g.arc(last[0], last[1], sz / 2, 0, 7); g.fill(); };
+      cv.onpointermove = (e) => { if (!down) return; const p = pos(e); g.strokeStyle = col; g.lineWidth = sz; g.beginPath(); g.moveTo(...last); g.lineTo(...p); g.stroke(); last = p; if (++segs % 12 === 0) strokes++; };
+      cv.onpointerup = cv.onpointercancel = () => { down = false; };
+      bind(b, '[data-c]', (el) => { col = el.dataset.c; b.querySelectorAll('.artCol').forEach(x => x.classList.toggle('on', x === el)); });
+      bind(b, '[data-sz]', (el) => { sz = +el.dataset.sz; });
+      $('aClr').onclick = () => { g.fillStyle = '#fffdf6'; g.fillRect(0, 0, 640, 400); strokes = 0; segs = 0; };
+      $('aDone').onclick = () => {
+        const id = H.finishArt(strokes); if (!id) return toast('もうちょっと描いてみよう', '', 'palette');
+        const d = GM.dateOf(); SV.addPhoto(cv.toDataURL('image/jpeg', 0.85), { place: 'おえかき', date: `${d.mo}/${d.d} ${GM.fmtTime(d.h, d.mi)}` });
+        AU.sfx('fanfare'); toast(`「${ITEMS[id].n}」ができた！アルバムにも保存しました`, 'good', 'palette'); re();
+      };
+    } else if (t === 'garden') {
+      const gd = H.garden(), day = GM.dateOf().day, FC = Object.fromEntries(H.FLOWERS.map(([id, c]) => [id, '#' + c.toString(16).padStart(6, '0')]));
+      b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('info', 16)} 家の植木ばちで花を育てよう。花のたね（ホームセンター ${yen(120)}）を植えて、毎日水をあげると3日でさきます。（たね ${S.inv.seed_flower || 0}こ）</div>
+        <div class="potGrid">${gd.map((p, i) => {
+          const fc = p && p.f ? (p.f === 'fl_rainbow' ? 'conic-gradient(#ff5a5a,#ffd21a,#4ad86a,#3a9aff,#b04aff,#ff5a5a)' : FC[p.f]) : '';
+          const vis = !p ? '' : p.g >= 3 ? `<div class="potFl" style="background:${fc}"></div><div class="potStem" style="height:46px"></div>` : `<div class="potStem" style="height:${8 + p.g * 14}px"></div>${p.g ? '<div class="potLeaf"></div>' : ''}`;
+          const st = !p ? 'あいてる' : p.g >= 3 ? ITEMS[p.f].n + ' がさいた！' : `${p.g}/3　${p.w === day ? '水やりずみ' : '水がほしい'}`;
+          const btn = !p ? `<button class="btn" data-pl="${i}">${icon('seed', 14)} 植える</button>` : p.g >= 3 ? `<button class="btn primary" data-pk="${i}">${icon('hand', 14)} つむ</button>` : `<button class="btn ${p.w === day ? '' : 'primary'}" data-wt="${i}">${icon('drop', 14)} 水やり</button>`;
+          return `<div class="pot"><div class="potArea">${vis}<div class="potBody"></div></div><small>${st}</small>${btn}</div>`;
+        }).join('')}</div>`;
+      bind(b, '[data-pl]', (el) => { if (!H.plant(+el.dataset.pl)) return toast('花のたねがありません（ホームセンターで買えます）', 'bad', 'seed'); re(); });
+      bind(b, '[data-wt]', (el) => { const r = H.water(+el.dataset.wt); if (r === 'done') toast('今日はもう水をあげたよ', '', 'drop'); re(); });
+      bind(b, '[data-pk]', (el) => { const id = H.pick(+el.dataset.pk); if (id) { AU.sfx('catch'); toast(`${ITEMS[id].n} をつんだ！`, 'good', 'flower'); } re(); });
+    } else {
+      b.innerHTML = `<div class="empty">${icon('music', 40)}ピアノをひくと、しゅみ「ピアノ」のレベルが上がります<button class="btn big primary" id="hpi" style="margin-top:12px">${icon('music', 18)} けんばんをひらく</button></div>`;
+      $('hpi').onclick = () => openPiano();
+    }
+  } });
+}
+// ---------- マイショップ ----------
+export function openMyShop(remote) {
+  const sh = H.shop();
+  if (!sh.open) {
+    if (remote) return toast('キャンプ場の屋台で、お店を開けます（30,000円）', '', 'store');
+    dialog('お店のあきスペース', `ここで自分のお店を開けます（${yen(H.SHOP_PRICE)}）。持ちものをならべておくと、9時〜20時にお客さんが買っていきます`, [['お店を開く', () => { if (!H.openShop()) return toast('お金が足りません', 'bad', 'warn'); toast(`「${H.shop().name}」を開店しました！`, 'good', 'store'); setTimeout(() => openMyShop(), 300); }], ['やめる', null]]);
+    return;
+  }
+  openPanel({ title: sh.name, icon: 'store', color: '#e8402a', tabs: [['shelf', 'たな', 'store'], ['add', 'ならべる', 'plus']], render(b, t, re) {
+    if (t === 'shelf') {
+      b.innerHTML = `<div class="bankCard"><small>レジの売上</small><b>${yen(sh.till)}</b><small>これまでに ${sh.sold}こ売れた　・　たな ${sh.slots.length}/${H.shopSlots()}（25こ売れるごとにふえる）</small><button class="btn primary" id="msCol" style="margin-top:8px">${icon('yen', 16)} 売上をうけとる</button></div>`
+        + (sh.slots.length ? sh.slots.map((sl, i) => `<div class="li">${icon(ITEMS[sl.id].ic || 'box', 24)}<div class="grow"><b>${esc(ITEMS[sl.id].n)} ×${sl.n}</b><small>${yen(sl.price)}（めやす ${yen(H.baseValue(sl.id))}）　売れやすさ ${Math.round(H.buyChance(sl) * 100)}%</small></div><button class="btn" data-pd="${i}">${icon('minus', 14)}</button><button class="btn" data-pu="${i}">${icon('plus', 14)}</button><button class="btn" data-un="${i}">もどす</button></div>`).join('') : `<div class="empty">${icon('store', 36)}たなが空っぽです<div class="note">「ならべる」から持ちものをならべよう</div></div>`)
+        + `<div class="note">${icon('info', 16)} 9時〜20時の間、1時間ごとにお客さんが来ます。安くするほど売れやすく、高くすると売れにくくなります${remote ? '。屋台から遠くても管理できます' : ''}</div>`;
+      $('msCol').onclick = () => { const v = H.collect(); if (v) toast(`${yen(v)} うけとりました`, 'good', 'yen'); re(); };
+      bind(b, '[data-pd]', (el) => { const sl = sh.slots[+el.dataset.pd]; sl.price = Math.max(10, Math.round(sl.price * 0.9 / 10) * 10); re(); });
+      bind(b, '[data-pu]', (el) => { const sl = sh.slots[+el.dataset.pu]; sl.price = Math.round(sl.price * 1.1 / 10) * 10 + 10; re(); });
+      bind(b, '[data-un]', (el) => { H.unstock(+el.dataset.un); re(); });
+    } else {
+      const ids = Object.keys(S.inv).filter(id => S.inv[id] > 0 && H.canStock(id));
+      b.innerHTML = ids.length ? ids.map(id => `<div class="li">${icon(ITEMS[id].ic || 'box', 24)}<div class="grow"><b>${esc(ITEMS[id].n)}</b><small>${S.inv[id]}こ持ってる　めやす ${yen(H.baseValue(id))}</small></div><button class="btn" data-a1="${id}">1こ</button><button class="btn primary" data-aa="${id}">ぜんぶ</button></div>`).join('') : `<div class="empty">${icon('box', 36)}ならべられる持ちものがありません</div>`;
+      const put = (id, n) => { const r = H.stock(id, n, H.baseValue(id)); if (r === 'full') return toast('たながいっぱいです', 'bad', 'warn'); if (r) { AU.sfx('buy'); toast(`${ITEMS[id].n} をならべました`, 'good', 'store'); } re(); };
+      bind(b, '[data-a1]', (el) => put(el.dataset.a1, 1));
+      bind(b, '[data-aa]', (el) => put(el.dataset.aa, S.inv[el.dataset.aa]));
+    }
   } });
 }
