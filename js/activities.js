@@ -200,7 +200,7 @@ export function updateForage(dt, px, pz) {
 export function nearestForage(px, pz) { let best = null, bd = 2.4; for (const it of forage) { const d = Math.hypot(it.x - px, it.z - pz); if (d < bd) { bd = d; best = it; } } return best; }
 export function pickForage(it) {
   scene.remove(it.m); forage.splice(forage.indexOf(it), 1);
-  GM.give('g_' + it.f.id); sfx('catch'); api.playerAnim('dig');
+  GM.give('g_' + it.f.id); GM.emit('catch', { kind: 'forage', id: it.f.id }); sfx('catch'); api.playerAnim('dig');
   api.toast(`${it.f.n} をひろった！${it.f.poison ? '（毒キノコ！食べちゃダメ）' : it.f.eat ? '（そのまま食べられる）' : it.f.grill ? '（焼くと食べられる）' : ''}　売値の目安 ${GM.yen(it.f.sell)}`, it.f.sell >= 1000 ? 'gold' : 'good', it.f.k === 'mush' ? 'leaf' : 'apple');
   if (it.f.id === 'matsutake' && GM.achieve('matsutake', 'マツタケ発見')) api.toast('実績：マツタケ発見！', 'gold', 'trophy');
 }

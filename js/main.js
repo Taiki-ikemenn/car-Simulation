@@ -1,4 +1,5 @@
 // まちライフ ドライブ — メイン
+import * as PR from './progress.js';
 import * as THREE from 'three';
 import * as G from './worldgen.js';
 import * as W from './worldrender.js';
@@ -187,6 +188,9 @@ async function startGame(state) {
   vehicles.clear(); curVeh = null;
   S.post ||= []; S.postSeen ||= 0;
   GM.migrateLayouts();
+  PR.setNotify((t, k, ic) => UI.toast(t, k, ic), (lvl, bonus, unlock) => UI.showLevelUp(lvl, bonus, unlock));
+  PR.ensureMissions();
+  setTimeout(() => { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }, 3200);
   setTimeout(() => applyFlash(), 0);
   if (!S.gotOrigami) { S.gotOrigami = true; if (!GM.has('origami')) GM.give('origami', 1); }
   if (!S.gotUmbrella) { S.gotUmbrella = true; if (!GM.has('umbrella')) GM.give('umbrella', 1); }
@@ -304,7 +308,7 @@ function updateLevel(v) {
   v.model.position.y = v.y;
 }
 function onEnterHw(v, ic) {
-  v.icSet = new Set([ic]);
+  v.icSet = new Set([ic]); GM.emit('highway');
   UI.toast(`${ic.n}から高速道路に入りました。おりるときに料金所で払います`, 'good', 'route');
   if (nav.hw && nav.hw.exit) nav.route = G.hwPath(ic, nav.hw.exit) || [[ic.x, ic.z], [nav.hw.exit.x, nav.hw.exit.z]];
 }
@@ -505,6 +509,7 @@ function fade(fn) {
   setTimeout(() => { fn(); setTimeout(() => f.classList.remove('on'), 250); }, 500);
 }
 function sleep(quality, hours) {
+  GM.emit('sleep');
   fade(() => {
     const d = GM.dateOf();
     let mins = hours ? hours * 60 : ((7 - d.hour + 24) % 24 || 24) * 60;
@@ -533,7 +538,7 @@ function startDelivery(fac) {
   tx = G.L(i) + 9; tz = G.L(j) + 50;
   const dist = Math.hypot(tx - fac.doorX, tz - fac.doorZ);
   const limit = Math.round(dist / 7 + 90);
-  job.active = { fac, tx, tz, dist, limit, t: 0, wage: CHAINS[fac.chain].wage, n: (job.active ? job.active.n : 0) + 1 };
+  job.active = { fac, tx, tz, dist, limit, t: 0, wage: PR.wageOf(fac.chain), n: (job.active ? job.active.n : 0) + 1 };
   setNav(tx, tz, `配達先：${G.areaName(tx, tz).replace(/（.*）/, '')}`);
   UI.toast(`荷物をのせました。${G.areaName(tx, tz)} まで届けてください（制限 ${Math.floor(limit / 60)}分${limit % 60}秒）`, 'good', 'truck');
 }
@@ -546,7 +551,7 @@ function updateDelivery(dt) {
   if (Math.hypot(j.tx - (curVeh ? curVeh.x : P.x), j.tz - (curVeh ? curVeh.z : P.z)) < 14) {
     const late = j.t > j.limit;
     const pay = Math.round((j.wage * 0.5 + j.dist * 0.45) * (late ? 0.5 : 1) / 10) * 10;
-    GM.addMoney(pay, '配達のバイト'); S.jobs.deliveries++; S.jobs.earned += pay;
+    GM.addMoney(pay, '配達のバイト'); S.jobs.deliveries++; S.jobs.earned += pay; GM.emit('job', { chain: j.fac.chain, pay, delivery: true });
     AU.sfx('coin');
     UI.toast(`配達完了！ ${GM.yen(pay)} もらいました${late ? '（おくれたので半分）' : ''}`, 'gold', 'yen');
     clearNav(); ob.classList.add('hidden');
@@ -703,7 +708,12 @@ function update(dt) {
   // 自動保存
   { const iv = +(S.settings.autosave ?? 60); if (iv > 0 && gameT - lastAuto > iv) { autosave(); if (iv >= 180) UI.toast('オートセーブしました', '', 'cloudup'); } }
   if (gameT - lastPostT > 120 || lastPostT < 0) { lastPostT = gameT; if (SV.cloud.user) UI.syncPost().then(n => { if (n) { UI.toast(`ポストに手紙が${n}通とどきました`, 'gold', 'mail'); AU.sfx('bell'); } }).catch(() => {}); }
-  if ((frameN = (frameN + 1) % 30) === 0) updateMailFlags();
+  frameN += dt;
+  if (frameN > 0.5) { frameN = 0; updateMailFlags(); updateMisHud(); }
+  if (frameN === 0 && !UI.isBlocking() && !paused && sub !== 'interior' && !(curVeh && Math.abs(curVeh.vf) > 3)) {
+    if (PR.paperDue()) UI.openPaper();
+    else if (S.prog && S.prog.login !== undefined) { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }
+  }
   // 空腹・眠気のお知らせ
   warnStats();
 }
@@ -1173,6 +1183,15 @@ function initSecCamUI() {
   document.getElementById('secZout').onclick = (e) => { e.stopPropagation(); secCam.fov = Math.min(100, secCam.fov + 10); };
   document.getElementById('secClose').onclick = (e) => { e.stopPropagation(); closeSecCam(); };
 }
+// ---------- 画面のミッション表示 ----------
+function updateMisHud() {
+  const el = document.getElementById('misHud');
+  if (!PR.feat('missions') || !PR.feat('missionHud')) { el.classList.add('hidden'); return; }
+  const ms = PR.ensureMissions(); if (!ms.length || ms.every(m => m.claimed)) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  const html = ms.map(m => `<div class="${m.claimed ? 'got' : m.done ? 'done' : ''}">${icon(m.done ? 'check' : m.ic, 14)}<span>${m.txt}</span><b>${m.done ? 'OK' : `${m.have}/${m.need}`}</b></div>`).join('');
+  if (el._h !== html) { el._h = html; el.innerHTML = html; }
+}
 // ---------- あるいてポイント（進んだ距離） ----------
 let poiLast = null;
 function trackDistance() {
@@ -1184,6 +1203,8 @@ function trackDistance() {
   if (p.day !== day) { p.day = day; p.tw = 0; p.td = 0; }
   if (curVeh) { p.drive += d; p.td += d; p.da = (p.da || 0) + d; while (p.da >= 1000) { p.da -= 1000; p.pts++; } }
   else { p.walk += d; p.tw += d; p.wa = (p.wa || 0) + d; while (p.wa >= 100) { p.wa -= 100; p.pts++; } }
+  GM.emit('move', { mode: curVeh ? 'drive' : 'walk', d });
+  const isl = G.islandOf(x, z); if (isl) GM.emit('island', { n: isl.n });
 }
 // ---------- ライト ----------
 const flashLight = new THREE.SpotLight(0xfff2d8, 0, 34, 0.55, 0.5, 1.2);
@@ -1290,7 +1311,7 @@ function takePhoto() {
   const url = c.toDataURL('image/jpeg', 0.85);
   const d = GM.dateOf();
   SV.addPhoto(url, { place: G.areaName(P.x, P.z), date: `${d.mo}/${d.d} ${GM.fmtTime(d.h, d.mi)}` });
-  AU.sfx('shutter');
+  AU.sfx('shutter'); GM.emit('photo');
   const f = document.getElementById('flash'); f.style.opacity = 0.9; setTimeout(() => f.style.opacity = 0, 80);
   return url;
 }

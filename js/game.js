@@ -146,7 +146,7 @@ export function buy(chainId, itemId, n = 1) {
 export function sell(chainId, itemId, n = 1) {
   if (!has(itemId, n)) return { ok: false, msg: '持っていません' };
   const p = sellPrice(chainId, itemId) * n;
-  take(itemId, n); addMoney(p, `${ITEMS[itemId].n}を売却`);
+  take(itemId, n); addMoney(p, `${ITEMS[itemId].n}を売却`); emit('sell', { id: itemId, n, money: p });
   return { ok: true, msg: `${ITEMS[itemId].n} を ${yen(p)} で売りました` };
 }
 export function yen(v) { return (v < 0 ? '-' : '') + '¥' + Math.abs(Math.round(v)).toLocaleString('ja-JP'); }
@@ -157,6 +157,7 @@ export function eat(itemId) {
   s.hunger = Math.min(100, s.hunger + (it.eat || 0));
   s.mood = Math.min(100, s.mood + (it.mood || 0));
   if (it.sleep) s.sleep = Math.max(0, Math.min(100, s.sleep + it.sleep));
+  emit('eat', { id: itemId });
   return it;
 }
 export function canCook(r) {
@@ -175,6 +176,7 @@ export function cook(r) {
   }
   S.stats.hunger = Math.min(100, S.stats.hunger + r.eat); S.stats.mood = Math.min(100, S.stats.mood + r.mood);
   S.bills.gas += 1;
+  emit('cook', { id: r.id });
   return true;
 }
 export { RECIPES };
@@ -326,8 +328,13 @@ export function rollBug(zone) { const c = bugCandidates(zone); return c.length ?
 export function logCatch(kind, id, size) {
   const L = S[kind]; const e = L[id] || (L[id] = { n: 0, max: 0 });
   e.n++; if (size && size > e.max) e.max = size;
+  emit('catch', { kind: kind.replace('Log', ''), id });
   return e.n === 1;
 }
+// ---------- できごとの通知（ミッション・レベルなどが受けとる） ----------
+const _ls = [];
+export function onEvent(f) { _ls.push(f); }
+export function emit(ev, d = {}) { for (const f of _ls) { try { f(ev, d); } catch (e) { console.warn(e); } } }
 
 // ---------- 畑 ----------
 export function fieldDailyGrowth() {
