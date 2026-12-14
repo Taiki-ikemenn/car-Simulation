@@ -10,7 +10,7 @@ export class Vehicle {
     this.vx = 0; this.vz = 0; this.vf = 0;
     this.steer = 0; this.rpm = 800; this.gear = 1; this.dir = 1; // dir: 1=D, -1=R
     this.vmax = def.spd / 3.6;
-    this.a0 = def.type === 'bicycle' ? 1.6 : 27.8 / def.acc * 1.25;
+    this.a0 = def.type === 'bicycle' ? 1.8 : 27.8 / def.acc * 1.9;
     this.wb = model.userData.dims.wb || 2.5;
     this.len = model.userData.dims.L; this.wid = model.userData.dims.W;
     this.brakeT = 0; this.lightsOn = false; this.impact = 0; this.onRoad = 1;
@@ -18,7 +18,7 @@ export class Vehicle {
     this.fuelUse = 0; // このフレームで使った燃料
   }
   // 空気抵抗（その車の最高速度に合わせた強さ）＋ころがり抵抗
-  dragOf(vf, surf) { const x = vf / this.vmax; return (this.def.type === 'bicycle' ? 0.6 : 0.35) * this.a0 * x * Math.abs(x) + Math.sign(vf) * (0.25 + (1 - surf) * 1.2); }
+  dragOf(vf, surf) { const x = vf / this.vmax; return (this.def.type === 'bicycle' ? 0.5 : 0.22) * this.a0 * x * Math.abs(x) + Math.sign(vf) * (0.25 + (1 - surf) * 1.2); }
   get speedKmh() { return Math.abs(this.vf) * 3.6; }
   update(dt, inp, state) {
     const d = this.def;

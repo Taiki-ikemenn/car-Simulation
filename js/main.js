@@ -5,6 +5,7 @@ import * as NT from './nature.js';
 import * as D from './drive.js';
 import * as H from './hobby.js';
 import * as MY from './mystery.js';
+import * as CV from './conv.js';
 import * as THREE from 'three';
 import * as G from './worldgen.js';
 import * as W from './worldrender.js';
@@ -70,6 +71,9 @@ function applySettings() {
   document.documentElement.style.setProperty('--hud', st.hud);
   document.documentElement.style.setProperty('--user-top', (st.topPad || 0) + 'px');
   document.body.classList.toggle('joy-right', st.joySide === 'right');
+  document.body.classList.toggle('pedals-left', st.pedalSide === 'left');
+  document.documentElement.style.setProperty('--ui', { s: 0.88, m: 1, l: 1.14, xl: 1.28 }[st.uiSize || 'm']);
+  UI.renderShortcuts && UI.renderShortcuts();
   st.steerMode ||= 'slider'; st.autosave ??= '60';
   document.body.classList.toggle('steer-slider', st.steerMode !== 'stick');
   setSensitivity(st.sens);
@@ -206,6 +210,7 @@ async function startGame(state) {
     MY.setDialogs({ pray: (r) => UI.showPray(r), cave: (k) => UI.showCave(k), hut: (first) => UI.showHut(first) });
     MY.setDug((m) => UI.showTreasure(m));
     SV.setProfileExtra((st) => MY.profileExtra(st));
+    CV.initConv({ notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) }); CV.setOnAlarm((a) => UI.showAlarm(a));
     D.setBoard(boardRide); D.setOnFinish(r => UI.showTAResult(r)); D.setOnStamp((s, isNew, n) => UI.showStamp(s, isNew, n));
   }
   setTimeout(() => { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }, 3200);
@@ -600,6 +605,7 @@ export function cancelDelivery() { job.active = null; clearNav(); document.getEl
 
 // ---------- ナビ ----------
 function setNav(x, z, label = '目的地', useHw) {
+  CV.guideMark('nav');
   nav.target = [x, z]; nav.label = label; nav.hw = null;
   const from = curVeh ? [curVeh.x, curVeh.z] : [P.x, P.z];
   if (useHw === undefined) useHw = !!S.settings.navHighway;
@@ -859,7 +865,7 @@ function update(dt) {
   frameN += dt;
   if (mode === 'play') updateTown(dt);
   if (interior.active) petInterior();
-  if (frameN > 0.5) { frameN = 0; updateMailFlags(); updateMisHud(); H.tick(); MY.tick(0.5); if (MY.spot.on && !MY.near(P.x, P.z) && !interior.active) MY.spot.on = null; }
+  if (frameN > 0.5) { frameN = 0; updateMailFlags(); updateMisHud(); H.tick(); MY.tick(0.5); CV.tick(0.5, P.x, P.z, sub === 'interior' || MY.inScene()); if (MY.spot.on && !MY.near(P.x, P.z) && !interior.active) MY.spot.on = null; }
   if (frameN === 0 && !UI.isBlocking() && !paused && sub !== 'interior' && !(curVeh && Math.abs(curVeh.vf) > 3)) {
     if (PR.paperDue()) UI.openPaper();
     else if (S.prog && S.prog.login !== undefined) { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }
@@ -868,10 +874,31 @@ function update(dt) {
   warnStats();
 }
 let warned = {};
+function sleepNav() {
+  // いちばん近い自分の家（テント）かホテルを案内する
+  let best = null, bd = 1e9;
+  for (const hid of S.houses) { const l = G.HOUSE_LOTS[hid]; if (!l) continue; const d = Math.hypot(l.doorX - P.x, l.doorZ - P.z); if (d < bd) { bd = d; best = [l.doorX, l.doorZ, hid === 'tent' ? 'テント' : GM.houseDef(hid).n]; } }
+  const h = G.nearestFacilities(P.x, P.z, f => f.kind === 'hotel', 1, 60)[0]; if (h) { const d = Math.hypot(h.doorX - P.x, h.doorZ - P.z); if (d < bd * 0.6) best = [h.doorX, h.doorZ, h.name]; }
+  if (best) { setNav(best[0], best[1], best[2]); UI.toast(`眠いので「${best[2]}」にナビをセットしました`, '', 'zzz'); }
+}
+function warpTo(x, z, label, fee) {
+  if (fee && S.money < fee) { UI.toast('お金が足りません', 'bad', 'warn'); return; }
+  const v = curVeh;
+  fade(() => {
+    if (fee) GM.addMoney(-fee, 'ワープ');
+    let keep = null;
+    if (v && (v.lvl === 'g' || !v.lvl)) { keep = v; exitCar(); keep.place(x + 3, z + 3, keep.h); keep.data.pos = { x: keep.x, z: keep.z, h: keep.h }; }
+    else if (curVeh) exitCar();
+    if (interior.active) exitHome(); if (MY.inScene()) MY.spot.on = null;
+    P.x = x; P.z = z; player.position.set(x, 0, z); hideAllNPC();
+    if (keep) enterCar(keep, true);
+    UI.toast(`${label} にワープしました${fee ? `（${GM.yen(fee)}）` : ''}`, 'good', 'sparkle'); AU.sfx('level');
+  });
+}
 function warnStats() {
   const s = S.stats;
   if (s.hunger < 15 && !warned.h) { warned.h = 1; UI.toast('おなかがすいた…何か食べよう（もちもの → 食べる）', 'bad', 'food'); } else if (s.hunger > 30) warned.h = 0;
-  if (s.sleep > 85 && !warned.s) { warned.s = 1; UI.toast('とても眠い…家やホテルで寝よう', 'bad', 'zzz'); } else if (s.sleep < 70) warned.s = 0;
+  if (s.sleep > 85 && !warned.s) { warned.s = 1; UI.toast('とても眠い…家やホテルで寝よう', 'bad', 'zzz'); if (PR.feat('sleepNav') && !nav.target && sub !== 'interior') sleepNav(); } else if (s.sleep < 70) warned.s = 0;
   if (s.hyg < 15 && !warned.g) { warned.g = 1; UI.toast('お風呂に入りたい…（家のお風呂か銭湯）', 'bad', 'bath'); } else if (s.hyg > 30) warned.g = 0;
 }
 
@@ -1440,10 +1467,11 @@ function nearPet() { if (!petModel || !petModel.visible) return false; return Ma
 // ---------- 画面のミッション表示 ----------
 function updateMisHud() {
   const el = document.getElementById('misHud');
-  if (!PR.feat('missions') || !PR.feat('missionHud')) { el.classList.add('hidden'); return; }
-  const ms = PR.ensureMissions(); if (!ms.length || ms.every(m => m.claimed)) { el.classList.add('hidden'); return; }
+  const gn = CV.guideNext(), gh = gn ? `<div class="guide">${icon('sparkle', 14)}<span>ガイド：${gn.n}</span><b>${Object.keys(CV.guide().done).length}/${CV.GUIDE.length}</b></div>` : '';
+  if (!PR.feat('missions') || !PR.feat('missionHud')) { if (gh) { el.classList.remove('hidden'); if (el._h !== gh) { el._h = gh; el.innerHTML = gh; } } else el.classList.add('hidden'); return; }
+  const ms = PR.ensureMissions(); if (!gh && (!ms.length || ms.every(m => m.claimed))) { el.classList.add('hidden'); return; }
   el.classList.remove('hidden');
-  const html = ms.map(m => `<div class="${m.claimed ? 'got' : m.done ? 'done' : ''}">${icon(m.done ? 'check' : m.ic, 14)}<span>${m.txt}</span><b>${m.done ? 'OK' : `${m.have}/${m.need}`}</b></div>`).join('');
+  const html = gh + ms.map(m => `<div class="${m.claimed ? 'got' : m.done ? 'done' : ''}">${icon(m.done ? 'check' : m.ic, 14)}<span>${m.txt}</span><b>${m.done ? 'OK' : `${m.have}/${m.need}`}</b></div>`).join('');
   if (el._h !== html) { el._h = html; el.innerHTML = html; }
 }
 // ---------- あるいてポイント（進んだ距離） ----------
@@ -1455,8 +1483,8 @@ function trackDistance() {
   if (d <= 0.01 || d > 30) return;
   const p = S.poi ||= { walk: 0, drive: 0, pts: 0, wa: 0, da: 0 }, day = GM.dateOf().day;
   if (p.day !== day) { p.day = day; p.tw = 0; p.td = 0; }
-  if (curVeh) { p.drive += d; p.td += d; p.da = (p.da || 0) + d; while (p.da >= 1000) { p.da -= 1000; p.pts++; } }
-  else { p.walk += d; p.tw += d; p.wa = (p.wa || 0) + d; while (p.wa >= 100) { p.wa -= 100; p.pts++; } }
+  if (curVeh) { p.drive += d; p.td += d; p.da = (p.da || 0) + d; while (p.da >= 100) { p.da -= 100; p.pts++; } }
+  else { p.walk += d; p.tw += d; p.wa = (p.wa || 0) + d; while (p.wa >= 10) { p.wa -= 10; p.pts++; } }
   GM.emit('move', { mode: curVeh ? 'drive' : 'walk', d });
   if (!curVeh && TW.pet()) TW.tickPet(0, true, d);
   const isl = G.islandOf(x, z); if (isl) GM.emit('island', { n: isl.n });
@@ -1559,12 +1587,12 @@ async function saveNow() {
 document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') { const data = collectSave(); SV.saveLocal(data); if (SV.cloud.user && Date.now() - SV.cloud.lastCloud > 60000) SV.saveCloud(data, true); } });
 
 // ---------- 写真 ----------
-function takePhoto() {
+function takePhoto(filter) {
   render();
   const src = renderer.domElement;
   const w = Math.min(1280, src.width), h = Math.round(src.height * w / src.width);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  c.getContext('2d').drawImage(src, 0, 0, w, h);
+  const cx2 = c.getContext('2d'); if (filter) cx2.filter = filter; cx2.drawImage(src, 0, 0, w, h);
   const url = c.toDataURL('image/jpeg', 0.85);
   const d = GM.dateOf();
   SV.addPhoto(url, { place: G.areaName(P.x, P.z), date: `${d.mo}/${d.d} ${GM.fmtTime(d.h, d.mi)}` });
@@ -1653,7 +1681,7 @@ const api = {
   rebuildField: () => ACT.rebuildField(), plant: (tt, seed) => ACT.plant(tt, seed), chooseSeed: (tt) => UI.chooseSeed(tt),
   useDevice, saveDevices, applyState,
   setPaused: (p) => { paused = p; },
-  visitFriend: (p) => visitFriend(p),
+  visitFriend: (p) => visitFriend(p), warpTo,
   teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); P.x = x; P.z = z; hideAllNPC(); },
   rebuildWorld: () => W.rebuildAll(),
   summonCar: startSummon, resetCar, flashCar, reload: reloadGame, checkUpdate,
