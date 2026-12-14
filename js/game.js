@@ -90,6 +90,7 @@ export function tickStats(dmin, ctx) {
   if (ctx.driving) d += S.inv.earphones ? 0.015 : 0.008;
   if (ctx.event) d += 0.01;
   if (ctx.pet && !ctx.sleeping) d += 0.006;
+  if (d < 0 && S.built && S.built.fountain) d *= 0.7;
   s.mood = Math.max(0, Math.min(100, s.mood + d * k));
 }
 export function moodLevel(m = S.stats.mood) { return m >= 65 ? 2 : m >= 35 ? 1 : 0; }
@@ -138,6 +139,7 @@ export function sellPrice(chainId, itemId) {
   let p = it.sell ?? Math.round(it.p * 0.3);
   if (c.sellBonus) p *= c.sellBonus;
   if ((it.cat === 'fish') && S.inv.cooler) p *= 1.2;
+  if (S.built && S.built.market) p *= 1.1;
   for (const e of activeEvents()) { if (e.fishBonus && it.cat === 'fish' && c.kind === 'fishmarket') p *= e.fishBonus; if (e.bugBonus && it.cat === 'bug' && c.kind === 'bugshop') p *= e.bugBonus; }
   return Math.max(0, Math.round(p));
 }
@@ -284,7 +286,8 @@ export function monthlyBills() {
   const camp = S.houses.includes('tent') && S.home === 'tent' ? BILLS.campFee : 0;
   const field = S.field && !S.field.own ? BILLS.fieldRent : 0;
   const onlyTent = S.houses.length === 1 && S.home === 'tent';
-  const lines = [['電気代', onlyTent ? 0 : elec], ['水道代', onlyTent ? 0 : water], ['ガス代', onlyTent ? 0 : gas], ['住民税', tax], ['固定資産税', prop], ['家賃', rent], ['自動車税', car], ['キャンプ場利用料', camp], ['畑のレンタル料', field]].filter(l => l[1] > 0);
+  const sol = S.built && S.built.solar ? 0.5 : 1;
+  const lines = [['電気代', onlyTent ? 0 : Math.round(elec * sol)], ['水道代', onlyTent ? 0 : Math.round(water * sol)], ['ガス代', onlyTent ? 0 : Math.round(gas * sol)], ['住民税', tax], ['固定資産税', prop], ['家賃', rent], ['自動車税', car], ['キャンプ場利用料', camp], ['畑のレンタル料', field]].filter(l => l[1] > 0);
   return { lines, total: lines.reduce((a, l) => a + l[1], 0), kwh: b.kwh };
 }
 // 請求書をポストに届ける（払うのはポストから）

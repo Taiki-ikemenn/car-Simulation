@@ -20,6 +20,7 @@ export const FEATURES = [
   ['pet', 'ペットを表示する', 'オフにするとペットがついてこなくなります（データは残ります）'],
   ['guide', 'はじめてガイド', '左上に、つぎにやることを表示（ぜんぶクリアすると消える）'],
   ['sleepNav', '眠いとき宿を案内', 'とても眠くなったら、近くの家やホテルにナビをセット'],
+  ['gather', '木を切る・石をほる', '森や公園の木（黄色い印）と岩（光る石つき）。5分たつとまたとれる'],
   ['secret', 'かくしスポット', '神社・洞くつ・ひみつの家。新聞にうわさが出る'],
   ['treasure', '宝の地図', '5日に1回くらいポストに宝の地図がとどく'],
   ['odai', '写真のおだい', '1日1つ、写真のテーマが出る'],
@@ -48,6 +49,7 @@ export function needXp(l) { return 120 + (l - 1) * 80; }
 export const UNLOCKS = { 2: '新聞のうわさ話がふえる', 3: 'ミッションのごほうびが少しアップ', 5: 'ログインボーナスに家具チケット（予定）', 8: 'バイトの昇進がはやくなる', 10: '称号「まちの人気者」' };
 export function addXp(n, why = '') {
   const p = P(); if (n <= 0) return;
+  if (S().built && S().built.library) n = Math.round(n * 1.25);
   p.xp += n;
   if (feat('xpToast')) { pendXp += n; clearTimeout(pendT); pendT = setTimeout(() => { if (pendXp >= 5) notify(`+${pendXp} 経験値`, '', 'star'); pendXp = 0; }, 1200); }
   while (p.xp >= needXp(p.lvl)) {
@@ -57,7 +59,7 @@ export function addXp(n, why = '') {
     else notify(`レベル${p.lvl}になりました（ごほうび ${GM.yen(bonus)}）`, 'gold', 'crown');
   }
 }
-const XP = { treasure: 30, odai: 20, secret: 50, pray: 5, contest: 20, coop: 50, visit: 10, fuku: 5, art: 15, garden: 10, land: 20, ta: 40, wash: 10, ride: 20, stamp: 30, custom: 5, catch: 15, forage: 6, cook: 12, eat: 3, job: 40, highway: 15, photo: 5, talk: 4, gift: 10, origami: 8, mini: 5, sleep: 5, buy: 2 };
+const XP = { gather: 4, build: 100, treasure: 30, odai: 20, secret: 50, pray: 5, contest: 20, coop: 50, visit: 10, fuku: 5, art: 15, garden: 10, land: 20, ta: 40, wash: 10, ride: 20, stamp: 30, custom: 5, catch: 15, forage: 6, cook: 12, eat: 3, job: 40, highway: 15, photo: 5, talk: 4, gift: 10, origami: 8, mini: 5, sleep: 5, buy: 2 };
 
 // ---------- デイリーミッション ----------
 const POOL = [
@@ -78,6 +80,7 @@ const POOL = [
   { id: 'gift', t: 'gift', n: [1], txt: 'まちの人にプレゼントする', ic: 'gift' },
   { id: 'origami', t: 'origami', n: [1], txt: '折り紙の作品を作る', ic: 'sparkle' },
   { id: 'mini', t: 'mini', n: [1, 2], txt: 'おこづかいゲームで{n}回あそぶ', ic: 'gamepad' },
+  { id: 'gather', t: 'gather', n: [3, 5], txt: '木を切るか石をほるのを{n}回する', ic: 'leaf', f: 'gather' },
   { id: 'odai', t: 'odai', n: [1], txt: '写真のおだいをクリアする', ic: 'camera', f: 'odai' },
   { id: 'fuku', t: 'fuku', n: [1], txt: 'ふくびきをひく', ic: 'ticket', f: 'fuku' },
   { id: 'art', t: 'art', n: [1], txt: 'おえかきで絵をかく', ic: 'palette', f: 'hobby' },

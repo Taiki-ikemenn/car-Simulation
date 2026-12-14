@@ -533,3 +533,9 @@ body.pedals-left .sbtns { right: auto; left: var(--left); }
 body.pedals-left .blinks { right: auto; left: calc(var(--left) + 292px); }
 body.pedals-left #steer { left: auto; right: calc(var(--right) + 20px); }
 body.pedals-left #joy { left: auto; right: calc(var(--right) + 20px); }
+.hwBadge { display: inline-block; background: #1e8a4a; color: #fff; font: bold 12px sans-serif; padding: 3px 8px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+#navCard .hwBadge { position: absolute; top: -10px; right: 10px; }
+.hwBadge.mm { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font-size: 11px; padding: 2px 7px; }
+.hwBadge.map { position: absolute; right: 10px; bottom: 52px; font-size: 13px; }
+.mapHw { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 12px; background: rgba(15,15,18,.85); color: #fff; border: 2px solid rgba(255,255,255,.2); font: bold 13px sans-serif; cursor: pointer; }
+.mapHw.on { background: #1e8a4a; border-color: #7ae0a8; }

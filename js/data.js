@@ -479,3 +479,9 @@ add('tool', [
 add('craft', [
   {id:'crystal', n:'光る石', ic:'sparkle', p:0, sell:1500, desc:'洞くつで見つけた青く光る石'},
 ]);
+
+// 木を切る・石をほる
+add('craft', [
+  {id:'lumber', n:'木材', ic:'leaf', p:0, sell:40, desc:'木を切ってとれた。市役所で建物を建てるのに使う'},
+  {id:'stoneblk', n:'石材', ic:'box', p:0, sell:40, desc:'岩をほってとれた。市役所で建物を建てるのに使う'},
+]);

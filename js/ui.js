@@ -16,9 +16,10 @@ import * as NT from './nature.js';
 import * as D from './drive.js';
 import * as H from './hobby.js';
 import * as MY from './mystery.js';
+import * as GA from './gather.js';
 import * as CV from './conv.js';
 
-export const APP_VERSION = '3.11.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.12.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -292,7 +293,7 @@ export function openShop(f, startTab) {
   if (c.kind === 'gas') tabs.unshift(['gas', '給油・洗車', 'fuel']);
   if (c.kind === 'dealer') { tabs.unshift(['cars', '車を買う', 'car']); tabs.splice(1, 0, ['custom', 'カスタム', 'palette']); }
   if (c.kind === 'realty') tabs.unshift(['houses', '家を買う・借りる', 'house']);
-  if (c.kind === 'cityhall') tabs.unshift(['tax', '税金と料金', 'receipt']);
+  if (c.kind === 'cityhall') { tabs.unshift(['tax', '税金と料金', 'receipt']); tabs.unshift(['build', 'まちづくり', 'house']); }
   if (c.kind === 'sento') tabs.unshift(['sento', 'お風呂', 'bath']);
   if (c.kind === 'hotel') tabs.unshift(['hotel', '泊まる', 'bed']);
   if (c.kind === 'farmstand') tabs.push(['field', '畑を借りる', 'sprout']);
@@ -302,6 +303,13 @@ export function openShop(f, startTab) {
   openPanel({ title: c.n, icon: c.ic, color: c.color, tabs, tab: tabs.some(x => x[0] === startTab) ? startTab : undefined, render(b, t, re) { SHOP_TABS[t](b, f, c, re); } });
 }
 const SHOP_TABS = {
+  build(b, f, c, re) {
+    const w = S.inv.lumber || 0, st = S.inv.stoneblk || 0;
+    b.innerHTML = `<div class="bankCard"><small>まちづくり</small><b>あたらしい建物を建てよう</b><small>持っている材料：木材 ${w}こ ・ 石材 ${st}こ　（森や公園で木を切る・石をほるとあつまります）</small></div>`
+      + GA.BUILDINGS.map(x => { const done = GA.has(x.id), ok = GA.canBuild(x); return `<div class="li">${icon(x.ic, 28)}<div class="grow"><b>${esc(x.n)}${done ? '（完成）' : ''}</b><small>${esc(x.perk)}</small><small>木材 <b style="color:${w >= x.wood ? '#7ae0a8' : '#ff8a7a'}">${x.wood}</b>・石材 <b style="color:${st >= x.stone ? '#7ae0a8' : '#ff8a7a'}">${x.stone}</b>・${yen(x.money)}</small></div>${done ? `<span class="tag">${icon('check', 14)} 完成</span>` : `<button class="btn ${ok ? 'primary' : ''}" data-bd="${x.id}">建てる</button>`}</div>`; }).join('')
+      + `<div class="note">${icon('info', 16)} 建てた建物は、市役所の近くの公園にできます。マップでも見られます</div>`;
+    bind(b, '[data-bd]', (el) => { const x = GA.BUILDINGS.find(q => q.id === el.dataset.bd); if (!GA.canBuild(x)) return toast(`材料かお金が足りません（木材${x.wood}・石材${x.stone}・${yen(x.money)}）`, 'bad', 'warn'); dialog('まちづくり', `${x.n}を建てますか？\n${x.perk}`, [['建てる', () => { if (GA.build(x.id)) { toast(`${x.n}が完成しました！ ${x.perk}`, 'gold', x.ic); re(); } }], ['やめる', null]]); });
+  },
   custom(b, f, c, re) {
     const near = nearCar(30);
     if (!near) { b.innerHTML = `<div class="empty">${icon('car', 40)}車がありません<div class="note">カスタムしたい車をお店の近く（30m以内）に止めてから入ってください</div></div>`; return; }
@@ -475,6 +483,7 @@ export function openMap(pick) {
     b.innerHTML = `<div class="map-wrap" id="mapWrap"><canvas id="mapC"></canvas>
       <div class="map-filter" id="mapF"></div>
       <div class="map-tools"><button class="ibtn" id="mZin">${icon('plus')}</button><button class="ibtn" id="mZout">${icon('minus')}</button><button class="ibtn" id="mMe">${icon('nav')}</button><button class="ibtn" id="mAll">${icon('globe')}</button><button class="ibtn" id="mGuide" title="どこで売れる？">${icon('sell')}</button></div>
+      <button class="mapHw ${S.settings.navHighway ? 'on' : ''}" id="mHw">${icon('route', 16)} 高速：${S.settings.navHighway ? 'できるだけ使う' : '使わない'}</button><div class="hwBadge map ${api.nav.target && api.nav.hw ? '' : 'hidden'}" id="mHwB">高速利用</div>
       <div class="map-legend">${[[3, '都心'], [4, '商業地'], [5, '住宅街'], [7, '農地'], [8, '森'], [9, '公園'], [2, '砂浜'], [10, '港']].map(([z, n]) => `<span><i style="background:${G.ZONE_COLORS[z]}"></i>${n}</span>`).join('')}</div>
       <div class="map-info hidden" id="mapInfo" style="top:auto;bottom:44px"></div></div>`;
     const wrap = $('mapWrap'), cv = $('mapC'), ctx = cv.getContext('2d');
@@ -494,13 +503,14 @@ export function openMap(pick) {
       for (const hd of HOUSES) if (!S.houses.includes(hd.id) && hd.id !== 'tent') { const l = G.HOUSE_LOTS[hd.id]; if (l) marks.push([l.doorX, l.doorZ, '#ffd38a', 'house', 7, st.scale > 0.1 ? '販売中' : '']); }
       for (const v of api.vehicles.values()) if (v !== api.curVeh) marks.push([v.x, v.z, '#ffbd6b', 'square', 6, st.scale > 0.2 ? 'マイカー' : '']);
       if (S.field) marks.push([S.field.loc.x, S.field.loc.z, '#8a5a3a', 'square', 7, '畑']);
+      for (const s of GA.SITES) { const bd = GA.BUILDINGS.find(x => x.id === s.id); marks.push([s.x, s.z, GA.has(s.id) ? '#2fa85a' : '#9a9aa0', 'square', 7, st.scale > 0.08 ? (GA.has(s.id) ? bd.n : '建設予定地') : '']); }
       marks.push(...api.reqMarks(true));
       for (const pn of CV.pins()) marks.push([pn.x, pn.z, '#e84a8a', 'pin', 9, st.scale > 0.05 ? pn.n : '']);
       if (api.nav.target) marks.push([api.nav.target[0], api.nav.target[1], '#2a8aff', 'pin', 11, api.nav.label]);
       const px = api.curVeh ? api.curVeh.x : api.P.x, pz = api.curVeh ? api.curVeh.z : api.P.z;
       marks.push([px, pz, '#ff9f2d', 'circle', 9, 'いまここ']);
       if (st.sel) marks.push([st.sel[0], st.sel[1], '#ff3a6a', 'pin', 10]);
-      drawMap(ctx, st.x, st.z, st.scale, W0, H0, 0, { route: api.nav.route, facilities: facs, filter: st.filter ? (f) => f.kind === st.filter : null, marks, labels: true });
+      drawMap(ctx, st.x, st.z, st.scale, W0, H0, 0, { route: api.navDisp(), facilities: facs, filter: st.filter ? (f) => f.kind === st.filter : null, marks, labels: true });
       st.facs = facs;
     };
     requestAnimationFrame(draw);
@@ -523,6 +533,13 @@ export function openMap(pick) {
       showInfo(hit, wx, wz);
     });
     wrap.addEventListener('wheel', (e) => { st.scale = Math.max(0.012, Math.min(3, st.scale * (e.deltaY > 0 ? 0.85 : 1.18))); draw(); }, { passive: true });
+    $('mHw').onclick = () => {
+      S.settings.navHighway = !S.settings.navHighway; AU.sfx('switch');
+      const el = $('mHw'); el.classList.toggle('on', S.settings.navHighway); el.innerHTML = `${icon('route', 16)} 高速：${S.settings.navHighway ? 'できるだけ使う' : '使わない'}`;
+      if (api.nav.target) { api.setNav(api.nav.target[0], api.nav.target[1], api.nav.label, S.settings.navHighway); toast(api.nav.hw ? `高速道路をつかうルートにしました` : (S.settings.navHighway ? '近いので一般道路のルートです' : '一般道路だけのルートにしました'), '', 'route'); }
+      else toast(S.settings.navHighway ? 'これからのナビは、できるだけ高速道路を使います' : 'これからのナビは、高速道路を使いません', '', 'route');
+      $('mHwB').classList.toggle('hidden', !(api.nav.target && api.nav.hw)); draw();
+    };
     $('mZin').onclick = () => { st.scale = Math.min(3, st.scale * 1.5); draw(); };
     $('mZout').onclick = () => { st.scale = Math.max(0.012, st.scale / 1.5); draw(); };
     $('mMe').onclick = () => { st.x = api.curVeh ? api.curVeh.x : api.P.x; st.z = api.curVeh ? api.curVeh.z : api.P.z; st.scale = 0.3; draw(); };
@@ -544,7 +561,7 @@ export function openMap(pick) {
       const shopInfo = c ? `${(c.buy || []).length ? `<small>${icon('cart', 13)} 買える：${(c.buy || []).slice(0, 6).map(id => ITEMS[id] ? ITEMS[id].n.replace(/^.*の/, '') : '').filter(Boolean).join('、')}${c.buy.length > 6 ? ` ほか${c.buy.length - 6}品` : ''}</small>` : ''}${c.sellCat ? `<small style="color:#8af0b8">${icon('sell', 13)} 買い取り：${c.sellCat.map(k => SELL_NAMES[k]).join('・')}</small>` : ''}${c.job ? `<small>${icon('briefcase', 13)} バイト：${JOB_TYPES[c.job].n}（時給 ${yen(c.wage)}）</small>` : ''}` : '';
       box.innerHTML = `<b>${f ? esc(f.name) : '選んだ場所'}</b><small style="color:var(--tx2)">${f ? KIND_NAMES[f.kind] + '　' : ''}${esc(G.areaName(tx, tz))}　約${(dist / 1000).toFixed(1)}km</small>${shopInfo}
         <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small primary" id="miGo">${icon('route', 16)} ナビ</button><button class="btn small" id="miPin">${icon('pin', 16)} ピン</button><button class="btn small" id="miTaxi">${icon('nav', 16)} タクシー ${yen(fare)}</button>${api.nav.target ? `<button class="btn small" id="miClear">ナビを消す</button>` : ''}</div>`;
-      const goNav = (hw) => { api.setNav(tx, tz, f ? f.name : '目的地', hw); closePanel(); toast(`ナビ：${f ? f.name : '目的地'}${api.nav.hw ? '（高速道路をつかう）' : `（約${(routeLength(api.nav.route || [[0, 0]]) / 1000).toFixed(1)}km）`}`, 'good', 'route'); };
+      const goNav = (hw) => { api.setNav(tx, tz, f ? f.name : '目的地', hw ?? !!S.settings.navHighway); closePanel(); toast(`ナビ：${f ? f.name : '目的地'}${api.nav.hw ? '（高速道路をつかう）' : `（約${(routeLength(api.nav.route || [[0, 0]]) / 1000).toFixed(1)}km）`}`, 'good', 'route'); };
       $('miGo').onclick = () => { if (G.nearHighway(tx, tz) && G.roadAt(tx, tz)) dialog('ナビ', '高速道路と一般道路が重なっています。どっちでナビする？', [['高速道路', () => goNav(true)], ['一般道路', () => goNav(false)]]); else goNav(); };
       $('miTaxi').onclick = () => taxiTo(tx, tz, f ? f.name : '目的地');
       $('miPin').onclick = () => { const n = prompt('ピンの名前', f ? f.name : G.areaName(tx, tz)); if (n === null) return; CV.addPin(tx, tz, n || 'ピン'); toast('お気に入りの場所にピンを立てました（ワープアプリから行けます）', 'good', 'pin'); draw(); };
@@ -1628,7 +1645,7 @@ export function renderShortcuts() {
 }
 export function showAlarm(a) { dialog('アラーム', `${String(a.h).padStart(2, '0')}:${String(a.m).padStart(2, '0')} になりました${a.n ? `\n「${a.n}」` : ''}`, [['とめる', null]]); }
 function openWarp() {
-  const fee = CV.WARP_FEE;
+  const fee = GA.warpFee(CV.WARP_FEE);
   openPanel({ title: 'ワープ', icon: 'sparkle', color: '#7a4ad8', tabs: [['home', '家・のりば', 'house'], ['pin', 'ピン', 'pin'], ['recent', '最近', 'clock'], ['spot', '名所', 'flag']], render(b, t, re) {
     let list = [];
     if (t === 'home') {

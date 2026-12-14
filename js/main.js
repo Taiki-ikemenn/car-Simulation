@@ -5,6 +5,7 @@ import * as NT from './nature.js';
 import * as D from './drive.js';
 import * as H from './hobby.js';
 import * as MY from './mystery.js';
+import * as GA from './gather.js';
 import * as CV from './conv.js';
 import * as THREE from 'three';
 import * as G from './worldgen.js';
@@ -205,6 +206,7 @@ async function startGame(state) {
     natureInited = true; NT.initNature(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
     D.initDrive(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n), refresh: (uid) => { const v = vehicles.get(uid); if (v) D.applyCustom(v.model, v.data); } });
     H.initHobby(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
+    GA.initGather(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
     MY.initMystery(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
     MY.setHooks({ teleport: (x, z, h, after) => fadeRun(() => { api.teleport(x, z); P.h = h; player.position.set(P.x, 0, P.z); player.rotation.y = h; after && after(); }), onFind: (s) => UI.showSecret(s) });
     MY.setDialogs({ pray: (r) => UI.showPray(r), cave: (k) => UI.showCave(k), hut: (first) => UI.showHut(first) });
@@ -611,7 +613,7 @@ function setNav(x, z, label = '目的地', useHw) {
   if (useHw === undefined) useHw = !!S.settings.navHighway;
   const e = G.nearestIC(from[0], from[1]), xx = G.nearestIC(x, z);
   if (useHw && e && xx && e !== xx && Math.hypot(x - from[0], z - from[1]) > 2000 && G.hwPath(e, xx)) {
-    nav.hw = { entry: e, entryPt: rampPt(e, 'in', [xx.x - e.x, xx.z - e.z]), exit: xx, final: [x, z] };
+    nav.hw = { entry: e, entryPt: rampPt(e, 'in', [xx.x - e.x, xx.z - e.z]), exit: xx, final: [x, z], hwp: G.hwPath(e, xx) || [], after: findRoute(xx.x, xx.z, x, z) || [] };
     if (curVeh && curVeh.lvl === 'h') nav.route = G.hwPath(G.nearestIC(curVeh.x, curVeh.z), xx) || [[curVeh.x, curVeh.z], [xx.x, xx.z]];
     else { const ep = nav.hw.entryPt || [e.x, e.z]; nav.route = findRoute(from[0], from[1], ep[0], ep[1]); UI.toast(`高速道路をつかうルート：${e.n} → ${xx.n}`, '', 'route'); }
   } else nav.route = findRoute(from[0], from[1], x, z);
@@ -713,6 +715,12 @@ function exitHint(v) {
   }
   return best;
 }
+// 地図に出すルート（高速道路を使うときは、全体をつなげて見せる）
+function navDisp() {
+  if (!nav.route) return null; if (!nav.hw) return nav.route;
+  const onHw = curVeh && curVeh.lvl === 'h';
+  return [...nav.route, ...(onHw ? [] : nav.hw.hwp || []), ...(nav.hw.after || [])];
+}
 function clearNav() { nav.target = null; nav.route = null; beam.visible = false; }
 
 // ---------- メインループ ----------
@@ -805,7 +813,7 @@ function update(dt) {
     updateNPC(dt, gameT, { x: fx, z: fz }, playersForNPC, d.hour);
     if (sub !== 'drive') { ACT.updateBugs(dt, P.x, P.z, gameT); ACT.updateForage(dt, P.x, P.z); } else ACT.updateBugs(dt, fx, fz, gameT);
     updateRemotes(dt);
-    ACT.animateField(dt); D.animate(dt);
+    ACT.animateField(dt); D.animate(dt); GA.update(dt, fx, fz);
     const typh = GM.isTyphoon(d);
     document.getElementById('rain').style.opacity = weather === 'rain' && MY.spot.on !== 'cave' ? '1' : '0';
     document.getElementById('rain').classList.toggle('storm', typh);
@@ -981,6 +989,14 @@ function updateDrive(dt) {
   else showPrompt(null);
   showPrompt2(v.speedKmh < 8 ? '降りる' : null, () => exitCar());
 }
+// ---------- 木を切る・石をほる ----------
+function doGather(n) {
+  const r = GA.harvest(n); if (!r || r.wait) return;
+  AU.sfx(n.kind === 'tree' ? 'chop' : 'dig'); setTimeout(() => AU.sfx(n.kind === 'tree' ? 'chop' : 'dig'), 260);
+  P.h = Math.atan2(n.x - P.x, n.z - P.z); player.rotation.y = P.h;
+  fastForward(1);
+  UI.toast(`${n.kind === 'tree' ? '木材' : '石材'}を${r.n}こ手に入れた${r.bonus ? `（${r.bonus}も見つけた！）` : ''}`, 'good', n.kind === 'tree' ? 'leaf' : 'box');
+}
 // ---------- のりもの遊覧 ----------
 const rideCam = { yaw: 0 };
 function boardRide(id) {
@@ -1138,7 +1154,7 @@ function walkPrompts() {
     }
   }
   // スタンプ台・のりば
-  if (!p1) { const dp = D.walkPrompt(P.x, P.z) || H.walkPrompt(P.x, P.z, () => UI.openMyShop()) || MY.walkPrompt(P.x, P.z); if (dp) p1 = dp; }
+  if (!p1) { const dp = D.walkPrompt(P.x, P.z) || H.walkPrompt(P.x, P.z, () => UI.openMyShop()) || MY.walkPrompt(P.x, P.z) || GA.walkPrompt(P.x, P.z, doGather); if (dp) p1 = dp; }
   // NPC
   if (!p1) { const ped = nearestPed(P.x, P.z, 2.6); if (ped) p1 = [`${ped.name}（${ped.sp.n}）と話す`, () => UI.talkNPC(ped)]; }
   // 虫
@@ -1321,7 +1337,8 @@ function drawMinimap(x, z) {
   if (nav.target) marks.push([nav.target[0], nav.target[1], '#2a8aff', 'pin', 8]);
   if (S.field) marks.push([S.field.loc.x, S.field.loc.z, '#7a5a3a', 'square', 6]);
   marks.push(...reqMarks(false));
-  drawMap(mmc, x, z, scale, 320, 320, rot, { route: nav.route, facilities: W.loadedFacilities(), marks, labels: false });
+  drawMap(mmc, x, z, scale, 320, 320, rot, { route: navDisp(), facilities: W.loadedFacilities(), marks, labels: false });
+  document.getElementById('mmHw').classList.toggle('hidden', !(nav.target && nav.hw));
   mm.parentElement.querySelector('.mm-arrow').style.transform = `translate(-50%,-60%) rotate(${S.settings.minimapRotate ? 0 : -(curVeh ? curVeh.h : P.h) + Math.PI}rad)`;
   const n = document.getElementById('mmN');
   const rr = 66; n.style.left = (71 + Math.sin(-rot + Math.PI) * -rr * 0 + Math.sin(rot) * rr * 0) + 'px';
@@ -1521,7 +1538,7 @@ function drawCarNav(x, z, h) {
   const marks = []; if (nav.target) marks.push([nav.target[0], nav.target[1], '#2a8aff', 'pin', 9]);
   for (const hid of S.houses) { const l = G.HOUSE_LOTS[hid]; if (l) marks.push([l.doorX, l.doorZ, '#3ad68a', 'house', 8]); }
   marks.push(...reqMarks(false));
-  drawMap(g, cx, cz, sc, W, H, rot, { route: nav.route, facilities: W_loaded(), marks, labels: false });
+  drawMap(g, cx, cz, sc, W, H, rot, { route: navDisp(), facilities: W_loaded(), marks, labels: false });
   // 自分の車
   g.save(); g.translate(W / 2, H / 2 + ahead * sc); g.fillStyle = '#ff9f2d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -14); g.lineTo(11, 11); g.lineTo(0, 5); g.lineTo(-11, 11); g.closePath(); g.fill(); g.stroke(); g.restore();
   // 上：曲がる方向
@@ -1541,6 +1558,7 @@ function drawCarNav(x, z, h) {
   if (nav.target) { const rem = nav.route ? remainOf(nav.route, x, z) : Math.hypot(nav.target[0] - x, nav.target[1] - z); g.fillText(`${nav.label}`, 14, H - 22); g.textAlign = 'right'; g.fillText(`のこり ${fmtDist(rem)}`, W - 90, H - 22); }
   else { g.fillStyle = '#cfd3da'; g.fillText('目的地は地図アプリで選べます', 14, H - 22); }
   g.textAlign = 'right'; g.fillStyle = '#ff9f2d'; g.fillText(clock, W - 14, H - 22);
+  if (nav.target && nav.hw) { g.fillStyle = '#1e8a4a'; g.beginPath(); g.roundRect(W - 104, 72, 94, 30, 8); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 17px sans-serif'; g.textAlign = 'center'; g.fillText('高速利用', W - 57, 93); }
   navTex.needsUpdate = true;
 }
 function W_loaded() { return W.loadedFacilities(); }
@@ -1561,7 +1579,7 @@ function updateNavUI(dt) {
   if (!nav.target || sub !== 'walk') { card.classList.add('hidden'); return; }
   const t = nextTurn(nav.route, P.x, P.z), rem = nav.route ? remainOf(nav.route, P.x, P.z) : Math.hypot(nav.target[0] - P.x, nav.target[1] - P.z);
   card.classList.remove('hidden');
-  card.innerHTML = `<div class="nc-arrow">${icon(!t || t.dir === 'まっすぐ' ? 'up' : t.dir === '右' ? 'blinkR' : t.dir === '左' ? 'blinkL' : 'rotate', 30)}</div><div class="nc-tx"><b>${t ? fmtDist(t.dist) + (t.dir === 'まっすぐ' ? ' 道なり' : ` 先を${t.dir}`) : '目的地へ'}</b><small>${String(nav.label).replace(/[<>&]/g, '')}　のこり ${fmtDist(rem)}（歩いて約${Math.max(1, Math.round(rem / 80))}分）</small></div>`;
+  card.innerHTML = (nav.hw ? '<span class="hwBadge">高速利用</span>' : '') + `<div class="nc-arrow">${icon(!t || t.dir === 'まっすぐ' ? 'up' : t.dir === '右' ? 'blinkR' : t.dir === '左' ? 'blinkL' : 'rotate', 30)}</div><div class="nc-tx"><b>${t ? fmtDist(t.dist) + (t.dir === 'まっすぐ' ? ' 道なり' : ` 先を${t.dir}`) : '目的地へ'}</b><small>${String(nav.label).replace(/[<>&]/g, '')}　のこり ${fmtDist(rem)}（歩いて約${Math.max(1, Math.round(rem / 80))}分）</small></div>`;
 }
 
 // ---------- 保存 ----------
@@ -1682,6 +1700,7 @@ const api = {
   useDevice, saveDevices, applyState,
   setPaused: (p) => { paused = p; },
   visitFriend: (p) => visitFriend(p), warpTo,
+  navDisp: () => navDisp(),
   teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); P.x = x; P.z = z; hideAllNPC(); },
   rebuildWorld: () => W.rebuildAll(),
   summonCar: startSummon, resetCar, flashCar, reload: reloadGame, checkUpdate,
