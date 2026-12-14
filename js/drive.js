@@ -285,10 +285,22 @@ export function startRide(id) {
   GM.emit('ride', { id }); S().stats.mood = Math.min(100, S().stats.mood + 10);
   return true;
 }
-export function stopRide() { if (ride.on) { ride.on.m.visible = false; const sp = rideSpots[ride.on.id]; ride.on = null; return sp; } }
+// 好きな道すじで乗るのりもの（観覧車・ジェットコースター・飛行機・フェリーなど）
+export function startCustom(o) {
+  const path = mkPath(o.pts, o.loop); o.model.visible = true; if (!o.model.parent) scene.add(o.model);
+  ride.on = { id: o.id, r: { n: o.n }, path, s: 0, speed: o.speed, m: o.model, yaw: 0, t: 0, custom: o };
+  GM.emit('ride', { id: o.id }); return true;
+}
+export function stopRide() {
+  if (!ride.on) return;
+  const R = ride.on; ride.on = null;
+  if (R.custom) { if (R.custom.keep) R.m.visible = true; else { R.m.visible = false; if (R.custom.dispose) scene.remove(R.m); } if (R.custom.onEnd) R.custom.onEnd(); return R.custom.back; }
+  R.m.visible = false; return rideSpots[R.id];
+}
 export function updateRide(dt) {
   const R = ride.on; if (!R) return null;
   R.t += dt; let sp = R.speed;
+  if (R.custom && R.custom.speedAt) sp = R.custom.speedAt(R);
   if (R.id === 'heli') { const p = pathAt(R.path, R.s); sp = p.y < 55 ? 8 : R.speed; if (R.path.len - R.s < 300) sp = Math.max(8, (R.path.len - R.s) / 4); }
   if (R.id === 'mono' && R.path.len - R.s < 120) sp = Math.max(4, (R.path.len - R.s) / 4);
   R.s += sp * dt;
@@ -297,7 +309,8 @@ export function updateRide(dt) {
   let dh = p.h - m.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); m.rotation.y += dh * Math.min(1, dt * (R.id === 'heli' ? 1.5 : 4));
   if (R.id === 'boat') m.rotation.z = Math.sin(R.t * 0.9) * 0.04;
   if (m.userData.rot) m.userData.rot.rotation.y += dt * 30;
-  return { x: p.x, y: p.y, z: p.z, h: m.rotation.y, done: R.s >= R.path.len - 0.5, id: R.id, prog: R.s / R.path.len };
+  if (R.custom && R.custom.tick) R.custom.tick(R, p, dt);
+  return { x: p.x, y: p.y, z: p.z, h: m.rotation.y, done: R.s >= R.path.len - 0.5, id: R.id, prog: R.s / R.path.len, cam: R.custom && R.custom.cam };
 }
 
 // =====================================================================

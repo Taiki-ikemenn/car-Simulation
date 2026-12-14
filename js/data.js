@@ -348,6 +348,26 @@ export const CHAINS = {
   capsule: {kind:'hotel', n:'カプセルホテル ねむり', color:'#5e35b1', sub:'一晩 3,500円', ic:'bed', job:'register', wage:1150, buy:[]},
   hotel: {kind:'hotel', n:'シティホテル ルナ', color:'#4527a0', sub:'一晩 12,000円', ic:'bed', job:'register', wage:1250, buy:[]},
   camp: {kind:'camp', n:'かわらキャンプ場', color:'#558b2f', sub:'テントが張れます', ic:'tent', buy:['bait','water','onigiri_sake','cupnoodle']},
+  hospital: {kind:'hospital', n:'まちの総合病院', color:'#2a8ad8', sub:'診察・けんこう相談', ic:'pill', job:'register', wage:1400, buy:[]},
+  post: {kind:'post', n:'まちライフ郵便局', color:'#d8402a', sub:'手紙・小包・切手', ic:'mail', job:'sort', wage:1150, buy:['kitte_1','kitte_2','kitte_3','kitte_4','kitte_5','letter_set']},
+  bank: {kind:'bank', n:'たいよう銀行', color:'#2a7a5a', sub:'預金・ローン', ic:'bank', buy:[]},
+  library: {kind:'library', n:'まちの図書館', color:'#7a5a4a', sub:'本を読む・借りる', ic:'book', buy:[]},
+  salon: {kind:'salon', n:'ヘアサロン きらり', color:'#d84a8a', sub:'髪型・髪の色', ic:'sparkle', job:'register', wage:1200, buy:[]},
+  koban: {kind:'koban', n:'まちの交番', color:'#1a3a7a', sub:'道案内・落とし物', ic:'user', buy:[]},
+  cinema: {kind:'cinema', n:'シネマ ほしぞら', color:'#3a2a5a', sub:'映画館', ic:'eye', job:'register', wage:1150, buy:['popcorn','juice']},
+  arcade: {kind:'arcade', n:'ゲームセンター ピコピコ', color:'#e8402a', sub:'クレーンゲーム', ic:'gamepad', job:'register', wage:1100, buy:[]},
+  karaoke: {kind:'karaoke', n:'カラオケ うたごえ', color:'#a83ad8', sub:'カラオケ', ic:'music', job:'register', wage:1100, buy:['juice','fries']},
+  bowling: {kind:'bowling', n:'ボウリング ストライク', color:'#2a5ad8', sub:'ボウリング場', ic:'target', job:'register', wage:1100, buy:['juice']},
+  aquarium: {kind:'aquarium', n:'うみの水族館', color:'#1a8ad8', sub:'水族館・魚の寄付', ic:'fish', job:'sort', wage:1200, buy:[]},
+  zoo: {kind:'zoo', n:'まちの動物園', color:'#6a8a3a', sub:'動物園', ic:'paw', job:'sort', wage:1150, buy:['icecream']},
+  amusement: {kind:'amusement', n:'ゆめいろ遊園地', color:'#e84a8a', sub:'観覧車・ジェットコースター', ic:'star', job:'register', wage:1200, buy:['icecream','popcorn']},
+  pool: {kind:'pool', n:'スポーツセンター', color:'#2aa8c8', sub:'プール・ジム', ic:'drop', job:'register', wage:1100, buy:['water','juice']},
+  famires: {kind:'diner', n:'ファミリーレストラン にこにこ', color:'#f2a020', sub:'ファミレス', ic:'food', job:'recipe', wage:1150, buy:['teishoku','curry','burger_set','pancake','cake','juice']},
+  petshop: {kind:'petshop', n:'ペットショップ わんにゃん', color:'#e8a020', sub:'ペット用品・ペットをむかえる', ic:'paw', job:'register', wage:1100, buy:['petfood','pettoy']},
+  florist: {kind:'florist', n:'花屋 はなことば', color:'#e86a9a', sub:'花束・花のたね', ic:'flower', job:'register', wage:1080, buy:['flower_bouquet','seed_flower']},
+  station: {kind:'station', n:'駅', color:'#2a6a3a', sub:'まちライフ鉄道', ic:'route', buy:[]},
+  airport: {kind:'airport', n:'まちライフ空港', color:'#3a6ad8', sub:'ほかの島への飛行機', ic:'wind', job:'register', wage:1400, buy:['onigiri_sake','juice']},
+  ferry: {kind:'ferry', n:'フェリーターミナル', color:'#1a6ad8', sub:'車ごと島へ', ic:'boat', buy:[]},
   park_shop: {kind:'kiosk', n:'こうえん売店', color:'#9e9d24', sub:'売店', ic:'store', job:'register', wage:1050, buy:['icecream','water','tea','dorayaki','bugnet']},
 };
 // バイトの時給（2.5倍に）
@@ -484,4 +504,24 @@ add('craft', [
 add('craft', [
   {id:'lumber', n:'木材', ic:'leaf', p:0, sell:40, desc:'木を切ってとれた。市役所で建物を建てるのに使う'},
   {id:'stoneblk', n:'石材', ic:'box', p:0, sell:40, desc:'岩をほってとれた。市役所で建物を建てるのに使う'},
+]);
+
+// あたらしい建物のアイテム
+add('craft', [
+  {id:'kitte_1', n:'切手（さくら）', ic:'mail', p:84, sell:40, desc:'郵便局で買える。あつめるとたのしい'},
+  {id:'kitte_2', n:'切手（ふじさん）', ic:'mail', p:84, sell:40, desc:'郵便局で買える'},
+  {id:'kitte_3', n:'切手（しんかんせん）', ic:'mail', p:120, sell:60, desc:'郵便局で買える'},
+  {id:'kitte_4', n:'切手（ねこ）', ic:'mail', p:120, sell:60, desc:'郵便局で買える'},
+  {id:'kitte_5', n:'切手（記念・金色）', ic:'mail', p:500, sell:300, desc:'郵便局で買える記念切手'},
+  {id:'letter_set', n:'レターセット', ic:'mail', p:300, sell:90, desc:'かわいい便せん'},
+  {id:'plush_bear', n:'くまのぬいぐるみ', ic:'heart', p:0, sell:400, desc:'クレーンゲームの景品'},
+  {id:'plush_cat', n:'ねこのぬいぐるみ', ic:'heart', p:0, sell:400, desc:'クレーンゲームの景品'},
+  {id:'plush_car', n:'ミニカー', ic:'car', p:0, sell:500, desc:'クレーンゲームの景品'},
+  {id:'plush_big', n:'おおきなぬいぐるみ', ic:'heart', p:0, sell:1500, desc:'クレーンゲームのレアな景品'},
+  {id:'lost_wallet', n:'落とし物のさいふ', ic:'wallet', p:0, nosell:1, desc:'交番にとどけよう'},
+  {id:'kippu', n:'きっぷ', ic:'ticket', p:0, nosell:1, desc:'駅の改札に入れると電車に乗れる'},
+  {id:'lib_book', n:'図書館の本', ic:'book', p:0, nosell:1, desc:'もちもので「読む」と気分が上がる'},
+]);
+add('food', [
+  {id:'popcorn', n:'ポップコーン', ic:'food', p:450, eat:10, mood:6},
 ]);

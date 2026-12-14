@@ -17,9 +17,10 @@ import * as D from './drive.js';
 import * as H from './hobby.js';
 import * as MY from './mystery.js';
 import * as GA from './gather.js';
+import * as PL from './places.js';
 import * as CV from './conv.js';
 
-export const APP_VERSION = '3.12.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.13.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -295,6 +296,8 @@ export function openShop(f, startTab) {
   if (c.kind === 'realty') tabs.unshift(['houses', '家を買う・借りる', 'house']);
   if (c.kind === 'cityhall') { tabs.unshift(['tax', '税金と料金', 'receipt']); tabs.unshift(['build', 'まちづくり', 'house']); }
   if (c.kind === 'sento') tabs.unshift(['sento', 'お風呂', 'bath']);
+  const PT = { hospital: ['clinic', '診察', 'pill'], post: ['postoffice', '窓口', 'mail'], bank: ['bankdesk', '窓口', 'bank'], library: ['library', '本を読む', 'book'], salon: ['salon', 'カット', 'sparkle'], koban: ['koban', '交番', 'user'], cinema: ['cinema', '映画を見る', 'eye'], arcade: ['crane', 'クレーンゲーム', 'gamepad'], karaoke: ['karaoke', 'うたう', 'music'], bowling: ['bowling', 'ボウリング', 'target'], aquarium: ['aquarium', '水族館', 'fish'], zoo: ['zoo', '動物園', 'paw'], amusement: ['amuse', 'のりもの', 'star'], pool: ['sports', 'プール・ジム', 'drop'], petshop: ['petadopt', 'ペットをむかえる', 'paw'], airport: ['flight', '飛行機', 'wind'], ferry: ['ferry', 'フェリー', 'boat'] }[c.kind];
+  if (PT) tabs.unshift(PT);
   if (c.kind === 'hotel') tabs.unshift(['hotel', '泊まる', 'bed']);
   if (c.kind === 'farmstand') tabs.push(['field', '畑を借りる', 'sprout']);
   if (c.kind === 'camp') tabs.unshift(['camp', 'キャンプ場', 'tent']);
@@ -487,7 +490,7 @@ export function openMap(pick) {
       <div class="map-legend">${[[3, '都心'], [4, '商業地'], [5, '住宅街'], [7, '農地'], [8, '森'], [9, '公園'], [2, '砂浜'], [10, '港']].map(([z, n]) => `<span><i style="background:${G.ZONE_COLORS[z]}"></i>${n}</span>`).join('')}</div>
       <div class="map-info hidden" id="mapInfo" style="top:auto;bottom:44px"></div></div>`;
     const wrap = $('mapWrap'), cv = $('mapC'), ctx = cv.getContext('2d');
-    const kinds = ['conv', 'super', 'home', 'gas', 'dealer', 'realty', 'fishmarket', 'tackle', 'farmstand', 'bugshop', 'delivery', 'sento', 'hotel', 'cloth', 'diner', 'cityhall'];
+    const kinds = ['station', 'conv', 'super', 'home', 'gas', 'dealer', 'realty', 'fishmarket', 'tackle', 'farmstand', 'bugshop', 'delivery', 'sento', 'hotel', 'cloth', 'diner', 'hospital', 'post', 'bank', 'library', 'salon', 'koban', 'cinema', 'arcade', 'karaoke', 'bowling', 'aquarium', 'zoo', 'amusement', 'pool', 'petshop', 'florist', 'airport', 'ferry', 'cityhall'];
     const fb = $('mapF');
     fb.innerHTML = `<button data-k="" class="on">すべて</button>` + kinds.map(k => `<button data-k="${k}"><i style="width:8px;height:8px;border-radius:50%;background:${KIND_COLOR[k]};display:inline-block"></i>${KIND_NAMES[k]}</button>`).join('');
     bind(fb, '[data-k]', (el) => { st.filter = el.dataset.k || null; fb.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el)); draw(); });
@@ -830,7 +833,7 @@ function openBag() {
     if (!ids.length && !tentCard) { b.innerHTML = `<div class="empty">${icon('box', 40)}何も持っていません</div>`; return; }
     const hands = S.hands || {};
     setTimeout(() => { if (!b.querySelector('.bagBar')) b.insertAdjacentHTML('afterbegin', bagBar); bind(b, '[data-bs]', (el) => { S.settings.bagSort = el.dataset.bs; re(); }); if ($('bagStore')) $('bagStore').onclick = () => openStorage(); }, 0);
-    b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('hand', 16)} 右手：<b>${hands.R ? esc(ITEMS[hands.R]?.n || '') : 'なし'}</b>　左手：<b>${hands.L ? esc(ITEMS[hands.L]?.n || '') : 'なし'}</b>　（画面下の手のボタンからも持ちかえられます）</div><div class="grid">${tentCard}${ids.map(id => { const it = ITEMS[id]; const uses = S.uses[id] != null ? `（のこり${S.uses[id]}回）` : '';
+    b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('hand', 16)} 右手：<b>${hands.R ? esc(ITEMS[hands.R]?.n || '') : 'なし'}</b>　左手：<b>${hands.L ? esc(ITEMS[hands.L]?.n || '') : 'なし'}</b>　（画面下の手のボタンからも持ちかえられます）${hands.R || hands.L ? `<div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap">${hands.R ? '<button class="btn small" data-unhold="R">右手の持つのをやめる</button>' : ''}${hands.L ? '<button class="btn small" data-unhold="L">左手の持つのをやめる</button>' : ''}${hands.R && hands.L ? '<button class="btn small danger" data-unhold="B">両手とも持つのをやめる</button>' : ''}</div>` : ''}</div><div class="grid">${tentCard}${ids.map(id => { const it = ITEMS[id]; const uses = S.uses[id] != null ? `（のこり${S.uses[id]}回）` : '';
       let acts = '';
       if (it.cat === 'food') acts = `<button class="btn small primary" data-eat="${id}">食べる</button>`;
       if (GM.grillable().includes(id) && !(it.cat === 'forage' && it.eat)) acts = `<button class="btn small primary" data-grill="${id}">${icon('flame', 14)} 焼いて食べる</button>`;
@@ -838,8 +841,8 @@ function openBag() {
       if (id === 'toolkit') acts = `<button class="btn small primary" data-kit="1">車をなおす</button>`;
       if (id === 'origami') acts = `<button class="btn small primary" data-ori="1">折る</button>`;
       else if (id === 'treasure_map') acts = `<button class="btn small primary" data-tmap="1">見る</button>`;
-      else if (['novel', 'magazine', 'game_console'].includes(id)) acts = `<button class="btn small primary" data-fun="${id}">使う</button>`;
-      acts += `<button class="btn small" data-hold="${id}" data-side="R">右手</button><button class="btn small" data-hold="${id}" data-side="L">左手</button>`;
+      else if (['novel', 'magazine', 'game_console', 'lib_book'].includes(id)) acts = `<button class="btn small primary" data-fun="${id}">使う</button>`;
+      acts += (hands.R === id || hands.L === id) ? `<button class="btn small danger" data-unhold="${hands.R === id ? 'R' : 'L'}">持つのをやめる</button>` : `<button class="btn small" data-hold="${id}" data-side="R">右手</button><button class="btn small" data-hold="${id}" data-side="L">左手</button>`;
       const held = [hands.R === id ? '右手' : '', hands.L === id ? '左手' : ''].filter(Boolean).join('・');
       return itemCard({ name: it.n, ic: it.ic, own: `${S.inv[id]}こ${uses}${held ? '・' + held : ''}`, desc: effectText(it) || (it.sell ? `売値の目安 ${yen(it.sell)}` : ''), acts }); }).join('')}</div>`;
     bind(b, '[data-grill]', (el) => {
@@ -853,6 +856,7 @@ function openBag() {
     bind(b, '[data-fun]', (el) => { if (el.dataset.fun === 'game_console' && api.sub !== 'interior') return toast('ゲーム機は家の中で遊べます', '', 'gamepad'); api.fastForward(60); S.stats.mood = Math.min(100, S.stats.mood + (el.dataset.fun === 'game_console' ? 18 : 10)); if (el.dataset.fun !== 'game_console') GM.take(el.dataset.fun); toast('楽しい時間をすごした', 'good', 'smile'); re(); });
     bind(b, '[data-ori]', () => openOrigami());
     bind(b, '[data-hold]', (el) => { holdItem(el.dataset.side, el.dataset.hold); re(); });
+    bind(b, '[data-unhold]', (el) => { const s2 = el.dataset.unhold; if (s2 === 'B') { S.hands.R = null; holdItem('L', null); } else holdItem(s2, null); re(); });
   } });
 }
 function holdItem(side, id) {
@@ -1694,4 +1698,253 @@ function openSaveMenu() {
     bind(b, '[data-ss]', (el) => { const i = +el.dataset.ss, go = () => { if (CV.saveSlot(i, api.collectSave())) { toast(`枠 ${i} に保存しました`, 'good', 'check'); AU.sfx('buy'); } else toast('保存できませんでした（容量がいっぱいかも）', 'bad', 'warn'); re(); }; if (CV.slotInfo(i)) dialog('セーブ枠', `枠 ${i} に上書きしますか？`, [['上書き', go], ['やめる', null]]); else go(); });
     bind(b, '[data-sl]', (el) => { const i = +el.dataset.sl; dialog('セーブ枠', `枠 ${i} のデータを読みこみますか？（いまのデータは、先にセーブしておくと安心です）`, [['読みこむ', () => { const d = CV.loadSlot(i); if (!d) return; delete d._slotAt; SV.saveLocal(d); closeAll(); api.toTitle(); toast('読みこみました。「つづきから」で遊べます', 'good', 'check'); }], ['やめる', null]]); });
   } });
+}
+
+// =====================================================================
+// あたらしい建物の中
+// =====================================================================
+const dayKey = (k) => { const d = GM.dateOf().day, o = S.placeDay ||= {}; return [o[k] === d, () => { o[k] = d; }]; };
+const statUp = (o) => { const s = S.stats; for (const [k, v] of Object.entries(o)) s[k] = Math.max(0, Math.min(100, (s[k] ?? 0) + v)); };
+const nearestOf = (kind) => G.nearestFacilities(api.P.x, api.P.z, f => f.kind === kind, 1, 120)[0];
+Object.assign(SHOP_TABS, {
+  clinic(b, f, c, re) {
+    const st = S.stats;
+    b.innerHTML = `<div class="bankCard"><small>けんこうチェック（無料）</small><b>気分 ${Math.round(st.mood)}%</b><small>おなか ${Math.round(st.hunger)}・ねむけ ${Math.round(st.sleep)}・清潔さ ${Math.round(st.hyg)}</small></div>
+      <div class="li">${icon('pill', 26)}<div class="grow"><b>診察を受ける ${yen(3000)}</b><small>先生に見てもらうと、気分 +30・ねむけ -30・清潔さ +10（30分）</small></div><button class="btn primary" id="clGo">受ける</button></div>
+      <div class="note">${icon('info', 16)} つかれたときや、気分が下がったときにどうぞ</div>`;
+    $('clGo').onclick = () => { if (S.money < 3000) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-3000, '診察'); api.fastForward(30); statUp({ mood: 30, sleep: -30, hyg: 10 }); AU.sfx('bell'); GM.emit('clinic'); toast('診察が終わりました。すっきり！', 'good', 'pill'); re(); };
+  },
+  postoffice(b, f, c, re) {
+    const got = ['kitte_1', 'kitte_2', 'kitte_3', 'kitte_4', 'kitte_5'].filter(id => S.inv[id] || (S.kitteSeen || {})[id]);
+    b.innerHTML = `<div class="li">${icon('mail', 26)}<div class="grow"><b>手紙・プレゼントを送る</b><small>フレンドに手紙やアイテムを送れます（たいアカウント）</small></div><button class="btn primary" id="poSend">送る</button></div>
+      <div class="li">${icon('mail', 26)}<div class="grow"><b>切手コレクション ${got.length} / 5</b><small>「買う」タブで切手が買えます。ぜんぶ集めると記念品</small></div></div>
+      ${got.length >= 5 && !S.kitteDone ? `<button class="btn big primary" id="kitteDone" style="width:100%">${icon('gift', 18)} 記念品をもらう</button>` : ''}`;
+    $('poSend').onclick = () => { closeAll(); openPost(); };
+    if ($('kitteDone')) $('kitteDone').onclick = () => { S.kitteDone = true; GM.addMoney(5000, '切手コレクション'); GM.give('flower_bouquet', 1); AU.sfx('fanfare'); toast('切手コレクション達成！ 5,000円と花束をもらった', 'gold', 'mail'); re(); };
+  },
+  bankdesk(b, f, c, re) {
+    const bk = H.bank(), L = S.loan ||= { bal: 0 };
+    b.innerHTML = `<div class="bankCard"><small>預金</small><b>${yen(bk.bal)}</b><small>さいふ ${yen(S.money)}　・　ローン残高 ${yen(L.bal)}（1日0.3%の利子）</small></div>
+      <div class="sec">${icon('bank', 16)} 預金</div><div class="grid">${[10000, 50000].map(v => `<button class="btn big" data-dp="${v}">${yen(v)} 預ける</button>`).join('')}${[10000, 50000].map(v => `<button class="btn big" data-wd="${v}">${yen(v)} 引き出す</button>`).join('')}</div>
+      <div class="sec">${icon('yen', 16)} ローン（お金を借りる・最大 ${yen(500000)}）</div><div class="grid">${[50000, 100000, 300000].map(v => `<button class="btn big" data-ln="${v}">${yen(v)} 借りる</button>`).join('')}<button class="btn big primary" id="lnPay" ${L.bal ? '' : 'disabled'}>返す</button></div>`;
+    bind(b, '[data-dp]', (el) => { if (!H.deposit(+el.dataset.dp)) return toast('お金が足りません', 'bad', 'warn'); re(); });
+    bind(b, '[data-wd]', (el) => { if (!H.withdraw(+el.dataset.wd)) return toast('預金が足りません', 'bad', 'warn'); re(); });
+    bind(b, '[data-ln]', (el) => { const v = +el.dataset.ln; if (L.bal + v > 500000) return toast('借りられるのは50万円までです', 'bad', 'warn'); L.bal += v; GM.addMoney(v, 'ローン'); AU.sfx('coin'); toast(`${yen(v)} 借りました。早めに返そうね`, '', 'bank'); re(); });
+    $('lnPay').onclick = () => { const v = Math.min(L.bal, S.money); if (v <= 0) return toast('お金が足りません', 'bad', 'warn'); L.bal -= v; GM.addMoney(-v, 'ローン返済'); AU.sfx('coin'); toast(L.bal ? `${yen(v)} 返しました（のこり ${yen(L.bal)}）` : 'ローンをぜんぶ返しました！', 'good', 'bank'); re(); };
+  },
+  library(b, f, c, re) {
+    const [read, mark] = dayKey('lib');
+    b.innerHTML = `<div class="li">${icon('book', 26)}<div class="grow"><b>本を読む（30分）</b><small>気分 +10${read ? '' : '・今日はじめてなら経験値 +30'}</small></div><button class="btn primary" id="lbRead">読む</button></div>
+      <div class="li">${icon('book', 26)}<div class="grow"><b>本を借りる（無料）</b><small>家でもちものから「読む」と気分が上がります（1さつまで）</small></div><button class="btn" id="lbBorrow" ${S.inv.lib_book ? 'disabled' : ''}>${S.inv.lib_book ? '借りています' : '借りる'}</button></div>`;
+    $('lbRead').onclick = () => { api.fastForward(30); statUp({ mood: 10 }); if (!read) { mark(); PR.addXp(30, '読書'); } AU.sfx('click'); toast('本を読みました。おもしろかった！', 'good', 'book'); re(); };
+    $('lbBorrow').onclick = () => { GM.give('lib_book', 1); toast('本を借りました', 'good', 'book'); re(); };
+  },
+  salon(b, f, c, re) {
+    const o = S.outfit, styles = [['short', 'ショート'], ['long', 'ロング'], ['bob', 'ボブ'], ['bun', 'おだんご'], ['twin', 'ツインテール'], ['pony', 'ポニーテール'], ['spiky', 'ツンツン']];
+    const cols = [0x1a1a1a, 0x3a2a20, 0x6a4a2a, 0x9a6a3a, 0xc8a060, 0xe8d8a8, 0xd84a3a, 0xe88ab8, 0x3a6ad8, 0x6ac0a0, 0xa8a8b0, 0xf4f4f4];
+    const hx = (n) => '#' + n.toString(16).padStart(6, '0');
+    b.innerHTML = `<div class="sec">${icon('sparkle', 16)} 髪型（${yen(2500)}）</div><div class="cuGrid">${styles.map(([k, n]) => `<button class="cuBtn ${(o.hairStyle || 'short') === k ? 'on' : ''}" data-hs="${k}"><small>${n}</small></button>`).join('')}</div>
+      <div class="sec">${icon('palette', 16)} 髪の色（${yen(2000)}）</div><div class="cuGrid">${cols.map(c2 => `<button class="cuBtn ${o.hair === c2 ? 'on' : ''}" data-hc="${c2}"><span class="cuDot" style="background:${hx(c2)}"></span></button>`).join('')}</div>`;
+    const pay = (v, fn) => { if (S.money < v) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-v, '美容院'); fn(); api.rebuildPlayer(); AU.sfx('buy'); statUp({ mood: 8 }); toast('すてきになりました！', 'good', 'sparkle'); re(); };
+    bind(b, '[data-hs]', (el) => { if ((o.hairStyle || 'short') !== el.dataset.hs) pay(2500, () => { o.hairStyle = el.dataset.hs; }); });
+    bind(b, '[data-hc]', (el) => { if (o.hair !== +el.dataset.hc) pay(2000, () => { o.hair = +el.dataset.hc; }); });
+  },
+  koban(b, f, c, re) {
+    const ks = [['station', '駅'], ['hospital', '病院'], ['bank', '銀行'], ['post', '郵便局'], ['conv', 'コンビニ'], ['super', 'スーパー'], ['gas', 'ガソリンスタンド'], ['hotel', 'ホテル'], ['cityhall', '市役所'], ['airport', '空港']];
+    b.innerHTML = `${S.inv.lost_wallet ? `<div class="li">${icon('wallet', 26)}<div class="grow"><b>落とし物をとどける</b><small>落とし主からお礼がもらえるかも</small></div><button class="btn primary" id="kbLost">とどける</button></div>` : ''}
+      <div class="sec">${icon('nav', 16)} 道を聞く（いちばん近いところにナビ）</div><div class="grid">${ks.map(([k, n]) => `<button class="btn big" data-kb="${k}">${n}</button>`).join('')}</div>
+      <div class="note">${icon('info', 16)} 落とし物のさいふは、歩いているとたまに見つかります</div>`;
+    if ($('kbLost')) $('kbLost').onclick = () => { GM.take('lost_wallet', 1); GM.addMoney(3000, '落とし物のお礼'); statUp({ mood: 10 }); AU.sfx('fanfare'); dialog('交番', 'おまわりさん「ありがとう！ 落とし主からお礼をあずかっています」\n3,000円もらった', [['よかった', null]]); re(); };
+    bind(b, '[data-kb]', (el) => { const t = nearestOf(el.dataset.kb); if (!t) return toast('近くに見つかりませんでした', '', 'warn'); api.setNav(t.doorX, t.doorZ, t.name); closeAll(); toast(`おまわりさん「${t.name}はこっちだよ」ナビをセットしました`, 'good', 'nav'); });
+  },
+  cinema(b, f, c, re) {
+    b.innerHTML = `<div class="li">${icon('eye', 26)}<div class="grow"><b>映画を見る ${yen(1800)}</b><small>今日の上映：「まちライフ・ストーリー」（2時間・気分 +40）</small></div><button class="btn primary" id="cnGo">チケットを買う</button></div>`;
+    $('cnGo').onclick = () => { if (S.money < 1800) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-1800, '映画'); playMovie(b, () => { api.fastForward(120); statUp({ mood: 40 }); GM.emit('movie'); toast('おもしろかった！ 気分 +40', 'gold', 'eye'); re(); }); };
+  },
+  crane(b, f, c, re) { craneGame(b, re); },
+  karaoke(b, f, c, re) { karaokeGame(b, re); },
+  bowling(b, f, c, re) { bowlingGame(b, re); },
+  aquarium(b, f, c, re) { aquariumView(b, re); },
+  zoo(b, f, c, re) { zooView(b, re); },
+  amuse(b, f, c, re) {
+    b.innerHTML = `<div class="li">${icon('star', 26)}<div class="grow"><b>観覧車 ${yen(800)}</b><small>ゆっくり1周。町がよく見えるよ（気分 +20）</small></div><button class="btn primary" data-am="ferris">乗る</button></div>
+      <div class="li">${icon('star', 26)}<div class="grow"><b>ジェットコースター ${yen(1200)}</b><small>スリル満点！（気分 +30）</small></div><button class="btn primary" data-am="coaster">乗る</button></div>`;
+    bind(b, '[data-am]', (el) => { const k = el.dataset.am, p = k === 'ferris' ? 800 : 1200; if (S.money < p) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-p, k === 'ferris' ? '観覧車' : 'ジェットコースター'); statUp({ mood: k === 'ferris' ? 20 : 30 }); closeAll(); api.rideCustom(() => k === 'ferris' ? PL.rideFerris(f) : PL.rideCoaster(f)); });
+  },
+  sports(b, f, c, re) {
+    b.innerHTML = `<div class="li">${icon('drop', 26)}<div class="grow"><b>プールで泳ぐ ${yen(600)}</b><small>30分・気分 +15・清潔さ +15・おなか -10</small></div><button class="btn primary" data-sp="swim">泳ぐ</button></div>
+      <div class="li">${icon('run', 26)}<div class="grow"><b>ジムでトレーニング ${yen(800)}</b><small>45分・気分 +12・おなか -15・ねむけ +5</small></div><button class="btn primary" data-sp="gym">やる</button></div>`;
+    bind(b, '[data-sp]', (el) => { const sw = el.dataset.sp === 'swim', p = sw ? 600 : 800; if (S.money < p) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-p, sw ? 'プール' : 'ジム'); api.fastForward(sw ? 30 : 45); statUp(sw ? { mood: 15, hyg: 15, hunger: -10 } : { mood: 12, hunger: -15, sleep: 5 }); AU.sfx('splash'); GM.emit('sports'); toast(sw ? 'いっぱい泳いだ！' : 'いい汗かいた！', 'good', sw ? 'drop' : 'run'); re(); });
+  },
+  petadopt(b, f, c, re) {
+    b.innerHTML = `<div class="li">${icon('paw', 26)}<div class="grow"><b>ペットをむかえる</b><small>${S.pet ? `いまは ${esc(S.pet.name)} といっしょにくらしています` : 'いぬ・ねこ・うさぎ など、えらんでむかえられます'}</small></div><button class="btn primary" id="paGo">ペットアプリをひらく</button></div><div class="note">${icon('info', 16)} 「買う」タブでペットのごはんとおもちゃが買えます</div>`;
+    $('paGo').onclick = () => openApp('pet');
+  },
+  flight(b, f, c, re) {
+    const fl = PL.flights(f);
+    b.innerHTML = `<div class="note" style="margin-bottom:8px">${icon('info', 16)} 飛行機で、ほかの島の空港までひとっとび（${yen(PL.FLIGHT_FEE)}）。車はここに置いていきます</div>` + fl.map((a, i) => `<div class="li">${icon('wind', 26)}<div class="grow"><b>${esc(a.isl)}行き</b><small>${esc(a.f.name)}</small></div><button class="btn primary" data-fl="${i}">乗る</button></div>`).join('');
+    bind(b, '[data-fl]', (el) => { const to = fl[+el.dataset.fl]; if (S.money < PL.FLIGHT_FEE) return toast('お金が足りません', 'bad', 'warn'); closeAll(); api.rideCustom(() => PL.fly(f, to)); });
+  },
+  ferry(b, f, c, re) {
+    const fe = PL.ferries(f);
+    const car = [...api.vehicles.values()].filter(v => v.def.type !== 'bicycle').map(v => [v, Math.hypot(v.x - f.x, v.z - f.z)]).filter(x => x[1] < 90).sort((a, b2) => a[1] - b2[1])[0];
+    b.innerHTML = `<div class="note" style="margin-bottom:8px">${icon('info', 16)} フェリーで島へ（${yen(PL.FERRY_FEE)}）。${car ? `近くにある「${esc(car[0].def.n)}」もいっしょに運びます` : '近く（90m以内）に車を止めておくと、車ごと運べます'}</div>` + fe.map((a, i) => `<div class="li">${icon('boat', 26)}<div class="grow"><b>${esc(a.isl)}行き</b><small>${esc(a.f.name)}</small></div><button class="btn primary" data-fe="${i}">乗る</button></div>`).join('');
+    bind(b, '[data-fe]', (el) => { const to = fe[+el.dataset.fe]; if (S.money < PL.FERRY_FEE) return toast('お金が足りません', 'bad', 'warn'); closeAll(); api.rideCustom(() => PL.sail(f, to, car && car[0].uid)); });
+  },
+});
+// ---------- 駅：券売機 ----------
+export function openTicket(f) {
+  const st = PL.stationOf(f); if (!st) return;
+  const N = PL.STATIONS.length, sel = { n: 1, dir: 1 };
+  openPanel({ title: `${st.name}　券売機`, icon: 'ticket', color: '#2a6a3a', render(b, t, re) {
+    const to = PL.destOf(st.idx, sel.n, sel.dir), price = PL.FARE * sel.n;
+    const list = []; for (let k = 1; k <= 8; k++) { const d = PL.destOf(st.idx, k, sel.dir); list.push(`<button class="li tkRow ${k === sel.n ? 'on' : ''}" data-k="${k}"><b class="rk">${k}</b><div class="grow"><b>${esc(d.name)}</b><small>${esc(d.isl)}</small></div><b>${yen(PL.FARE * k)}</b></button>`); }
+    b.innerHTML = `<div class="tkMachine"><div class="tkScreen"><small>まちライフ鉄道（全${N}駅）　${sel.dir > 0 ? '下り' : '上り'}</small><b>${esc(to.name)}</b><small>${esc(to.isl)}　・　${sel.n}駅先</small><div class="tkPrice">${yen(price)}</div></div>
+      <div class="tkRow2"><button class="btn ${sel.dir > 0 ? 'primary' : ''}" data-dir="1">下り</button><button class="btn ${sel.dir < 0 ? 'primary' : ''}" data-dir="-1">上り</button></div>
+      <div class="tkRow2"><button class="btn big" data-n="-10">-10</button><button class="btn big" data-n="-1">-1</button><input id="tkN" type="number" min="1" max="${N - 1}" value="${sel.n}"><span>駅</span><button class="btn big" data-n="1">+1</button><button class="btn big" data-n="10">+10</button></div>
+      <button class="btn big primary" id="tkBuy" style="width:100%">${icon('ticket', 18)} きっぷを買う（${yen(price)}）</button></div>
+      <div class="sec">${icon('route', 16)} ${sel.dir > 0 ? '下り' : '上り'}の駅（タップでえらべます）</div><div class="list">${list.join('')}</div>
+      <div class="note">${icon('info', 16)} 1駅 ${yen(PL.FARE)}。きっぷを買ったら、改札にきっぷを入れると、その駅まで行けます</div>`;
+    const setN = (n) => { sel.n = Math.max(1, Math.min(N - 1, Math.floor(n) || 1)); re(); };
+    bind(b, '[data-n]', (el) => setN(sel.n + +el.dataset.n));
+    bind(b, '[data-k]', (el) => setN(+el.dataset.k));
+    bind(b, '[data-dir]', (el) => { sel.dir = +el.dataset.dir; re(); });
+    $('tkN').onchange = () => setN(+$('tkN').value);
+    $('tkBuy').onclick = () => { const d = PL.buyTicket(st.idx, sel.n, sel.dir); if (!d) return toast('お金が足りません', 'bad', 'warn'); closeAll(); toast(`${d.name}までのきっぷを買いました。改札に入れてね`, 'good', 'ticket'); };
+  } });
+}
+// ---------- 映画 ----------
+function playMovie(b, done) {
+  b.innerHTML = `<canvas id="mvCv" width="640" height="360" class="artCv" style="background:#000"></canvas><div class="note" id="mvTx" style="text-align:center;min-height:24px"></div>`;
+  const cv = $('mvCv'), g = cv.getContext('2d'), T0 = performance.now(), LEN = 16000;
+  const lines = [[0, 'ある朝、小さな町で…'], [3500, '車に乗って、海までドライブ'], [7000, '夕やけの空に、ひとつの星'], [10500, 'みんなで見上げた夜空は'], [13500, 'いつまでもかがやいていた。　おわり']];
+  AU.musicPlay && AU.musicPlay(1);
+  const draw = () => {
+    if (!$('mvCv')) { AU.musicStop && AU.musicStop(); return; }
+    const t = performance.now() - T0, p = t / LEN;
+    const sky = p < 0.4 ? `hsl(${200 - p * 100},70%,${70 - p * 40}%)` : p < 0.6 ? `hsl(${20},80%,${50 - (p - 0.4) * 100}%)` : `hsl(240,60%,${12}%)`;
+    g.fillStyle = sky; g.fillRect(0, 0, 640, 360);
+    if (p > 0.55) for (let k = 0; k < 60; k++) { g.fillStyle = `rgba(255,255,255,${0.4 + 0.6 * Math.abs(Math.sin(k * 7 + t / 400))})`; g.fillRect((k * 97) % 640, (k * 53) % 200, 2, 2); }
+    g.fillStyle = p < 0.55 ? '#ffd860' : '#f6f2e0'; g.beginPath(); g.arc(520 - p * 300, 220 - Math.sin(p * Math.PI) * 160, 28, 0, 7); g.fill();
+    g.fillStyle = '#2a6aa8'; g.fillRect(0, 250, 640, 110); g.fillStyle = '#4a8a3a'; g.beginPath(); g.moveTo(0, 260); for (let x = 0; x <= 640; x += 40) g.lineTo(x, 240 - Math.sin(x / 70) * 20); g.lineTo(640, 360); g.lineTo(0, 360); g.fill();
+    const cx = (t / 18) % 760 - 60; g.fillStyle = '#e84a3a'; g.fillRect(cx, 255, 60, 18); g.fillRect(cx + 12, 243, 34, 14); g.fillStyle = '#222'; g.beginPath(); g.arc(cx + 14, 274, 7, 0, 7); g.arc(cx + 46, 274, 7, 0, 7); g.fill();
+    const ln = lines.filter(l => l[0] <= t).pop(); if ($('mvTx')) $('mvTx').textContent = ln ? ln[1] : '';
+    if (t < LEN) requestAnimationFrame(draw); else { AU.musicStop && AU.musicStop(); done(); }
+  };
+  requestAnimationFrame(draw);
+}
+// ---------- クレーンゲーム ----------
+function craneGame(b, re) {
+  const PR2 = [['plush_bear', '#c89a6a', 0.55], ['plush_cat', '#f4d8a8', 0.55], ['plush_car', '#e84a3a', 0.5], ['plush_big', '#e86ab8', 0.25]];
+  b.innerHTML = `<canvas id="crCv" width="560" height="320" class="artCv" style="background:#1a1a2e"></canvas><div class="tkRow2"><button class="btn big primary" id="crGo">${icon('gamepad', 18)} 100円で遊ぶ</button><button class="btn big" id="crDrop" disabled>おろす！</button></div><div class="note" id="crTx">ツメが左右に動きます。景品の上で「おろす」をおしてね</div>`;
+  const cv = $('crCv'), g = cv.getContext('2d'), items = PR2.map((p, i) => ({ id: p[0], col: p[1], ch: p[2], x: 90 + i * 125 }));
+  let st = { on: false, x: 40, dir: 1, y: 30, drop: false, got: null };
+  const draw = () => {
+    if (!$('crCv')) return;
+    g.fillStyle = '#1a1a2e'; g.fillRect(0, 0, 560, 320); g.fillStyle = '#2a2a4e'; g.fillRect(0, 270, 560, 50);
+    for (const it of items) { if (it.gone) continue; g.fillStyle = it.col; g.beginPath(); g.arc(it.x, 250, it.id === 'plush_big' ? 30 : 22, 0, 7); g.fill(); g.fillStyle = '#222'; g.fillRect(it.x - 8, 243, 4, 4); g.fillRect(it.x + 4, 243, 4, 4); }
+    if (st.on && !st.drop) { st.x += st.dir * 3.2; if (st.x > 520 || st.x < 40) st.dir *= -1; }
+    if (st.drop) { st.y += st.got ? -4 : 5; if (st.y >= 225 && !st.got) { const it = items.find(i => !i.gone && Math.abs(i.x - st.x) < 24); st.got = it && Math.random() < it.ch ? it : 'miss'; if (st.got !== 'miss') st.got.gone = true; } if (st.got && st.y <= 30) { finish(); return; } }
+    g.strokeStyle = '#ccc'; g.lineWidth = 3; g.beginPath(); g.moveTo(st.x, 0); g.lineTo(st.x, st.y); g.stroke();
+    g.fillStyle = '#ddd'; g.fillRect(st.x - 16, st.y, 32, 8); g.fillRect(st.x - 18, st.y + 8, 5, 16); g.fillRect(st.x + 13, st.y + 8, 5, 16);
+    if (st.got && st.got !== 'miss') { g.fillStyle = st.got.col; g.beginPath(); g.arc(st.x, st.y + 30, 20, 0, 7); g.fill(); }
+    requestAnimationFrame(draw);
+  };
+  const finish = () => { const w = st.got !== 'miss' && st.got; st = { on: false, x: 40, dir: 1, y: 30, drop: false, got: null }; $('crDrop').disabled = true; $('crGo').disabled = false; if (w) { GM.give(w.id, 1); statUp({ mood: 10 }); AU.sfx('fanfare'); $('crTx').textContent = `やった！「${ITEMS[w.id].n}」をゲット！`; items.forEach(i => i.gone = false); } else { AU.sfx('tock'); $('crTx').textContent = 'ざんねん…もう1回？'; } requestAnimationFrame(draw); };
+  $('crGo').onclick = () => { if (S.money < 100) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-100, 'クレーンゲーム'); st.on = true; $('crGo').disabled = true; $('crDrop').disabled = false; AU.sfx('click'); requestAnimationFrame(draw); };
+  $('crDrop').onclick = () => { if (!st.on || st.drop) return; st.drop = true; $('crDrop').disabled = true; AU.sfx('click'); };
+  requestAnimationFrame(draw);
+}
+// ---------- カラオケ ----------
+function karaokeGame(b, re) {
+  b.innerHTML = `<div class="note" style="margin-bottom:8px">${icon('music', 16)} 1曲 ${yen(300)}。音楽に合わせて、線にきたときにボタンをタップ！</div><div class="list">${AU.SONGS.slice(0, 8).map((s, i) => `<button class="li" data-song="${i}">${icon('music', 22)}<div class="grow"><b>${esc(s.n)}</b><small>${esc(s.a)}</small></div><span class="btn small primary">うたう</span></button>`).join('')}</div>`;
+  bind(b, '[data-song]', (el) => {
+    if (S.money < 300) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-300, 'カラオケ');
+    const i = +el.dataset.song, sg = AU.SONGS[i], beat = 60 / sg.bpm * 1000;
+    b.innerHTML = `<canvas id="kaCv" width="560" height="200" class="artCv" style="background:#2a1a3e"></canvas><button class="btn big primary" id="kaTap" style="width:100%;height:70px;font-size:22px">${icon('music', 22)} タップ！</button><div class="note" id="kaTx" style="text-align:center">${esc(sg.n)}</div>`;
+    AU.musicPlay(i); const T0 = performance.now(), LEN = 20000, notes = []; for (let t = 1500; t < LEN - 500; t += beat * 2) notes.push({ t, hit: false });
+    let hits = 0;
+    $('kaTap').onpointerdown = () => { const t = performance.now() - T0; const n = notes.find(n2 => !n2.hit && Math.abs(n2.t - t) < 200); if (n) { n.hit = true; hits++; AU.sfx('tick'); } };
+    const cv = $('kaCv'), g = cv.getContext('2d');
+    const draw = () => {
+      if (!$('kaCv')) { AU.musicStop(); return; }
+      const t = performance.now() - T0;
+      g.fillStyle = '#2a1a3e'; g.fillRect(0, 0, 560, 200); g.fillStyle = '#ffd21a'; g.fillRect(100, 0, 4, 200);
+      for (const n of notes) { const x = 100 + (n.t - t) * 0.25; if (x < -20 || x > 580) continue; g.fillStyle = n.hit ? '#5adf7a' : '#ff6ab8'; g.beginPath(); g.arc(x, 100, 16, 0, 7); g.fill(); }
+      g.fillStyle = '#fff'; g.font = 'bold 20px sans-serif'; g.fillText(`${hits} / ${notes.length}`, 460, 30);
+      if (t < LEN) requestAnimationFrame(draw);
+      else { AU.musicStop(); const sc = Math.round(hits / notes.length * 100); statUp({ mood: 10 + Math.round(sc / 5) }); AU.sfx(sc >= 80 ? 'fanfare' : 'coin'); GM.emit('karaoke'); dialog('カラオケの点数', `${sg.n}　${sc}点！${sc >= 90 ? ' すばらしい！' : sc >= 60 ? ' じょうず！' : ''}\n気分 +${10 + Math.round(sc / 5)}`, [['もう1曲', () => re()], ['おわる', null]]); }
+    };
+    requestAnimationFrame(draw);
+  });
+}
+// ---------- ボウリング ----------
+function bowlingGame(b, re) {
+  b.innerHTML = `<div class="li">${icon('target', 26)}<div class="grow"><b>1ゲーム（3フレーム）${yen(500)}</b><small>矢印が真ん中にきたときに投げるとストライク！</small></div><button class="btn primary" id="bwGo">遊ぶ</button></div>`;
+  $('bwGo').onclick = () => {
+    if (S.money < 500) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-500, 'ボウリング');
+    b.innerHTML = `<canvas id="bwCv" width="360" height="420" class="artCv" style="background:#3a2a1a;max-width:360px;margin:0 auto"></canvas><button class="btn big primary" id="bwThrow" style="width:100%">${icon('target', 18)} 投げる！</button><div class="note" id="bwTx" style="text-align:center">フレーム 1 / 3</div>`;
+    const cv = $('bwCv'), g = cv.getContext('2d'); let frame = 0, total = 0, aim = 0, dir = 1, ball = null, pins = 10, fallen = [];
+    const pinPos = []; for (let r = 0; r < 4; r++) for (let k = 0; k <= r; k++) pinPos.push([180 + (k - r / 2) * 34, 90 - r * 26]);
+    const draw = () => {
+      if (!$('bwCv')) return;
+      g.fillStyle = '#c8a070'; g.fillRect(0, 0, 360, 420); g.fillStyle = '#b08858'; for (let k = 0; k < 360; k += 24) g.fillRect(k, 0, 2, 420); g.fillStyle = '#6a4a2a'; g.fillRect(0, 0, 30, 420); g.fillRect(330, 0, 30, 420);
+      pinPos.forEach((p, i) => { if (fallen.includes(i)) return; g.fillStyle = '#fff'; g.beginPath(); g.arc(p[0], p[1], 11, 0, 7); g.fill(); g.fillStyle = '#d83a2a'; g.fillRect(p[0] - 8, p[1] - 2, 16, 3); });
+      if (!ball) { aim += dir * 0.025; if (Math.abs(aim) > 1) dir *= -1; g.strokeStyle = '#2a6ad8'; g.lineWidth = 5; g.beginPath(); g.moveTo(180, 380); g.lineTo(180 + aim * 120, 250); g.stroke(); }
+      else { ball.y -= 7; ball.x += ball.vx; if (ball.y < 120 && !ball.done) { ball.done = true; const q = Math.abs(ball.aim); const n = q < 0.12 ? 10 : Math.max(0, Math.round(10 - q * 11 - Math.random() * 2)); const idx = [...pinPos.keys()].sort((a, b2) => Math.abs(pinPos[a][0] - ball.x) - Math.abs(pinPos[b2][0] - ball.x)).slice(0, n); fallen = idx; total += n; AU.sfx('boom'); $('bwTx').textContent = n === 10 ? 'ストライク！' : `${n}本たおれた`; setTimeout(next, 1100); } }
+      if (ball) { g.fillStyle = '#2a2a6a'; g.beginPath(); g.arc(ball.x, ball.y, 14, 0, 7); g.fill(); }
+      requestAnimationFrame(draw);
+    };
+    const next = () => { frame++; ball = null; fallen = []; if (frame >= 3) { statUp({ mood: 10 + Math.round(total / 3) }); GM.emit('bowling'); dialog('ボウリングの結果', `${total}本 / 30本！${total >= 25 ? ' すごい！' : ''}\n気分 +${10 + Math.round(total / 3)}`, [['もう1回', () => re()], ['おわる', null]]); if ($('bwThrow')) $('bwThrow').disabled = true; return; } $('bwTx').textContent = `フレーム ${frame + 1} / 3（合計 ${total}本）`; };
+    $('bwThrow').onclick = () => { if (ball) return; ball = { x: 180, y: 380, vx: aim * 1.9, aim }; AU.sfx('click'); };
+    requestAnimationFrame(draw);
+  };
+}
+// ---------- 水族館 ----------
+function aquariumView(b, re) {
+  const [paid, mark] = dayKey('aqua'), aq = S.aqua ||= {};
+  if (!paid) { b.innerHTML = `<div class="li">${icon('fish', 26)}<div class="grow"><b>入館料 ${yen(1500)}（今日はなんどでも）</b><small>大きな水そうで魚が泳いでいます。釣った魚を寄付すると展示されるよ</small></div><button class="btn primary" id="aqIn">入る</button></div>`; $('aqIn').onclick = () => { if (S.money < 1500) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-1500, '水族館'); mark(); statUp({ mood: 15 }); re(); }; return; }
+  const fishInv = Object.keys(S.inv).filter(id => ITEMS[id] && ITEMS[id].cat === 'fish' && S.inv[id] > 0);
+  b.innerHTML = `<canvas id="aqCv" width="640" height="300" class="artCv" style="background:#0a3a6a"></canvas><div class="note">${icon('fish', 16)} 展示中の魚 ${Object.keys(aq).length}しゅるい。新しい魚を寄付すると ${yen(500)} もらえます</div>`
+    + (fishInv.length ? `<div class="list">${fishInv.map(id => `<div class="li">${icon('fish', 22)}<div class="grow"><b>${esc(ITEMS[id].n)}</b><small>${aq[id] ? '展示中' : 'まだ展示されていない！'}</small></div><button class="btn ${aq[id] ? '' : 'primary'}" data-don="${id}">寄付する</button></div>`).join('')}</div>` : `<div class="empty">${icon('fish', 30)}持っている魚はありません</div>`);
+  bind(b, '[data-don]', (el) => { const id = el.dataset.don, first = !aq[id]; GM.take(id, 1); aq[id] = 1; if (first) { GM.addMoney(500, '水族館への寄付'); AU.sfx('fanfare'); toast(`${ITEMS[id].n}が展示されました！`, 'gold', 'fish'); } else toast('ありがとう！', 'good', 'fish'); re(); });
+  const cv = $('aqCv'), g = cv.getContext('2d'), ids = Object.keys(aq), fish = [];
+  const n = Math.max(6, ids.length * 2); for (let k = 0; k < n; k++) fish.push({ x: Math.random() * 640, y: 40 + Math.random() * 220, v: (0.6 + Math.random()) * (Math.random() < 0.5 ? -1 : 1), s: 10 + Math.random() * 16, c: `hsl(${(k * 47) % 360},70%,60%)`, n: ids.length ? ITEMS[ids[k % ids.length]].n : '' });
+  const draw = () => {
+    if (!$('aqCv')) return; const t = performance.now() / 1000;
+    const gr = g.createLinearGradient(0, 0, 0, 300); gr.addColorStop(0, '#1a6aa8'); gr.addColorStop(1, '#0a2a4a'); g.fillStyle = gr; g.fillRect(0, 0, 640, 300);
+    for (let k = 0; k < 8; k++) { g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(k * 90 + Math.sin(t + k) * 20, 0, 30, 300); }
+    g.fillStyle = '#c8b88a'; g.fillRect(0, 280, 640, 20); for (let k = 0; k < 10; k++) { g.strokeStyle = '#2a8a4a'; g.lineWidth = 4; g.beginPath(); g.moveTo(k * 70 + 20, 290); g.quadraticCurveTo(k * 70 + 20 + Math.sin(t + k) * 12, 250, k * 70 + 26, 210 + (k % 3) * 15); g.stroke(); }
+    for (const f of fish) { f.x += f.v; if (f.x < -30) f.x = 670; if (f.x > 670) f.x = -30; const y = f.y + Math.sin(t * 2 + f.x / 50) * 4; g.fillStyle = f.c; g.beginPath(); g.ellipse(f.x, y, f.s, f.s * 0.5, 0, 0, 7); g.fill(); g.beginPath(); const tx = f.x - Math.sign(f.v) * f.s; g.moveTo(tx, y); g.lineTo(tx - Math.sign(f.v) * f.s * 0.7, y - f.s * 0.5); g.lineTo(tx - Math.sign(f.v) * f.s * 0.7, y + f.s * 0.5); g.fill(); }
+    for (let k = 0; k < 12; k++) { g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.arc((k * 53) % 640, 300 - ((t * 40 + k * 70) % 300), 3, 0, 7); g.fill(); }
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+}
+// ---------- 動物園 ----------
+function zooView(b, re) {
+  const [paid, mark] = dayKey('zoo');
+  if (!paid) { b.innerHTML = `<div class="li">${icon('paw', 26)}<div class="grow"><b>入園料 ${yen(1200)}（今日はなんどでも）</b><small>ゾウ・キリン・ペンギン・ライオン・パンダがいるよ</small></div><button class="btn primary" id="zoIn">入る</button></div>`; $('zoIn').onclick = () => { if (S.money < 1200) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-1200, '動物園'); mark(); statUp({ mood: 15 }); re(); }; return; }
+  const A = [['ゾウ', '#9a9aa8'], ['キリン', '#e8c050'], ['ペンギン', '#2a2a3a'], ['ライオン', '#d8983a'], ['パンダ', '#f4f4f4']];
+  let cur = S.zooSel || 0;
+  b.innerHTML = `<div class="tkRow2" style="flex-wrap:wrap">${A.map((a, i) => `<button class="btn ${i === cur ? 'primary' : ''}" data-an="${i}">${a[0]}</button>`).join('')}</div><canvas id="zoCv" width="640" height="320" class="artCv"></canvas><button class="btn big primary" id="zoShot" style="width:100%">${icon('camera', 18)} 写真をとる（アルバムに保存）</button>`;
+  bind(b, '[data-an]', (el) => { S.zooSel = +el.dataset.an; re(); });
+  const cv = $('zoCv'), g = cv.getContext('2d');
+  const draw = () => {
+    if (!$('zoCv')) return; const t = performance.now() / 1000, [nm, col] = A[cur];
+    g.fillStyle = '#9ad0f0'; g.fillRect(0, 0, 640, 320); g.fillStyle = '#7ab05a'; g.fillRect(0, 220, 640, 100);
+    for (let k = 0; k < 5; k++) { g.fillStyle = '#3a8a3a'; g.beginPath(); g.arc(60 + k * 140, 200, 40, 0, 7); g.fill(); }
+    const x = 320 + Math.sin(t * 0.6) * 120, y = 230 + Math.abs(Math.sin(t * 3)) * -4, s = Math.sin(t * 0.6) > 0 ? 1 : -1;
+    g.save(); g.translate(x, y); g.scale(s, 1); g.fillStyle = col;
+    if (cur === 0) { g.beginPath(); g.ellipse(0, -50, 70, 50, 0, 0, 7); g.fill(); g.beginPath(); g.arc(70, -70, 35, 0, 7); g.fill(); g.fillRect(85, -60, 14, 60); for (const lx of [-45, -15, 20, 45]) g.fillRect(lx, -15, 18, 25); }
+    else if (cur === 1) { g.beginPath(); g.ellipse(0, -70, 55, 35, 0, 0, 7); g.fill(); g.save(); g.rotate(-0.25); g.fillRect(40, -200, 18, 130); g.restore(); g.beginPath(); g.ellipse(90, -190, 22, 14, 0, 0, 7); g.fill(); for (const lx of [-40, -15, 20, 40]) g.fillRect(lx, -40, 10, 50); g.fillStyle = '#9a6a2a'; for (let k = 0; k < 8; k++) { g.beginPath(); g.arc(-40 + (k % 4) * 25, -80 + Math.floor(k / 4) * 20, 6, 0, 7); g.fill(); } }
+    else if (cur === 2) { g.beginPath(); g.ellipse(0, -40, 26, 42, 0, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(6, -36, 16, 32, 0, 0, 7); g.fill(); g.fillStyle = '#f2a020'; g.fillRect(22, -70, 14, 5); g.fillRect(-14, 0, 12, 4); g.fillRect(4, 0, 12, 4); }
+    else if (cur === 3) { g.beginPath(); g.ellipse(0, -45, 65, 35, 0, 0, 7); g.fill(); g.fillStyle = '#a8682a'; g.beginPath(); g.arc(65, -65, 38, 0, 7); g.fill(); g.fillStyle = col; g.beginPath(); g.arc(68, -63, 24, 0, 7); g.fill(); for (const lx of [-45, -20, 20, 45]) g.fillRect(lx, -20, 14, 25); }
+    else { g.beginPath(); g.ellipse(0, -45, 55, 42, 0, 0, 7); g.fill(); g.beginPath(); g.arc(50, -80, 30, 0, 7); g.fill(); g.fillStyle = '#1a1a1a'; for (const [ex, ey, r] of [[38, -102, 9], [62, -102, 9], [42, -82, 7], [60, -82, 7]]) { g.beginPath(); g.arc(ex, ey, r, 0, 7); g.fill(); } for (const lx of [-40, -15, 15, 40]) g.fillRect(lx, -15, 16, 18); }
+    g.fillStyle = '#111'; g.beginPath(); g.arc(cur === 1 ? 96 : cur === 2 ? 14 : 72, cur === 1 ? -194 : cur === 2 ? -64 : -72, 4, 0, 7); g.fill();
+    g.restore(); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fillRect(10, 10, 120, 34); g.fillStyle = '#fff'; g.font = 'bold 20px sans-serif'; g.fillText(nm, 22, 34);
+    requestAnimationFrame(draw);
+  };
+  requestAnimationFrame(draw);
+  $('zoShot').onclick = () => { const d = GM.dateOf(); SV.addPhoto(cv.toDataURL('image/jpeg', 0.85), { place: `動物園（${A[cur][0]}）`, date: `${d.mo}/${d.d} ${GM.fmtTime(d.h, d.mi)}` }); AU.sfx('shutter'); statUp({ mood: 3 }); GM.emit('photo'); toast(`${A[cur][0]}の写真をアルバムに保存しました`, 'good', 'camera'); };
 }

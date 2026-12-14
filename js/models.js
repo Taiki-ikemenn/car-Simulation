@@ -349,6 +349,13 @@ export function buildPlayer(outfit = {}) {
   const hd = mesh(sph(0.3, 24, 18), skin, 0, 0, 0, head); hd.scale.set(1, 1.02, 0.96);
   const hair = mesh(new THREE.SphereGeometry(0.315, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55), hairM, 0, 0.02, -0.02, head); hair.rotation.x = -0.25;
   mesh(box(0.42, 0.1, 0.12), hairM, 0, 0.16, 0.2, head).rotation.x = 0.3;
+  const hst = outfit.hairStyle || 'short';
+  if (hst === 'long') { mesh(box(0.5, 0.5, 0.14), hairM, 0, -0.14, -0.2, head); for (const s of [-1, 1]) mesh(box(0.1, 0.42, 0.24), hairM, s * 0.27, -0.1, -0.04, head); }
+  else if (hst === 'bob') { for (const s of [-1, 1]) mesh(box(0.12, 0.26, 0.3), hairM, s * 0.27, -0.02, -0.03, head); mesh(box(0.5, 0.26, 0.14), hairM, 0, -0.04, -0.22, head); }
+  else if (hst === 'bun') mesh(sph(0.12, 14, 10), hairM, 0, 0.27, -0.16, head);
+  else if (hst === 'twin') { for (const s of [-1, 1]) { const t = mesh(sph(0.11, 12, 10), hairM, s * 0.32, 0.02, -0.1, head); t.scale.set(0.8, 1.5, 0.8); } }
+  else if (hst === 'pony') { const p = mesh(new THREE.CylinderGeometry(0.07, 0.04, 0.4, 8), hairM, 0, -0.05, -0.32, head); p.rotation.x = 0.4; }
+  else if (hst === 'spiky') { for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2, c = mesh(new THREE.ConeGeometry(0.07, 0.2, 6), hairM, Math.cos(a) * 0.16, 0.3, Math.sin(a) * 0.14 - 0.03, head); c.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5); } }
   for (const s of [-1, 1]) {
     const e = mesh(sph(0.045, 12, 10), mat(0x1c1c22, { r: 0.2 }), s * 0.11, 0.0, 0.27, head); e.userData.eye = 1; peyes.push(e); e.scale.set(1, 1.3, 0.6);
     const hl1 = mesh(sph(0.014, 8, 6), mat(0xffffff, { e: 0xffffff, ei: 0.3 }), s * 0.11 + 0.012, 0.025, 0.295, head); hl1.userData.eye = 1; peyes.push(hl1);

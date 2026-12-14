@@ -6,6 +6,7 @@ import * as D from './drive.js';
 import * as H from './hobby.js';
 import * as MY from './mystery.js';
 import * as GA from './gather.js';
+import * as PL from './places.js';
 import * as CV from './conv.js';
 import * as THREE from 'three';
 import * as G from './worldgen.js';
@@ -206,6 +207,9 @@ async function startGame(state) {
     natureInited = true; NT.initNature(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
     D.initDrive(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n), refresh: (uid) => { const v = vehicles.get(uid); if (v) D.applyCustom(v.model, v.data); } });
     H.initHobby(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
+    PL.init(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n),
+      teleport: (x, z, h, after) => fadeRun(() => { api.teleport(x, z); P.h = h; player.position.set(P.x, 0, P.z); player.rotation.y = h; after && after(); }),
+      moveCar: (uid, f) => { const v = vehicles.get(uid); if (!v) return; const [x, z] = PL.toWorld(f, -f.w / 2 - 6, f.d / 2 + 6); v.place(x, z, f.rot); v.vf = 0; v.vx = v.vz = 0; } });
     GA.initGather(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
     MY.initMystery(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
     MY.setHooks({ teleport: (x, z, h, after) => fadeRun(() => { api.teleport(x, z); P.h = h; player.position.set(P.x, 0, P.z); player.rotation.y = h; after && after(); }), onFind: (s) => UI.showSecret(s) });
@@ -813,7 +817,7 @@ function update(dt) {
     updateNPC(dt, gameT, { x: fx, z: fz }, playersForNPC, d.hour);
     if (sub !== 'drive') { ACT.updateBugs(dt, P.x, P.z, gameT); ACT.updateForage(dt, P.x, P.z); } else ACT.updateBugs(dt, fx, fz, gameT);
     updateRemotes(dt);
-    ACT.animateField(dt); D.animate(dt); GA.update(dt, fx, fz);
+    ACT.animateField(dt); D.animate(dt); GA.update(dt, fx, fz); PL.update(dt, W.loadedFacilities());
     const typh = GM.isTyphoon(d);
     document.getElementById('rain').style.opacity = weather === 'rain' && MY.spot.on !== 'cave' ? '1' : '0';
     document.getElementById('rain').classList.toggle('storm', typh);
@@ -873,7 +877,7 @@ function update(dt) {
   frameN += dt;
   if (mode === 'play') updateTown(dt);
   if (interior.active) petInterior();
-  if (frameN > 0.5) { frameN = 0; updateMailFlags(); updateMisHud(); H.tick(); MY.tick(0.5); CV.tick(0.5, P.x, P.z, sub === 'interior' || MY.inScene()); if (MY.spot.on && !MY.near(P.x, P.z) && !interior.active) MY.spot.on = null; }
+  if (frameN > 0.5) { frameN = 0; updateMailFlags(); updateMisHud(); H.tick(); MY.tick(0.5); PL.tick(); CV.tick(0.5, P.x, P.z, sub === 'interior' || MY.inScene()); if (MY.spot.on && !MY.near(P.x, P.z) && !interior.active) MY.spot.on = null; }
   if (frameN === 0 && !UI.isBlocking() && !paused && sub !== 'interior' && !(curVeh && Math.abs(curVeh.vf) > 3)) {
     if (PR.paperDue()) UI.openPaper();
     else if (S.prog && S.prog.login !== undefined) { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }
@@ -1021,7 +1025,7 @@ function updateRideCam(dt) {
   const r = D.updateRide(dt); if (!r) { sub = 'walk'; player.visible = true; return; }
   P.x = r.x; P.z = r.z;
   rideCam.yaw -= (input.camDX || 0) * 0.006;
-  const K = { bus: [13, 5], mono: [24, 6], heli: [30, 8], boat: [22, 7] }[r.id], a = r.h + Math.PI + rideCam.yaw;
+  const K = r.cam || { bus: [13, 5], mono: [24, 6], heli: [30, 8], boat: [22, 7] }[r.id] || [14, 5], a = r.h + Math.PI + rideCam.yaw;
   tmpV.set(r.x + Math.sin(a) * K[0], r.y + K[1], r.z + Math.cos(a) * K[0]);
   camera.position.lerp(tmpV, Math.min(1, dt * 3)); camera.lookAt(r.x, r.y + 2, r.z);
   camera.fov = 60; camera.updateProjectionMatrix();
@@ -1140,9 +1144,11 @@ function walkPrompts() {
   let nearCar = null, ncd = 4.2;
   for (const v of vehicles.values()) { const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < ncd) { ncd = d; nearCar = v; } }
   if (nearCar) p2 = nearCar.data.locked ? [`ロックを解除して乗る`, () => { nearCar.data.locked = false; AU.sfx('beep'); enterCar(nearCar); }] : [`${nearCar.def.n.replace(/（.*）/, '')} に乗る`, () => enterCar(nearCar)];
+  // 駅の券売機と改札
+  { const sp = PL.walkPrompt(P.x, P.z, { ticket: (f) => UI.openTicket(f), noTicket: () => UI.toast('きっぷがありません。券売機で買ってね', '', 'ticket') }); if (sp) { showPrompt(sp[0], sp[1]); showPrompt2(p2 && p2[0], p2 && p2[1]); return; } }
   // 施設の入口
   const f = nearbyFacility(P.x, P.z, 4.5);
-  if (f) { p1 = [`${f.name} に入る`, () => { AU.sfx('door'); if (['gas', 'camp', 'field', 'house', 'hotel'].includes(CHAINS[f.chain].kind) || f.chain === 'camp') UI.openShop(f); else enterShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
+  if (f && f.kind !== 'station') { p1 = [`${f.name} に入る`, () => { AU.sfx('door'); if (['gas', 'camp', 'field', 'house', 'hotel', 'airport', 'ferry', 'amusement'].includes(CHAINS[f.chain].kind) || f.chain === 'camp') UI.openShop(f); else enterShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
   // 家
   for (const hid of HOUSES.map(h => h.id)) {
     const lot = G.HOUSE_LOTS[hid]; if (!lot) continue;
@@ -1691,6 +1697,7 @@ const api = {
   refreshCar: (uid) => { const v = vehicles.get(uid); if (!v) return; const pos = { x: v.x, z: v.z, h: v.h }; scene.remove(v.model); vehicles.delete(uid); const c = S.cars.find(c => c.uid === uid); c.pos = pos; const nv = spawnOwnedCar(c); if (curVeh === v) { curVeh = nv; nv.label.visible = false; } },
   placeNewCar: (uid, fac) => { const c = S.cars.find(c => c.uid === uid); const fx = Math.sin(fac.rot), fz = Math.cos(fac.rot); c.pos = { x: fac.doorX + fx * 8 + Math.cos(fac.rot) * 6, z: fac.doorZ + fz * 8 - Math.sin(fac.rot) * 6, h: fac.rot + Math.PI / 2 }; spawnOwnedCar(c); S.curCar = uid; },
   enterHome, exitHome, sleep, fastForward, fade,
+  rideCustom: (fn) => { if (curVeh) exitCar(); const go = () => fade(() => { if (fn()) { sub = 'ride'; player.visible = false; rideCam.yaw = 0; AU.sfx('bell'); } }); if (shopRoom.f) { exitShop(); setTimeout(go, 800); } else go(); },
   startDelivery, cancelDelivery,
   setNav, clearNav, applyFlash, openSecCam, reqMarks,
   takePhoto, rebuildHouseMarks,

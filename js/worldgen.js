@@ -252,9 +252,9 @@ buildSegs();
 // ---- 施設 ----
 const W = (o) => { const a = []; for (const k in o) for (let i = 0; i < o[k]; i++) a.push(k); return a; };
 const POOL = {
-  [Z.DOWNTOWN]: W({conv_a:6,conv_b:6,conv_c:4,cafe:5,burger:4,diner:3,ramen:3,sushi:2,yakiniku:2,cloth_a:3,cloth_b:3,elec:2,drug:3,book:2,hotel:2,capsule:2,super_c:2,realty:1,delivery:1,pizza:1}),
-  [Z.COMMERCIAL]: W({conv_a:6,conv_b:5,conv_c:5,super_a:3,super_b:3,super_c:1,home_a:2,home_b:2,gas_a:3,gas_b:2,drug:3,diner:3,ramen:2,burger:2,cafe:2,cloth_a:2,cloth_b:1,dealer:2,recycle:2,elec:1,sento:2,delivery:2,pizza:1,realty:1,book:1,sushi:1,yakiniku:1,capsule:1}),
-  [Z.RESIDENTIAL]: W({conv_a:5,conv_b:4,conv_c:4,super_a:3,super_b:1,drug:2,sento:2,gas_a:1,gas_b:1,cafe:1,diner:1,ramen:1,recycle:1}),
+  [Z.DOWNTOWN]: W({conv_a:6,conv_b:6,conv_c:4,cafe:5,burger:4,diner:3,ramen:3,hospital:1,post:2,bank:2,library:1,salon:2,koban:2,cinema:1,arcade:2,karaoke:2,bowling:1,famires:2,petshop:1,florist:2,sushi:2,yakiniku:2,cloth_a:3,cloth_b:3,elec:2,drug:3,book:2,hotel:2,capsule:2,super_c:2,realty:1,delivery:1,pizza:1}),
+  [Z.COMMERCIAL]: W({hospital:1,post:1,bank:1,karaoke:1,famires:2,arcade:1,salon:1,florist:1,conv_a:6,conv_b:5,conv_c:5,super_a:3,super_b:3,super_c:1,home_a:2,home_b:2,gas_a:3,gas_b:2,drug:3,diner:3,ramen:2,burger:2,cafe:2,cloth_a:2,cloth_b:1,dealer:2,recycle:2,elec:1,sento:2,delivery:2,pizza:1,realty:1,book:1,sushi:1,yakiniku:1,capsule:1}),
+  [Z.RESIDENTIAL]: W({post:1,koban:1,salon:1,florist:1,petshop:1,famires:1,conv_a:5,conv_b:4,conv_c:4,super_a:3,super_b:1,drug:2,sento:2,gas_a:1,gas_b:1,cafe:1,diner:1,ramen:1,recycle:1}),
   [Z.SUBURB]: W({conv_a:3,conv_b:2,conv_c:2,gas_a:2,gas_b:2,home_a:2,home_b:1,farmstand:2,dealer:1,super_b:1,bugshop:1,diner:1}),
   [Z.FARM]: W({farmstand:4,conv_c:1,gas_b:1,home_b:1}),
   [Z.PORT]: W({tackle:3,delivery:2,gas_a:1,conv_a:1,diner:1,fishmarket:1}),
@@ -288,10 +288,12 @@ export function facilityAt(bi, bj) {
   let f = null;
   const face = chain ? faceOf(bi, bj) : null;
   if (chain && face) f = makeFacility(chain, bi, bj, face);
+  if (f && chain === 'station') { const st = STATION_BY_KEY.get(k); if (st) { f.name = st.name; f.st = st; } }
+  if (f && (chain === 'airport' || chain === 'ferry')) { const I = islandOf(f.x, f.z); f.isl = I ? I.n : ''; if (I && I !== MAIN_ISLAND) f.name = `${CHAINS[chain].n}（${I.n}）`; }
   facCache.set(k, f);
   return f;
 }
-const SIZE = { conv:[18,14,6.2], super:[42,30,8], home:[54,38,9], tackle:[16,12,6], fishmarket:[56,26,10], farmstand:[22,14,6], bugshop:[16,12,6], recycle:[30,22,7], cloth:[24,18,8], elec:[44,32,12], drug:[26,20,6], book:[22,16,6], cafe:[14,12,6], burger:[18,14,6], diner:[16,13,6], gas:[16,10,5], dealer:[34,22,8], realty:[14,11,6], cityhall:[60,40,32], delivery:[36,24,9], sento:[20,16,7], hotel:[22,20,34], camp:[12,9,4], kiosk:[8,6,3.6] };
+const SIZE = { conv:[18,14,6.2], super:[42,30,8], home:[54,38,9], tackle:[16,12,6], fishmarket:[56,26,10], farmstand:[22,14,6], bugshop:[16,12,6], recycle:[30,22,7], cloth:[24,18,8], elec:[44,32,12], drug:[26,20,6], book:[22,16,6], cafe:[14,12,6], burger:[18,14,6], diner:[16,13,6], gas:[16,10,5], dealer:[34,22,8], realty:[14,11,6], cityhall:[60,40,32], hospital:[40,28,22], post:[18,14,7], bank:[20,16,12], library:[30,22,10], salon:[12,10,6], koban:[9,8,6], cinema:[36,26,14], arcade:[24,18,8], karaoke:[18,14,10], bowling:[34,26,9], aquarium:[46,32,14], zoo:[30,16,7], amusement:[26,18,8], pool:[38,26,10], petshop:[16,12,6], florist:[12,10,5], station:[30,14,10], airport:[66,36,14], ferry:[34,20,9], delivery:[36,24,9], sento:[20,16,7], hotel:[22,20,34], camp:[12,9,4], kiosk:[8,6,3.6] };
 function makeFacility(chain, bi, bj, face) {
   const c = CHAINS[chain];
   const lr = lotRect(bi, bj);
@@ -366,6 +368,51 @@ FIXED.set(keyOf(100, 92), 'cityhall');
 for (const [ch, zs] of [['conv_a'], ['tackle'], ['home_a'], ['super_a'], ['dealer'], ['realty'], ['gas_a'], ['bugshop'], ['farmstand'], ['sento'], ['diner'], ['fishmarket', [Z.PORT]], ['conv_b'], ['recycle'], ['delivery'], ['drug'], ['cloth_a'], ['capsule']]) {
   placeNear(ch, CAMP.bi, CAMP.bj, zs || null, 2);
 }
+// あたらしい建物（キャンプ場のまわりに1つずつ）
+for (const [ch, zs] of [['hospital'], ['post'], ['bank'], ['library'], ['salon'], ['koban'], ['cinema'], ['arcade'], ['karaoke'], ['bowling'], ['aquarium', [Z.PORT, Z.BEACH]], ['zoo', [Z.PARK, Z.SUBURB, Z.FARM]], ['amusement', [Z.SUBURB, Z.FARM, Z.PARK]], ['pool'], ['famires'], ['petshop'], ['florist']])
+  placeNear(ch, CAMP.bi, CAMP.bj, zs || null, 3);
+// 空港とフェリー（本島と島）
+export const AIRPORTS = [], FERRIES = [];
+{
+  const bi0 = blockOf(MAIN_ISLAND.x), bj0 = blockOf(MAIN_ISLAND.z);
+  const a = placeNear('airport', CAMP.bi - 14, CAMP.bj - 6, [Z.SUBURB, Z.FARM], 2); if (a) AIRPORTS.push({ bi: a[0], bj: a[1], isl: '本島' });
+  const f = placeNear('ferry', CAMP.bi, CAMP.bj, [Z.PORT, Z.BEACH], 2); if (f) FERRIES.push({ bi: f[0], bj: f[1], isl: '本島' });
+  for (const I of ISLANDS) {
+    const ib = blockOf(I.x), jb = blockOf(I.z);
+    const ap = placeNear('airport', ib, jb, [Z.SUBURB, Z.FARM, Z.PARK, Z.RESIDENTIAL, Z.FOREST, Z.BEACH], 0);
+    if (ap && islandOf(L(ap[0]) + 50, L(ap[1]) + 50) === I) AIRPORTS.push({ bi: ap[0], bj: ap[1], isl: I.n }); else if (ap) FIXED.delete(keyOf(ap[0], ap[1]));
+    const fe = placeNear('ferry', ib, jb, [Z.PORT, Z.BEACH], 0);
+    if (fe && islandOf(L(fe[0]) + 50, L(fe[1]) + 50) === I) FERRIES.push({ bi: fe[0], bj: fe[1], isl: I.n }); else if (fe) FIXED.delete(keyOf(fe[0], fe[1]));
+  }
+}
+// 駅（たくさん）：まちライフ鉄道。1.4kmごとに1つ
+export const STATIONS = [];
+{
+  const used = {}, raw = [];
+  for (let gj = 5; gj < N - 3; gj += 14) for (let gi = 5; gi < N - 3; gi += 14) {
+    let got = null;
+    for (let r = 0; r <= 4 && !got; r++) for (let dj = -r; dj <= r && !got; dj++) for (let di = -r; di <= r && !got; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+      const bi = gi + di, bj = gj + dj, k = keyOf(bi, bj), zn = zoneAt(bi, bj);
+      if (FIXED.has(k) || HOUSE_BLOCKS.has(k) || isWaterZone(zn) || zn === Z.CAMP || zn === Z.FOREST) continue;
+      if (!islandOf(L(bi) + 50, L(bj) + 50) || !faceOf(bi, bj)) continue;
+      got = [bi, bj];
+    }
+    if (got) raw.push(got);
+  }
+  // 島ごと・へびの形の順番で番号をつける
+  const isl = (b) => { const i = islandOf(L(b[0]) + 50, L(b[1]) + 50); return i ? (i === MAIN_ISLAND ? 0 : 1 + ISLANDS.indexOf(i)) : 9; };
+  raw.sort((a, b) => isl(a) - isl(b) || a[1] - b[1] || ((Math.floor((a[1] - 5) / 14) % 2) ? b[0] - a[0] : a[0] - b[0]));
+  for (const [bi, bj] of raw) {
+    FIXED.set(keyOf(bi, bj), 'station');
+    const x = L(bi) + 50, z = L(bj) + 50, i = islandOf(x, z);
+    const towns = ['さくら町','みなと町','ひかり台','あおば','かえで坂','しらかば','ほたる野','つばさ','あさひ','みどり丘','はなみずき','こはる','ゆめが丘','かざぐるま','ひだまり'];
+    let base = towns[(Math.floor(bi / 12) * 7 + Math.floor(bj / 12) * 3) % towns.length];
+    const n0 = used[base] = (used[base] || 0) + 1, name = base + ['', '東', '西', '南', '北', '中央', '本町', '新町'][(n0 - 1) % 8] + '駅';
+    STATIONS.push({ bi, bj, name, isl: i ? i.n : '', idx: STATIONS.length });
+  }
+}
+export const STATION_BY_KEY = new Map(STATIONS.map(s => [keyOf(s.bi, s.bj), s]));
 
 // ---- 範囲内の施設を集める ----
 export function facilitiesIn(bi0, bj0, bi1, bj1) {

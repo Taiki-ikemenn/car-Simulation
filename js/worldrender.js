@@ -196,10 +196,11 @@ const KEYMAP = {
 // ---------- 看板テクスチャ ----------
 const signTex = {};
 export function getSignTex(chain) { return getSign(chain); }
-function getSign(chain) {
-  if (signTex[chain]) return signTex[chain];
-  const c = CHAINS[chain];
-  return signTex[chain] = canvasTex(512, 128, (g, w, h) => {
+function getSign(chain, name) {
+  const key = chain + (name || '');
+  if (signTex[key]) return signTex[key];
+  const c = { ...CHAINS[chain], n: name || CHAINS[chain].n };
+  return signTex[key] = canvasTex(512, 128, (g, w, h) => {
     g.fillStyle = c.color; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10);
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -839,7 +840,7 @@ function buildFacility(f) {
     // 帯（チェーンカラー）と看板
     add(new THREE.BoxGeometry(w + 0.2, 0.6, d + 0.2), fMat(col.getHex()), 0, gh + 0.6, 0);
     const shh = Math.max(1.1, Math.min(Math.min(w * 0.8, 16) / 4, h - gh - 1.2)), sw = shh * 4;
-    const sign = add(new THREE.PlaneGeometry(sw, shh), signMat(f.chain), 0, gh + 0.95 + shh / 2, d / 2 + 0.12);
+    const sign = add(new THREE.PlaneGeometry(sw, shh), signMat(f.chain, false, f.name !== c.n ? f.name : undefined), 0, gh + 0.95 + shh / 2, d / 2 + 0.12);
     sign.userData.sign = true;
     // ひさし
     if (['cafe', 'diner', 'burger', 'book', 'tackle', 'bugshop', 'farmstand', 'kiosk', 'realty'].includes(f.kind)) {
@@ -884,7 +885,7 @@ function buildFacility(f) {
 
 let gasTex = null, gasPM = null;
 const signMats = {};
-function signMat(chain, dbl) { const k = chain + (dbl ? '2' : ''); return signMats[k] ||= new THREE.MeshStandardMaterial({ map: getSign(chain), emissive: 0xffffff, emissiveMap: getSign(chain), emissiveIntensity: 0.22, side: dbl ? THREE.DoubleSide : THREE.FrontSide }); }
+function signMat(chain, dbl, name) { const k = chain + (dbl ? '2' : '') + (name || ''); return signMats[k] ||= new THREE.MeshStandardMaterial({ map: getSign(chain, name), emissive: 0xffffff, emissiveMap: getSign(chain, name), emissiveIntensity: 0.22, side: dbl ? THREE.DoubleSide : THREE.FrontSide }); }
 // チャンクの中のお店を、素材ごとに1つのメッシュにまとめる（描画回数を大きく減らす）
 function mergeFlat(group) {
   group.updateMatrixWorld(true);

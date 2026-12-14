@@ -48,6 +48,7 @@ export function sfx(name) {
     case 'chop': noise(0.07, 0.35, 1400, 0.8, t); tone(140, t, 0.08, 'triangle', 0.2); break;
     case 'stamp': noise(0.08, 0.25, 900, 0.5, t); tone(180, t, 0.08, 'square', 0.12); break;
     case 'boom': tone(70, t, 0.5, 'sine', 0.25, undefined, 35); noise(0.4, 0.12, 400, 0.6, t); break;
+    case 'gate': tone(1320, t, 0.12, 'square', 0.06); tone(990, t + 0.13, 0.16, 'square', 0.06); break;
     case 'bell': tone(1568, t, 0.3, 'sine', 0.12); tone(1175, t + 0.18, 0.4, 'sine', 0.12); break;
     case 'tick': tone(1900, t, 0.018, 'square', 0.05); break;
     case 'tock': tone(1500, t, 0.018, 'square', 0.04); break;

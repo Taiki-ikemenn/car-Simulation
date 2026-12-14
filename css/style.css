@@ -539,3 +539,12 @@ body.pedals-left #joy { left: auto; right: calc(var(--right) + 20px); }
 .hwBadge.map { position: absolute; right: 10px; bottom: 52px; font-size: 13px; }
 .mapHw { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 12px; background: rgba(15,15,18,.85); color: #fff; border: 2px solid rgba(255,255,255,.2); font: bold 13px sans-serif; cursor: pointer; }
 .mapHw.on { background: #1e8a4a; border-color: #7ae0a8; }
+.tkMachine { background: linear-gradient(180deg, #2a6a3a, #1e4a2a); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; }
+.tkScreen { background: #0a1a2a; border: 3px solid #6ad8a8; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 2px; color: #bfffe0; }
+.tkScreen b { font-size: 26px; color: #fff; }
+.tkScreen small { opacity: .8; }
+.tkPrice { font-size: 30px; font-weight: 800; color: #ffd21a; text-align: right; font-variant-numeric: tabular-nums; }
+.tkRow2 { display: flex; gap: 8px; align-items: center; justify-content: center; margin: 6px 0; }
+.tkRow2 input { width: 90px; font-size: 22px; text-align: center; padding: 8px; border-radius: 10px; border: 0; }
+.li.tkRow { width: 100%; text-align: left; background: rgba(255,255,255,.05); border: 2px solid transparent; color: inherit; font: inherit; cursor: pointer; }
+.li.tkRow.on { border-color: #6ad8a8; background: rgba(106,216,168,.15); }
