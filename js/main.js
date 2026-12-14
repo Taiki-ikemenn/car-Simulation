@@ -2,6 +2,7 @@
 import * as PR from './progress.js';
 import * as TW from './town.js';
 import * as NT from './nature.js';
+import * as D from './drive.js';
 import * as THREE from 'three';
 import * as G from './worldgen.js';
 import * as W from './worldrender.js';
@@ -190,9 +191,14 @@ async function startGame(state) {
   vehicles.clear(); curVeh = null;
   S.post ||= []; S.postSeen ||= 0;
   GM.migrateLayouts();
+  if (GM.rodGift()) setTimeout(() => UI.toast('ポストに釣りセットのプレゼントがとどいています', 'good', 'mail'), 2500);
   PR.setNotify((t, k, ic) => UI.toast(t, k, ic), (lvl, bonus, unlock) => { TW.noteLevel(lvl); UI.showLevelUp(lvl, bonus, unlock); });
   PR.ensureMissions();
-  if (!natureInited) { natureInited = true; NT.initNature(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) }); }
+  if (!natureInited) {
+    natureInited = true; NT.initNature(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
+    D.initDrive(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n), refresh: (uid) => { const v = vehicles.get(uid); if (v) D.applyCustom(v.model, v.data); } });
+    D.setBoard(boardRide); D.setOnFinish(r => UI.showTAResult(r)); D.setOnStamp((s, isNew, n) => UI.showStamp(s, isNew, n));
+  }
   setTimeout(() => { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }, 3200);
   setTimeout(() => applyFlash(), 0);
   if (!S.gotOrigami) { S.gotOrigami = true; if (!GM.has('origami')) GM.give('origami', 1); }
@@ -224,6 +230,7 @@ async function startGame(state) {
 function spawnOwnedCar(c) {
   const def = GM.carDef(c); if (!def) return;
   const m = buildCar(def.type, c.color, { plate: c.plate });
+  D.applyCustom(m, c);
   const v = new Vehicle(def, m); v.uid = c.uid; v.data = c;
   if (!c.pos) c.pos = { x: P.x + 4, z: P.z + 4, h: 0 };
   v.place(c.pos.x, c.pos.z, c.pos.h);
@@ -494,6 +501,7 @@ function checkCalendar() {
   if (d.day !== lastDay) {
     lastDay = d.day;
     GM.fieldDailyGrowth(); ACT.rebuildField();
+    if (GM.rodGift()) UI.toast('ポストに釣りセットのプレゼントがとどいています', 'good', 'mail');
     { const r = TW.dailyTown((name) => UI.toast(`ポストに${name}さんから手紙がとどきました`, '', 'mail')); if (r === 'bday') { AU.sfx('fanfare'); UI.toast('おたんじょうびおめでとう！ケーキとプレゼントがとどいています', 'gold', 'cake'); } }
     for (const b of GM.checkOverdue()) UI.toast(`${b.mo}月分の請求書の期限が過ぎたので、延滞金つき ${GM.yen(b.paidTotal)} が引き落とされました`, 'bad', 'receipt');
     if (d.mo === 1 && d.d === 1) { GM.addMoney(10000, 'お年玉'); UI.toast('あけましておめでとう！お年玉 ¥10,000 をもらいました', 'gold', 'gift'); }
@@ -653,6 +661,8 @@ function update(dt) {
   if (sub === 'drive') updateDrive(dt);
   else if (sub === 'walk') updateWalk(dt);
   else if (sub === 'interior') updateInterior(dt);
+  else if (sub === 'ride') updateRideCam(dt);
+  D.updateTA(dt, sub === 'drive' ? curVeh : null);
   ACT.updateActivity(dt, P);
   updateDelivery(dt);
   updateSummon(dt);
@@ -668,7 +678,7 @@ function update(dt) {
     updateNPC(dt, gameT, { x: fx, z: fz }, playersForNPC, d.hour);
     if (sub !== 'drive') { ACT.updateBugs(dt, P.x, P.z, gameT); ACT.updateForage(dt, P.x, P.z); } else ACT.updateBugs(dt, fx, fz, gameT);
     updateRemotes(dt);
-    ACT.animateField(dt);
+    ACT.animateField(dt); D.animate(dt);
     const typh = GM.isTyphoon(d);
     document.getElementById('rain').style.opacity = weather === 'rain' ? (typh ? '1' : '1') : '0';
     document.getElementById('rain').classList.toggle('storm', typh);
@@ -800,14 +810,49 @@ function updateDrive(dt) {
   if (cam.shake > 0) { camera.position.x += (Math.random() - 0.5) * cam.shake; camera.position.y += (Math.random() - 0.5) * cam.shake; cam.shake *= 0.85; }
   camera.fov = 60 + Math.min(14, Math.abs(v.vf) * 0.25); camera.updateProjectionMatrix();
   cam.hwOff = v.y || 0; camera.position.y += cam.hwOff;
+  // タイムアタックのスタート地点
+  const tc = !D.ta.on ? D.nearCourseStart(v) : null;
+  if (tc && (tc.hw || v.speedKmh < 25)) { showPrompt(`タイムアタック「${tc.n}」をはじめる`, () => D.startTA(tc.id, v)); showPrompt2(null); return; }
+  if (D.ta.on && v.speedKmh < 3) { showPrompt('タイムアタックをやめる', () => D.cancelTA('タイムアタックをやめました')); }
   // 高速道路のIC
-  if ((v.y || 0) > 0.5) { showPrompt(null); showPrompt2(null); return; }
+  if ((v.y || 0) > 0.5) { if (!D.ta.on || v.speedKmh >= 3) showPrompt(null); showPrompt2(null); return; }
   // 給油などのプロンプト
   const near = nearbyFacility(v.x, v.z, 20);
   if (near && near.kind === 'gas' && v.speedKmh < 5) showPrompt('給油・洗車する', () => UI.openShop(near), null);
   else if (near && v.speedKmh < 3) showPrompt(`${near.name} に入る（降ります）`, () => { exitCar(); UI.openShop(near); }, null);
   else showPrompt(null);
   showPrompt2(v.speedKmh < 8 ? '降りる' : null, () => exitCar());
+}
+// ---------- のりもの遊覧 ----------
+const rideCam = { yaw: 0 };
+function boardRide(id) {
+  const r = D.RIDES.find(q => q.id === id);
+  if (S.money < r.price) { UI.toast('お金が足りません', 'bad', 'warn'); return; }
+  fade(() => {
+    const ok = D.startRide(id);
+    if (ok !== true) { UI.toast(ok === 'money' ? 'お金が足りません' : 'いまはのれません', 'bad', 'warn'); return; }
+    sub = 'ride'; player.visible = false; rideCam.yaw = 0; AU.sfx('bell');
+    UI.toast(`${r.n}に乗りました。ゆっくり景色を楽しもう`, 'good', r.ic);
+  });
+}
+function endRide() {
+  fade(() => {
+    const sp = D.stopRide(); sub = 'walk'; player.visible = true;
+    if (sp) { P.x = sp.x; P.z = sp.z; player.position.set(P.x, 0, P.z); }
+    showPrompt(null); showPrompt2(null);
+    UI.toast('おつかれさまでした', '', 'check');
+  });
+}
+function updateRideCam(dt) {
+  const r = D.updateRide(dt); if (!r) { sub = 'walk'; player.visible = true; return; }
+  P.x = r.x; P.z = r.z;
+  rideCam.yaw -= (input.camDX || 0) * 0.006;
+  const K = { bus: [13, 5], mono: [24, 6], heli: [30, 8], boat: [22, 7] }[r.id], a = r.h + Math.PI + rideCam.yaw;
+  tmpV.set(r.x + Math.sin(a) * K[0], r.y + K[1], r.z + Math.cos(a) * K[0]);
+  camera.position.lerp(tmpV, Math.min(1, dt * 3)); camera.lookAt(r.x, r.y + 2, r.z);
+  camera.fov = 60; camera.updateProjectionMatrix();
+  showPrompt(null); showPrompt2('おりる（のりばにもどる）', endRide);
+  if (r.done && !rideCam.ending) { rideCam.ending = true; setTimeout(() => { rideCam.ending = false; }, 1200); endRide(); }
 }
 function nearbyFacility(x, z, r) {
   let best = null, bd = r;
@@ -931,6 +976,8 @@ function walkPrompts() {
       doorRing.visible = true; doorRing.position.set(lot.doorX, 0.2, lot.doorZ);
     }
   }
+  // スタンプ台・のりば
+  if (!p1) { const dp = D.walkPrompt(P.x, P.z); if (dp) p1 = dp; }
   // NPC
   if (!p1) { const ped = nearestPed(P.x, P.z, 2.6); if (ped) p1 = [`${ped.name}（${ped.sp.n}）と話す`, () => UI.talkNPC(ped)]; }
   // 虫
@@ -1267,7 +1314,7 @@ function updateMisHud() {
 let poiLast = null;
 function trackDistance() {
   const x = curVeh ? curVeh.x : P.x, z = curVeh ? curVeh.z : P.z;
-  if (!poiLast || sub === 'interior' || shopRoom.f) { poiLast = [x, z]; return; }
+  if (!poiLast || sub === 'interior' || sub === 'ride' || shopRoom.f) { poiLast = [x, z]; return; }
   const d = Math.hypot(x - poiLast[0], z - poiLast[1]); poiLast = [x, z];
   if (d <= 0.01 || d > 30) return;
   const p = S.poi ||= { walk: 0, drive: 0, pts: 0, wa: 0, da: 0 }, day = GM.dateOf().day;

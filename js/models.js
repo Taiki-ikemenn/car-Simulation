@@ -186,13 +186,13 @@ export function buildCar(type, color = 0xd22f2f, opts = {}) {
   }
   if (type === 'suv' || type === 'minivan' || type === 'van') for (const side of [-1, 1]) mesh(box(0.04, 0.04, L * 0.45), chrome, side * (W / 2 - 0.25), H + 0.03, -0.1, g);
   // タイヤ
-  const wheels = [], steer = [];
+  const wheels = [], steer = [], rimM = chrome.clone();
   const tw = 0.22 + (type === 'super' || type === 'sports' ? 0.06 : 0);
   for (const [zz, front] of [[xf - L / 2, true], [xb - L / 2, false]]) for (const side of [-1, 1]) {
     const pivot = new THREE.Group(); pivot.position.set(side * (W / 2 - tw / 2 - 0.02), wr, zz); g.add(pivot);
     const wheel = new THREE.Group(); pivot.add(wheel);
     const t = new THREE.Mesh(tireGeo, rubber); t.scale.set(tw, wr, wr); wheel.add(t);
-    const rim = new THREE.Mesh(rimGeo, chrome); rim.scale.set(tw + 0.01, wr * 0.62, wr * 0.62); wheel.add(rim);
+    const rim = new THREE.Mesh(rimGeo, rimM); rim.scale.set(tw + 0.01, wr * 0.62, wr * 0.62); wheel.add(rim);
     const WD = { kei: [4, 0.07], compact: [5, 0.06], sedan: [5, 0.05], minivan: [6, 0.05], suv: [6, 0.08], ev: [0, 0], sports: [10, 0.025], van: [-1, 0], luxury: [12, 0.025], super: [7, 0.035], kei_truck: [-1, 0] }[type] || [5, 0.06];
     if (WD[0] < 0) rim.material = mat(0x2a2a2e, { r: 0.5, m: 0.5 });
     if (WD[0] === 0) mesh(new THREE.CylinderGeometry(wr * 0.6, wr * 0.6, 0.02, 20).rotateZ(Math.PI / 2), mat(0xe8ecf0, { r: 0.25, m: 0.6 }), side * (tw / 2 + 0.008), 0, 0, wheel);
@@ -217,7 +217,7 @@ export function buildCar(type, color = 0xd22f2f, opts = {}) {
   const sw = mesh(new THREE.TorusGeometry(0.17, 0.025, 6, 16), trim, -W * 0.22, S.cab[3][1] + 0.12, S.cab[3][0] * L - L / 2 - 0.45, g); sw.rotation.x = -0.4;
   const sh = blobShadow(W * 1.5, L * 1.25); g.add(sh);
   g.traverse(o => { if (o.isMesh && o !== sh) { o.castShadow = !opts.simple; } });
-  g.userData = { type, wheels, steer, head, tail, hl, tl, ind, dims: { L, W, H, wr, wb: xf - xb }, paint, glassMat: opts.simple ? null : glass };
+  g.userData = { type, wheels, steer, head, tail, hl, tl, ind, dims: { L, W, H, wr, wb: xf - xb, gc: S.gc }, paint, rimM, glassMat: opts.simple ? null : glass };
   mergeGroup(g); wheels.forEach(w => mergeGroup(w));
   return g;
 }

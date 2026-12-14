@@ -1157,8 +1157,10 @@ export function chunksReady(px, pz) {
 }
 export function rebuildAll() { for (const [k, c] of chunks) disposeChunk(c); chunks.clear(); facList = null; }
 // 近くの当たり判定ボックス
+export const extraCols = [];
 export function collidersNear(x, z, r = 6) {
   const out = [];
+  for (const b of extraCols) if (x + r > b.x0 && x - r < b.x1 && z + r > b.z0 && z - r < b.z1) out.push(b);
   const i0 = G.blockOf(x - r), i1 = G.blockOf(x + r), j0 = G.blockOf(z - r), j1 = G.blockOf(z + r);
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const ci = Math.floor(i / CH), cj = Math.floor(j / CH);

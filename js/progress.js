@@ -18,6 +18,10 @@ export const FEATURES = [
   ['friendMail', 'なかよしの手紙', '仲良くなった人から、ときどきポストに手紙がとどく'],
   ['birthday', '誕生日のおいわい', '自分の誕生日にケーキとプレゼントがとどく'],
   ['pet', 'ペットを表示する', 'オフにするとペットがついてこなくなります（データは残ります）'],
+  ['ta', 'タイムアタック', 'スタート地点で車をとめると、タイムアタックがはじめられる'],
+  ['stamp', 'スタンプラリー', '7つの島の名所にあるスタンプ台'],
+  ['rides', 'のりもの遊覧', 'キャンプ場から観光バス・モノレール・ヘリ、海辺から遊覧船'],
+  ['dirt', '車のよごれ', '走ると車がだんだんよごれる（洗車できれいになる）'],
   ['sales', '週替わりセール', '毎週3つのお店が10〜30%オフ'],
   ['tour', '週末の大会', '土曜は釣り大会、日曜は虫取り大会（9時〜16時）'],
   ['animals', '生きもの', 'シカ・タヌキ・イルカなどが出てくる。写真をとると図鑑に入る'],
@@ -44,7 +48,7 @@ export function addXp(n, why = '') {
     else notify(`レベル${p.lvl}になりました（ごほうび ${GM.yen(bonus)}）`, 'gold', 'crown');
   }
 }
-const XP = { catch: 15, forage: 6, cook: 12, eat: 3, job: 40, highway: 15, photo: 5, talk: 4, gift: 10, origami: 8, mini: 5, sleep: 5, buy: 2 };
+const XP = { ta: 40, wash: 10, ride: 20, stamp: 30, custom: 5, catch: 15, forage: 6, cook: 12, eat: 3, job: 40, highway: 15, photo: 5, talk: 4, gift: 10, origami: 8, mini: 5, sleep: 5, buy: 2 };
 
 // ---------- デイリーミッション ----------
 const POOL = [
@@ -65,13 +69,16 @@ const POOL = [
   { id: 'gift', t: 'gift', n: [1], txt: 'まちの人にプレゼントする', ic: 'gift' },
   { id: 'origami', t: 'origami', n: [1], txt: '折り紙の作品を作る', ic: 'sparkle' },
   { id: 'mini', t: 'mini', n: [1, 2], txt: 'おこづかいゲームで{n}回あそぶ', ic: 'gamepad' },
+  { id: 'ta', t: 'ta', n: [1], txt: 'タイムアタックを完走する', ic: 'flag', f: 'ta' },
+  { id: 'wash', t: 'wash', n: [1], txt: '車を洗車する', ic: 'drop', f: 'dirt' },
+  { id: 'ride', t: 'ride', n: [1], txt: 'のりもので遊覧する', ic: 'boat', f: 'rides' },
 ];
 function rng(seed) { let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 export function ensureMissions() {
   const p = P(), day = GM.dateOf().day;
   if (p.day === day && p.missions.length) return p.missions;
   p.day = day; p.allClaimed = false;
-  const r = rng(day * 7919 + p.seed), pool = POOL.slice(), out = [];
+  const r = rng(day * 7919 + p.seed), pool = POOL.filter(m => !m.f || feat(m.f)), out = [];
   while (out.length < 3 && pool.length) {
     const m = pool.splice(Math.floor(r() * pool.length), 1)[0], di = Math.floor(r() * m.n.length), need = m.n[di];
     const lvB = Math.min(1.5, 1 + (p.lvl - 1) * 0.03);

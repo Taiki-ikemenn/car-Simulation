@@ -13,8 +13,9 @@ import { templatesOf } from './houselayout.js';
 import * as PR from './progress.js';
 import * as TW from './town.js';
 import * as NT from './nature.js';
+import * as D from './drive.js';
 
-export const APP_VERSION = '3.7.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.8.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -244,6 +245,7 @@ const APPS = [
   ['money', '家計簿', 'wallet', '#2aa85a'], ['book', '図鑑', 'book', '#8a5a4a'], ['taxi', 'タクシー', 'nav', '#d8b020'], ['weather', '天気', 'sun', '#3ab0f0'],
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
   ['goals', '目標', 'target', '#e8a020'], ['town', 'まちの人', 'users', '#e84a8a'], ['pet', 'ペット', 'paw', '#d89050'], ['paper', '新聞', 'news', '#7a7064'], ['music', '音楽', 'music', '#e8476a'], ['minigame', 'おこづかいゲーム', 'gamepad', '#7a5ad8'], ['points', 'あるいてポイント', 'walk', '#2fbf7a'], ['calc', '電卓', 'grid', '#5a6a7a'], ['timer', 'タイマー', 'hourglass', '#d8a020'], ['flash', 'ライト', 'bulb', '#e8c020'],
+  ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
   ['title', 'タイトルへ', 'title', '#c84a4a'],
 ];
 let watchTimer = null;
@@ -272,6 +274,7 @@ const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
   settings: openSettings, nav: openNav, car: openCarApp, online: openOnline,
+  ta: openTA, stamp: openStamps, ride: openRides,
   goals: () => openGoals(), town: () => openTown(), pet: openPet, paper: openPaper, music: openMusic, minigame: openMiniGames, points: openPoints, calc: openCalc, timer: openTimer, flash: openFlashlight,
 };
 
@@ -282,7 +285,7 @@ export function openShop(f, startTab) {
   if (c.buy && c.buy.length) tabs.push(['buy', '買う', 'cart']);
   if (c.sellCat) tabs.push(['sell', '売る', 'sell']);
   if (c.kind === 'gas') tabs.unshift(['gas', '給油・洗車', 'fuel']);
-  if (c.kind === 'dealer') tabs.unshift(['cars', '車を買う', 'car']);
+  if (c.kind === 'dealer') { tabs.unshift(['cars', '車を買う', 'car']); tabs.splice(1, 0, ['custom', 'カスタム', 'palette']); }
   if (c.kind === 'realty') tabs.unshift(['houses', '家を買う・借りる', 'house']);
   if (c.kind === 'cityhall') tabs.unshift(['tax', '税金と料金', 'receipt']);
   if (c.kind === 'sento') tabs.unshift(['sento', 'お風呂', 'bath']);
@@ -294,6 +297,28 @@ export function openShop(f, startTab) {
   openPanel({ title: c.n, icon: c.ic, color: c.color, tabs, tab: tabs.some(x => x[0] === startTab) ? startTab : undefined, render(b, t, re) { SHOP_TABS[t](b, f, c, re); } });
 }
 const SHOP_TABS = {
+  custom(b, f, c, re) {
+    const near = nearCar(30);
+    if (!near) { b.innerHTML = `<div class="empty">${icon('car', 40)}車がありません<div class="note">カスタムしたい車をお店の近く（30m以内）に止めてから入ってください</div></div>`; return; }
+    const cd = near.data, def = near.def;
+    if (def.type === 'bicycle') { b.innerHTML = `<div class="empty">${icon('wheel', 40)}自転車はカスタムできません</div>`; return; }
+    const cu = cd.custom || {}, hx = (n) => '#' + n.toString(16).padStart(6, '0');
+    const sec = (slot, title, ic, list, cur, sw) => `<div class="sec">${icon(ic, 16)} ${title}（${yen(D.CUSTOM_PRICE[slot])}）</div><div class="cuGrid">${list.map((x, i) => `<button class="cuBtn ${i === cur ? 'on' : ''}" data-s="${slot}" data-i="${i}">${sw(x, i)}<small>${esc(x[0])}</small></button>`).join('')}</div>`;
+    const dot = (col) => `<span class="cuDot" style="background:${col}"></span>`;
+    b.innerHTML = `<div class="li" style="margin-bottom:8px">${icon('car', 26)}<div class="grow"><b>${esc(def.n)}</b><small>えらぶとすぐにぬりかえ・取りつけします（お金がかかります）</small></div></div>`
+      + sec('paint', 'ボディの色', 'palette', D.PAINTS, D.PAINTS.findIndex(p => p[1] === cd.color), (x) => dot(hx(x[1])))
+      + sec('rim', 'ホイール', 'wheel', D.RIMS, cu.rim || 0, (x) => dot(x[1] == null ? 'linear-gradient(135deg,#eef,#999)' : hx(x[1])))
+      + sec('light', 'ライトの色', 'headlight', D.LIGHTS, cu.light || 0, (x) => dot(hx(x[1])))
+      + sec('sticker', 'ステッカー', 'star', D.STICKERS, cu.sticker || 0, (x) => icon({ '': 'close', star: 'star', heart: 'heart', flame: 'flame', stripe: 'menu', bolt: 'bolt', flower: 'flower', num: 'flag' }[x[1]], 22))
+      + sec('neon', 'ネオン（車の下が光る）', 'bulb', D.NEONS, cu.neon || 0, (x) => dot(x[1] == null ? '#444' : hx(x[1])));
+    bind(b, '[data-s]', (el) => {
+      const slot = el.dataset.s, i = +el.dataset.i;
+      const curI = slot === 'paint' ? D.PAINTS.findIndex(p => p[1] === cd.color) : (cu[slot] || 0);
+      if (i === curI) return;
+      if (!D.buyCustom(cd, slot, i)) return toast('お金が足りません', 'bad', 'warn');
+      AU.sfx('buy'); toast('カスタムしました！', 'good', 'sparkle'); re();
+    });
+  },
   info(b, f, c) { b.innerHTML = `<div class="note">${esc(c.sub)}</div>`; },
   buy(b, f, c, re) {
     const items = GM.shopItems(f.chain);
@@ -361,7 +386,7 @@ const SHOP_TABS = {
       <div class="sec">${icon('wrench', 16)} メンテナンス</div>
       <div class="grid"><button class="btn big" id="gWash">${icon('drop', 18)} 洗車 ${yen(800)}</button><button class="btn big" id="gOil">${icon('wrench', 18)} オイル交換 ${yen(3500)}</button><button class="btn big" id="gFix">${icon('hammer', 18)} 修理 ${yen(Math.round((100 - (cd.cond ?? 100)) * 300))}</button></div>`;
     bind(b, '[data-l]', (el) => { const v = el.dataset.l; fill(v === 'full' ? room : +v / ppl); });
-    $('gWash').onclick = () => { if (S.money < 800) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-800, '洗車'); S.stats.mood = Math.min(100, S.stats.mood + 4); AU.sfx('water'); toast('ピカピカになりました', 'good', 'sparkle'); re(); };
+    $('gWash').onclick = () => { if (S.money < 800) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-800, '洗車'); D.washCar(cd); S.stats.mood = Math.min(100, S.stats.mood + 4); AU.sfx('water'); toast('ピカピカになりました', 'good', 'sparkle'); re(); };
     $('gOil').onclick = () => { if (S.money < 3500) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-3500, 'オイル交換'); cd.cond = Math.min(100, (cd.cond ?? 100) + 15); toast('エンジンの調子がよくなりました', 'good', 'wrench'); re(); };
     $('gFix').onclick = () => { const cost = Math.round((100 - (cd.cond ?? 100)) * 300); if (!cost) return toast('どこもこわれていません', '', 'check'); if (S.money < cost) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-cost, '車の修理'); cd.cond = 100; toast('修理しました', 'good', 'hammer'); re(); };
   },
@@ -851,6 +876,7 @@ function openCarApp() {
     const where = v ? G.areaName(v.x, v.z) : '';
     const tile = (id, ic, label, sub, on, cls = '') => `<button class="btn big ${on ? 'primary' : ''} ${cls}" id="${id}" style="flex-direction:column;min-height:96px;gap:4px">${icon(ic, 26)}<b>${label}</b><small style="opacity:.75;font-weight:500">${sub}</small></button>`;
     b.innerHTML = `<div class="li" style="margin-bottom:10px"><span class="color-dot" style="background:#${c.color.toString(16).padStart(6, '0')}"></span><div class="grow"><b>${esc(d.n)}</b><small>${esc(where)}　ここから${dist}m　${d.fuel ? `${d.ev ? 'バッテリー' : '燃料'} ${Math.round(c.fuel / d.fuel * 100)}%` : ''}　調子 ${Math.round(c.cond ?? 100)}%</small></div></div>
+      ${d.type !== 'bicycle' ? `<div class="li" style="margin-bottom:10px">${icon('drop', 22)}<div class="grow"><b>よごれ ${Math.round(c.dirt || 0)}%</b><div class="prog"><i style="width:${Math.round(c.dirt || 0)}%;background:#a08a60"></i></div><small>ガソリンスタンドで洗車できます。カスタムは車屋さんで</small></div></div>` : ''}
       <div class="grid">
         ${tile('caSummon', 'nav', '自動運転でむかえ', '自分のところまで走ってきます', false, 'primary')}
         ${tile('caReset', 'house', '家のとなりにリセット', GM.houseDef(S.home).n, false)}
@@ -1318,4 +1344,46 @@ function openPet() {
 
 export function showTourResult(kind, rank, me, prize, npc) {
   dialog(`${NT.TOUR_NAMES[kind]}の結果`, `あなたの記録：${kind === 'fish' ? me + 'cm' : me + '匹'}　${rank}位！ 賞金 ${yen(prize)}（1位の人：${kind === 'fish' ? npc[0] + 'cm' : npc[0] + '匹'}）`, [['やったね', null]]);
+}
+
+// ---------- タイムアタック ----------
+const MEDAL = [['金', '#e8b020'], ['銀', '#a8b0bc'], ['銅', '#c07a4a']];
+function openTA() {
+  if (!PR.feat('ta')) return toast('タイムアタックは設定でオフになっています', '', 'flag');
+  openPanel({ title: 'タイムアタック', icon: 'flag', color: '#e8452a', render(b) {
+    const rec = D.taRec();
+    b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('info', 16)} スタート地点に車で行って止まると「タイムアタックをはじめる」ボタンが出ます。光るゲートを順番にくぐってゴール！ 初完走 ${yen(1000)}、メダルをとるとボーナス</div>` + D.COURSES.map(c0 => {
+      const c = D.courseOf(c0.id), r = rec[c0.id] || {}, m = r.medal ?? 3;
+      return `<div class="li">${icon(c0.hw ? 'route' : 'flag', 26)}<div class="grow"><b>${esc(c0.n)}</b><small>${esc(c0.desc)}　${c ? (c.len / 1000).toFixed(1) + 'km' : ''}</small>
+        <small>ベスト ${D.fmtTime(r.best)}　${m < 3 ? `<b style="color:${MEDAL[m][1]}">${MEDAL[m][0]}メダル</b>` : 'メダルなし'}　（金 ${c ? D.fmtTime(c.medal[0]) : '-'}／銀 ${c ? D.fmtTime(c.medal[1]) : '-'}／銅 ${c ? D.fmtTime(c.medal[2]) : '-'}）</small></div>
+        <button class="btn" data-ta="${c0.id}">${icon('nav', 16)} スタートへ</button></div>`;
+    }).join('');
+    bind(b, '[data-ta]', (el) => { const c = D.courseOf(el.dataset.ta); if (!c) return; api.setNav(c.start.x, c.start.z, `${c.n} スタート`, !!c.hw); closeAll(); toast('スタート地点にナビをセットしました', '', 'nav'); });
+  } });
+}
+export function showTAResult(r) {
+  const m = r.medal < 3 ? `${MEDAL[r.medal][0]}メダル！` : 'メダルなし（つぎはがんばろう）';
+  dialog('ゴール！', `${r.c.n}　タイム ${D.fmtTime(r.t)}${r.newBest ? '（ベスト更新！）' : ''}\n${m}　ごほうび ${yen(r.prize)}`, [['やったね', null]]);
+}
+// ---------- スタンプラリー ----------
+function openStamps() {
+  if (!PR.feat('stamp')) return toast('スタンプラリーは設定でオフになっています', '', 'ticket');
+  openPanel({ title: 'スタンプラリー', icon: 'ticket', color: '#c84a3a', render(b) {
+    const st = S.stamps || {}, n = Object.keys(st).length;
+    b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('info', 16)} 7つの島の名所にスタンプ台があります。1つ ${yen(500)}、ぜんぶあつめると ${yen(30000)}！（${n} / ${D.STAMPS.length}）</div>
+      <div class="stampGrid">${D.STAMPS.map(s => { const sp = D.stampSpots.find(q => q.id === s.id); const got = st[s.id]; return `<div class="stampCard ${got ? 'got' : ''}"><div class="stampMark" style="${got ? `border-color:${s.col};color:${s.col}` : ''}">${got ? icon(s.ic, 34) : '？'}</div><b>${esc(s.n)}</b><small>${esc(s.isl)}${got ? `　${got}日目` : ''}</small>${!got && sp ? `<button class="btn" data-st="${s.id}">${icon('nav', 14)} ナビ</button>` : ''}</div>`; }).join('')}</div>`;
+    bind(b, '[data-st]', (el) => { const s = D.stampSpots.find(q => q.id === el.dataset.st); api.setNav(s.x, s.z, s.n); closeAll(); toast(`${s.n}にナビをセットしました`, '', 'nav'); });
+  } });
+}
+export function showStamp(s, isNew, n) {
+  if (!isNew) return toast(`${s.n}のスタンプはもうおしてあるよ`, '', 'ticket');
+  dialog('スタンプをおした！', `${s.n}（${s.isl}）　${n} / ${D.STAMPS.length}こめ\nごほうび ${yen(500)}${n >= D.STAMPS.length ? '\nぜんぶあつまった！ ごほうび ' + yen(30000) : ''}`, [['やったね', null]]);
+}
+// ---------- のりもの ----------
+function openRides() {
+  if (!PR.feat('rides')) return toast('のりもの遊覧は設定でオフになっています', '', 'boat');
+  openPanel({ title: 'のりもの遊覧', icon: 'boat', color: '#1a8ad8', render(b) {
+    b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('info', 16)} のりばに行って乗ると、景色を見ながらぐるっと回れます。乗ると気分が上がるよ。とちゅうでおりるとのりばにもどります</div>` + D.RIDES.map(r => `<div class="li">${icon(r.ic, 26)}<div class="grow"><b>${esc(r.n)}　${yen(r.price)}</b><small>${esc(r.desc)}</small></div>${D.rideSpots[r.id] ? `<button class="btn" data-rd="${r.id}">${icon('nav', 16)} のりばへ</button>` : ''}</div>`).join('');
+    bind(b, '[data-rd]', (el) => { const s = D.rideSpots[el.dataset.rd], r = D.RIDES.find(q => q.id === el.dataset.rd); api.setNav(s.x, s.z, `${r.n}のりば`); closeAll(); toast(`${r.n}のりばにナビをセットしました`, '', 'nav'); });
+  } });
 }

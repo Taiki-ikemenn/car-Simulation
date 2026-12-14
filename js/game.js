@@ -221,6 +221,14 @@ export function applyTemplate(id, ti) {
   return true;
 }
 // 前のバージョンの初期配置のままの家は、新しい間取りの配置にする
+// 釣りセットを持っていない人に、ポストでプレゼント
+export function rodGift() {
+  const held = S.hands && (S.hands.L === 'fishing_set' || S.hands.R === 'fishing_set');
+  if (has('fishing_set') || held) return false;
+  if ((S.post || []).some(p => p.item && p.item.id === 'fishing_set' && !p.got)) return false;
+  (S.post ||= []).unshift({ id: 'rod' + Date.now(), kind: 'gift', from: 'つりぐのウミネコ', title: 'つりぐのウミネコから釣りセットのプレゼント', text: '釣りセットをなくしちゃった人へ。新しい釣りセットをどうぞ！海や川、池で釣りを楽しんでね', item: { id: 'fishing_set', n: ITEMS.fishing_set.n, ic: 'rod' }, got: false, read: false, at: Date.now() });
+  trimPost(); return true;
+}
 export function migrateLayouts() {
   if (S.layoutV2) return; S.layoutV2 = true;
   for (const id of S.houses) {
