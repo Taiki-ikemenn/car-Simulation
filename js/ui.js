@@ -18,7 +18,7 @@ import * as H from './hobby.js';
 import * as MY from './mystery.js';
 import * as CV from './conv.js';
 
-export const APP_VERSION = '3.10.1';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.11.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
