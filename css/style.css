@@ -55,6 +55,16 @@ input:focus, textarea:focus { border-color: var(--acc); }
 .rbtn { width: 48px; height: 48px; border-radius: 15px; background: var(--card); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border: 1px solid var(--line); display: grid; place-items: center; }
 .rbtn.on, .rbtn:active { background: rgba(255, 159, 45, 0.35); }
 #minimap { position: absolute; top: calc(var(--top) + 58px); right: var(--right); width: 160px; height: 160px; border-radius: 50%; overflow: hidden; border: 3px solid rgba(255, 255, 255, 0.85); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); background: #3a4a3a; }
+#navCard { position: absolute; top: calc(var(--top) + 226px); right: var(--right); width: 250px; display: flex; gap: 10px; align-items: center; background: rgba(20, 22, 26, 0.88); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 16px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
+#navCard .nc-arrow { width: 48px; height: 48px; border-radius: 12px; background: #1e8a4a; display: grid; place-items: center; color: #fff; flex: none; }
+#navCard .nc-tx b { display: block; font-size: 18px; }
+#navCard .nc-tx small { display: block; font-size: 12px; opacity: .8; margin-top: 2px; }
+#carNav { position: absolute; top: calc(var(--top) + 58px); right: var(--right); width: 330px; background: linear-gradient(#2a2c31, #17181b); border-radius: 18px; padding: 6px 8px 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12); }
+#carNav .cn-top { display: flex; justify-content: space-between; align-items: center; color: #8a8e96; font: bold 10px sans-serif; letter-spacing: 3px; padding: 0 6px 5px; }
+#carNav .cn-top i { width: 6px; height: 6px; border-radius: 50%; background: #3ad68a; box-shadow: 0 0 6px #3ad68a; }
+#carNav .cn-scr canvas { width: 100%; display: block; border-radius: 8px; }
+body.driving #minimap { display: none; }
+body.driving.bike #minimap { display: block; }
 #minimap canvas { width: 100%; height: 100%; display: block; }
 .mm-arrow { position: absolute; left: 50%; top: 50%; width: 0; height: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; border-bottom: 18px solid var(--acc); transform: translate(-50%, -60%); filter: drop-shadow(0 1px 2px #000); }
 .mm-n { position: absolute; font-size: 11px; font-weight: 800; color: #fff; background: #d83a3a; border-radius: 50%; width: 18px; height: 18px; display: grid; place-items: center; left: 71px; top: 4px; }
@@ -120,7 +130,20 @@ body.joy-right #joy { left: auto; right: calc(var(--right) + 20px); }
 .post-card .letter { background: #fff8ea; color: #4a3a2a; border-radius: 10px; padding: 10px 12px; line-height: 1.7; }
 .login-form textarea, .login-form select { width: 100%; box-sizing: border-box; background: rgba(255,255,255,.08); color: inherit; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: inherit; }
 .login-form label { font-size: 13px; opacity: .8; margin-top: 4px; }
-.blinks { position: fixed; right: calc(var(--right) + 292px); bottom: calc(var(--bottom) + 160px); display: flex; gap: 8px; }
+.cruise-tag { position: absolute; left: 14px; top: -12px; background: #1e8a4a; color: #fff; font: bold 11px sans-serif; letter-spacing: 1px; padding: 3px 8px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.cruise-tag b { font-size: 13px; }
+.blinks #bkC.on { background: #1e8a4a; color: #fff; border-color: #3ad68a; }
+#secCam { position: fixed; inset: 0; z-index: 55; touch-action: none; cursor: grab; background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55)); }
+#secCam .sec-top { position: absolute; top: calc(var(--top) + 8px); left: calc(var(--left) + 12px); right: calc(var(--right) + 12px); display: flex; align-items: center; gap: 12px; color: #fff; font: bold 15px ui-monospace, monospace; text-shadow: 0 1px 3px #000; }
+#secCam .sec-top b { flex: 1; font-family: inherit; }
+#secCam .sec-rec { display: flex; align-items: center; gap: 6px; color: #ff4a3a; }
+#secCam .sec-rec i { width: 10px; height: 10px; border-radius: 50%; background: #ff4a3a; animation: recblink 1s steps(2) infinite; }
+@keyframes recblink { 50% { opacity: 0; } }
+#secCam .sec-cross { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border: 2px solid rgba(255, 255, 255, 0.5); border-radius: 50%; pointer-events: none; }
+#secCam .sec-hint { position: absolute; left: 50%; top: calc(var(--top) + 52px); transform: translateX(-50%); color: rgba(255, 255, 255, 0.85); font-size: 13px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+#secCam .sec-bot { position: absolute; bottom: calc(var(--bottom) + 16px); left: calc(var(--left) + 12px); right: calc(var(--right) + 12px); display: flex; justify-content: space-between; gap: 10px; }
+#secCam #secSpots, #secCam .sec-zoom { display: flex; gap: 8px; flex-wrap: wrap; }
+.blinks { position: fixed; right: calc(var(--right) + 292px); /* 4 buttons */ bottom: calc(var(--bottom) + 160px); display: flex; gap: 8px; }
 .blinks .sbtn { color: #cfd3da; transition: background .08s, color .08s; }
 .blinks .sbtn.set { border-color: #ff9f2d; color: #ff9f2d; }
 .blinks .sbtn.flash { background: rgba(60, 220, 120, 0.85); color: #fff; }
@@ -358,3 +381,39 @@ body.fp .bbtn[data-tap="fp"] { background: rgba(255, 159, 45, 0.35); color: #fff
 
 #updateBar { position: fixed; z-index: 70; top: calc(var(--top) + 6px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: rgba(30, 24, 14, 0.96); border: 1px solid var(--acc); border-radius: 18px; padding: 10px 12px 10px 16px; box-shadow: 0 10px 30px rgba(0,0,0,.5); width: min(620px, 94vw); color: var(--acc2); }
 #updateBar div { flex: 1; display: flex; flex-direction: column; color: var(--tx); } #updateBar small { color: var(--tx2); font-size: 12px; }
+
+/* 音楽 */
+.mus-now { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
+.mus-art { width: 110px; height: 110px; border-radius: 18px; display: grid; place-items: center; color: #fff; flex: none; box-shadow: 0 8px 20px rgba(0,0,0,.35); }
+.mus-now b { font-size: 20px; display: block; }
+.mus-now small { opacity: .75; }
+.mus-bar { height: 5px; border-radius: 3px; background: rgba(255,255,255,.15); margin: 10px 0; overflow: hidden; }
+.mus-bar i { display: block; height: 100%; width: 0; background: #e8476a; transition: width .3s linear; }
+.mus-ctl { display: flex; gap: 8px; flex-wrap: wrap; }
+.mus-vol { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.mus-vol input { flex: 1; }
+.li.sel { background: rgba(232, 71, 106, 0.18); border-radius: 12px; }
+/* おこづかいゲーム */
+.mg-box { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.mg-top { display: flex; justify-content: space-between; width: 100%; font-weight: bold; color: #ffbd6b; }
+.mg-q { font-size: 26px; font-weight: bold; text-align: center; min-height: 70px; display: grid; place-items: center; line-height: 1.5; }
+.mg-ans { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+.mg-ans .btn { font-size: 22px; }
+.mg-track { position: relative; width: 100%; height: 44px; border-radius: 22px; background: rgba(255,255,255,.1); overflow: hidden; }
+.mg-track .z1 { position: absolute; left: 40%; width: 20%; top: 0; bottom: 0; background: rgba(255, 189, 107, 0.35); }
+.mg-track .z2 { position: absolute; left: 46.5%; width: 7%; top: 0; bottom: 0; background: #ffc83a; }
+.mg-track em { position: absolute; top: 4px; bottom: 4px; width: 8px; margin-left: -4px; border-radius: 4px; background: #fff; box-shadow: 0 0 10px #fff; }
+/* あるいてポイント */
+.poi-card { background: linear-gradient(135deg, #2fbf7a, #1e8a6a); border-radius: 18px; padding: 16px; color: #fff; text-align: center; margin-bottom: 12px; }
+.poi-card b { display: block; font-size: 36px; margin: 4px 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+.grid2 .stat { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.grid2 .stat b { font-size: 18px; }
+.grid2 .stat small { opacity: .7; font-size: 12px; }
+/* 電卓・タイマー */
+.calc { max-width: 360px; margin: 0 auto; }
+.calc-d { background: #0e0f12; border-radius: 14px; padding: 14px; font: bold 34px ui-monospace, monospace; text-align: right; margin-bottom: 10px; overflow: hidden; white-space: nowrap; }
+.calc-k { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.calc-k .btn { font-size: 22px; }
+.tm-big { font: bold 56px ui-monospace, monospace; text-align: center; margin: 16px 0; }
+body.seccam #hud, body.seccam #actUI, body.seccam #editUI, body.seccam #vignette, body.seccam #rain { visibility: hidden; }

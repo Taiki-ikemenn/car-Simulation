@@ -443,7 +443,7 @@ export function areaName(x, z) {
 // ---------- 高速道路（高架） ----------
 export const HW_Y = 9, HW_HALF = 7.5;
 // 幹線道路の上を通る。島への橋の線もつかう
-const HW_LINES = [[true, 30], [true, 50], [true, 100], [true, 150], [false, 40], [false, 80], [false, 120], [false, 160]];
+const HW_LINES = [[true, 30], [true, 50], [true, 70], [true, 100], [true, 130], [true, 150], [false, 40], [false, 60], [false, 80], [false, 100], [false, 120], [false, 140], [false, 160]];
 export const HW_RUNS = [], HW_ICS = [], HW_JCTS = [];
 for (const [vert, line] of HW_LINES) {
   let start = -1;
@@ -453,15 +453,54 @@ for (const [vert, line] of HW_LINES) {
     if (k < 2 && start >= 0) { if (b - start >= 12) HW_RUNS.push({ vert, c: L(line), a: L(start) + 20, b: L(b) - 20, line }); start = -1; }
   }
 }
-HW_RUNS.forEach((r, ri) => {
-  // IC：はしっこと、だいたい2kmごと（交差点の真上）
-  const pts = [r.a + 30, r.b - 30]; for (let s = Math.ceil((r.a + 1000) / 2000) * 2000; s < r.b - 900; s += 2000) pts.push(s);
-  for (const s of pts) { const node = Math.round((s + HALF) / P) * P - HALF; HW_ICS.push({ run: ri, x: r.vert ? r.c : node, z: r.vert ? node : r.c, n: '' }); }
-});
 for (let i = 0; i < HW_RUNS.length; i++) for (let j = 0; j < HW_RUNS.length; j++) {
   const A = HW_RUNS[i], B = HW_RUNS[j]; if (!A.vert || B.vert) continue;
-  if (B.c > A.a && B.c < A.b && A.c > B.a && A.c < B.b) HW_JCTS.push({ x: A.c, z: B.c, r1: i, r2: j });
+  if (B.c > A.a - 1 && B.c < A.b + 1 && A.c > B.a - 1 && A.c < B.b + 1) HW_JCTS.push({ x: A.c, z: B.c, r1: i, r2: j });
 }
+// IC：だいたい1kmごと（交差点の真上）。ジャンクションと海の近くはさける
+// ランプ：入口は交差点のすぐ先で上り、出口は交差点の手前へ下る（どちらも進む向きの左側）
+export const HW_RAMPS = [];
+const R_G = 45, R_LEN = 120, R_SLAB = 40, R_HALF = 3.3, R_OFF = 11.6;
+export const RAMP = { G: R_G, LEN: R_LEN, SLAB: R_SLAB, HALF: R_HALF, OFF: R_OFF };
+HW_RUNS.forEach((r, ri) => {
+  for (let node = Math.ceil((r.a + 260 + HALF) / 100) * 100 - HALF; node <= r.b - 260; node += 100) {
+    const ix = r.vert ? r.c : node, iz = r.vert ? node : r.c;
+    if (HW_ICS.some(ic => ic.run === ri && Math.abs((r.vert ? ic.z : ic.x) - node) < 900)) continue;
+    if (HW_JCTS.some(j => Math.hypot(j.x - ix, j.z - iz) < 330)) continue;
+    if (nodeDegree(Math.round((ix + HALF) / P), Math.round((iz + HALF) / P)) < 3) continue;
+    let wet = false;
+    for (let d = -260; d <= 260; d += 50) for (const o of [-14, 14]) { const x = r.vert ? r.c + o : node + d, z = r.vert ? node + d : r.c + o; if (isWaterZone(zoneAtPos(x, z))) wet = true; }
+    if (wet) continue;
+    const ic = { run: ri, x: ix, z: iz, n: '', ramps: [] };
+    HW_ICS.push(ic);
+    for (const dir of [1, -1]) {
+      const sd = r.vert ? dir : -dir;   // 進む向きの左側
+      HW_RAMPS.push({ ic, run: ri, kind: 'in', dir, o: sd * R_OFF, sd, g: node + dir * R_G, t: node + dir * (R_G + R_LEN), slab: [Math.min(node + dir * (R_G + R_LEN), node + dir * (R_G + R_LEN + R_SLAB)), Math.max(node + dir * (R_G + R_LEN), node + dir * (R_G + R_LEN + R_SLAB))] });
+      HW_RAMPS.push({ ic, run: ri, kind: 'out', dir, o: sd * R_OFF, sd, g: node - dir * R_G, t: node - dir * (R_G + R_LEN), slab: [Math.min(node - dir * (R_G + R_LEN), node - dir * (R_G + R_LEN + R_SLAB)), Math.max(node - dir * (R_G + R_LEN), node - dir * (R_G + R_LEN + R_SLAB))] });
+    }
+    ic.ramps = HW_RAMPS.slice(-4);
+  }
+});
+// その場所のランプ（なければ null）と高さ
+export function rampAt(x, z) {
+  for (const rp of HW_RAMPS) {
+    const r = HW_RUNS[rp.run], p = r.vert ? x : z, s = r.vert ? z : x;
+    if (Math.abs(p - (r.c + rp.o)) > R_HALF) continue;
+    const lo = Math.min(rp.g, rp.t), hi = Math.max(rp.g, rp.t); if (s < lo || s > hi) continue;
+    return { rp, y: HW_Y * Math.abs(s - rp.g) / R_LEN };
+  }
+  return null;
+}
+// ランプと本線をつなぐ平らな部分
+export function slabAt(x, z) {
+  for (const rp of HW_RAMPS) {
+    const r = HW_RUNS[rp.run], p = r.vert ? x : z, s = r.vert ? z : x;
+    const q = (p - r.c) * rp.sd; if (q < HW_HALF - 1.5 || q > R_OFF + R_HALF) continue;
+    if (s >= rp.slab[0] && s <= rp.slab[1]) return rp;
+  }
+  return null;
+}
+HW_JCTS.forEach(j => { j.n = `${(areaName(j.x, j.z).split('（')[0].replace(/\d+丁目/, '').replace(/^.* /, '')) || 'まち'}JCT`; });
 HW_ICS.forEach((ic, k) => { ic.n = `${(areaName(ic.x, ic.z).split('（')[0].replace(/\d+丁目/, '')) || 'まち'}IC`; });
 // 高速の上にいられる場所か。いられないなら、いちばん近い場所を返す
 export function hwClamp(x, z) {

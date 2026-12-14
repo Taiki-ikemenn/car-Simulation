@@ -41,12 +41,15 @@
     <button class="rbtn" data-tap="bag" title="もちもの"><span data-icon="bag"></span></button>
     <button class="rbtn" data-tap="pause" title="ポーズ"><span data-icon="pause"></span></button>
   </div>
+  <div id="navCard" class="hidden"></div>
+  <div id="carNav" class="hidden"><div class="cn-top"><span>NAVI</span><i></i></div><div class="cn-scr"></div></div>
   <div id="minimap"><canvas id="mm" width="320" height="320"></canvas><div class="mm-arrow"></div><div class="mm-n" id="mmN">N</div></div>
   <div id="areaName"></div>
   <div id="objective" class="hidden"></div>
   <div id="speedo" class="hidden">
     <div class="spd"><b id="spdVal">0</b><span id="spdUnit">km/h</span></div>
     <div class="gear" id="gearVal">D</div>
+    <div class="cruise-tag hidden" id="cruiseTag">CRUISE <b id="cruiseVal">0</b></div>
     <div class="rpm"><i id="rpmBar"></i></div>
     <div class="fuel"><span data-icon="fuel" data-size="14"></span><i><em id="fuelBar"></em></i></div>
   </div>
@@ -63,6 +66,7 @@
       <div class="blinks">
         <button class="sbtn" data-tap="blinkL" id="bkL"><span data-icon="blinkL" data-size="20"></span></button>
         <button class="sbtn" data-tap="hazard" id="bkH"><span data-icon="hazard" data-size="20"></span></button>
+        <button class="sbtn" data-tap="cruise" id="bkC"><span data-icon="speed" data-size="20"></span></button>
         <button class="sbtn" data-tap="blinkR" id="bkR"><span data-icon="blinkR" data-size="20"></span></button>
       </div>
       <div class="sbtns">
@@ -89,6 +93,12 @@
 <!-- ===== 釣り・作業 UI ===== -->
 <div id="actUI" class="hidden"></div>
 <!-- ===== 家具配置 UI ===== -->
+<div id="secCam" class="hidden">
+  <div class="sec-top"><span class="sec-rec"><i></i>REC</span><b id="secName">見守りカメラ</b><span id="secTime"></span><button class="btn small" id="secClose"><span data-icon="close" data-size="16"></span> とじる</button></div>
+  <div class="sec-cross"></div>
+  <div class="sec-hint">ドラッグで向きを変える（360度）・上下にかたむける</div>
+  <div class="sec-bot"><div id="secSpots"></div><div class="sec-zoom"><button class="btn small" id="secZout"><span data-icon="minus" data-size="16"></span></button><button class="btn small" id="secZin"><span data-icon="plus" data-size="16"></span></button></div></div>
+</div>
 <div id="editUI" class="hidden">
   <div class="edit-top"><b id="editName">家具を選んでください</b></div>
   <div class="edit-btns">
@@ -97,6 +107,7 @@
     <button class="btn primary" id="ePlace"><span data-icon="check" data-size="18"></span> 置く</button>
     <button class="btn" id="ePick"><span data-icon="move" data-size="18"></span> 近くのを動かす</button>
     <button class="btn danger" id="eDelete"><span data-icon="trash" data-size="18"></span> 片づける</button>
+    <button class="btn" id="eTpl"><span data-icon="layers" data-size="18"></span> テンプレート</button>
     <button class="btn" id="eDone"><span data-icon="close" data-size="18"></span> 終わる</button>
   </div>
 </div>
@@ -154,7 +165,7 @@
     <div class="title-menu" id="titleMenu"></div>
     <div class="title-acc" id="titleAcc"></div>
   </div>
-  <div class="title-foot">v.3.3.0　・　たいアカウント対応</div>
+  <div class="title-foot">v.3.4.0　・　たいアカウント対応</div>
 </div>
 
 <!-- ===== 読み込み ===== -->

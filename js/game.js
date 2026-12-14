@@ -1,6 +1,7 @@
 // ゲームの状態とルール（3D 以外）
 import { ITEMS, CHAINS, CARS, HOUSES, BILLS, EVENTS, FISH, BUGS, CLAMS, CROPS, RECIPES, FUEL_PRICE, CAR_COLORS, FORAGE } from './data.js';
 import { DEFAULT_FURN, FURN_BY_ID, POWER } from './furniture.js';
+import { makeLayout } from './houselayout.js';
 import * as G from './worldgen.js';
 
 export const BASE_DATE = new Date(2027, 3, 1); // ゲームは 4月1日 から
@@ -200,14 +201,33 @@ export function curCarObj() { return S.cars.find(c => c.uid === S.curCar) || nul
 
 // ---------- 家 ----------
 export function houseDef(id) { return HOUSES.find(h => h.id === id); }
+// 家具のテンプレートで部屋をまるごと入れかえる（上書き）
+export function applyTemplate(id, ti) {
+  const h = houseDef(id); if (!h || h.kind === 'tent') return false;
+  const [w, d] = h.room;
+  S.furn[id] = makeLayout(h.kind, w, d, ti).map(([fid, x, z, r]) => ({ id: fid, x, z, r })).filter(p => FURN_BY_ID[p.id]);
+  S.dev[id] = []; (S.layoutTpl ||= {})[id] = ti;
+  return true;
+}
+// 前のバージョンの初期配置のままの家は、新しい間取りの配置にする
+export function migrateLayouts() {
+  if (S.layoutV2) return; S.layoutV2 = true;
+  for (const id of S.houses) {
+    const h = houseDef(id); if (!h || h.kind === 'tent' || !S.furn[id]) continue;
+    const old = (DEFAULT_FURN[h.kind] || DEFAULT_FURN.apt).map(a => a[0]).filter(f => FURN_BY_ID[f]).sort().join();
+    const cur = S.furn[id].map(p => p.id).sort().join();
+    if (old === cur) applyTemplate(id, 0);
+  }
+}
 export function buyHouse(id, rent = false) {
   const h = houseDef(id); if (!h || S.houses.includes(id)) return { ok: false, msg: 'すでに持っています' };
   const cost = rent ? h.rent * 2 : h.p;   // 賃貸は敷金として2か月分
   if (S.money < cost) return { ok: false, msg: 'お金が足りません' };
   addMoney(-cost, rent ? `${h.n} を賃貸契約` : `${h.n} を購入`);
   S.houses.push(id); if (rent) S.rent[id] = true;
-  const df = DEFAULT_FURN[h.kind] || DEFAULT_FURN.apt;
   const [w, d] = h.room;
+  const df = h.kind === 'tent' ? DEFAULT_FURN.tent : makeLayout(h.kind, w, d, 0);
+  (S.layoutTpl ||= {})[id] = 0;
   S.furn[id] = df.map(([fid, x, z, r]) => ({ id: fid, x: Math.max(-w / 2 + 0.5, Math.min(w / 2 - 0.5, x)), z: Math.max(-d / 2 + 0.4, Math.min(d / 2 - 0.4, z)), r })).filter(p => FURN_BY_ID[p.id]);
   S.dev[id] = [];
   S.home = id;

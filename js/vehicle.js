@@ -29,7 +29,7 @@ export class Vehicle {
     else if (throttle > 0.1 && Math.abs(vf) < 0.6 && this.dir === -1 && !inp.forceR) { this.dir = 1; }
     if (brake < 0.1) this.brakeT = 0;
     let acc = 0;
-    this.onRoad = this.hw || G.roadAt(this.x, this.z) ? 1 : 0;
+    this.onRoad = (this.y || 0) > 0.2 || G.roadAt(this.x, this.z) ? 1 : 0;
     const surf = this.onRoad ? 1 : (G.zoneAtPos(this.x, this.z) === G.Z.BEACH ? 0.45 : 0.62);
     const vmax = this.vmax * (this.onRoad ? 1 : (d.type === 'suv' ? 0.75 : 0.45));
     if (this.dir === 1) {
@@ -69,7 +69,7 @@ export class Vehicle {
     this.fuelUse = d.fuel > 0 ? dist / (d.eff * 1000) * (0.55 + throttle * 0.9) + (state.engineOn ? dt * 0.00004 : 0) * (this.data && this.data.ac && this.data.ac.on ? 1.12 : 1) : 0;
     // 当たり判定
     this.impact = 0;
-    const res = this.hw ? { hit: false } : collide(nx, nz, this.h, this.len, this.wid, this.vx, this.vz);
+    const res = (this.y || 0) > 0.4 ? { hit: false } : collide(nx, nz, this.h, this.len, this.wid, this.vx, this.vz);
     if (res.hit) {
       nx = res.x; nz = res.z;
       const sp = Math.hypot(this.vx, this.vz);
@@ -80,11 +80,11 @@ export class Vehicle {
     this.x = nx; this.z = nz; this.vf = vf;
     // 見た目
     const m = this.model;
-    m.position.set(this.x, this.hw ? G.HW_Y : 0, this.z);
+    m.position.set(this.x, this.y || 0, this.z);
     const latAcc = vf * yaw;
     this.roll += (THREE.MathUtils.clamp(-latAcc * 0.012, -0.08, 0.08) - this.roll) * Math.min(1, dt * 6);
     this.pitch += (THREE.MathUtils.clamp(-acc * 0.006, -0.05, 0.05) - this.pitch) * Math.min(1, dt * 6);
-    m.rotation.set(0, this.h, 0); m.rotateZ(this.roll); m.rotateX(this.pitch);
+    m.rotation.set(0, this.h, 0); m.rotateZ(this.roll); m.rotateX(this.pitch + (this.slope || 0));
     if (!this.onRoad) m.position.y = Math.sin(this.odo * 3) * 0.02 * Math.min(1, spd / 5);
     const u = m.userData;
     const wr = u.dims.wr || 0.3;

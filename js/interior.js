@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { buildFurniture, FURN_BY_ID, POWER } from './furniture.js';
 import { canvasTex } from './models.js';
+import { partitionsOf } from './houselayout.js';
 
-export const interior = { scene: null, active: false, house: null, items: [], lights: [], w: 6, d: 6, roomTemp: 22, ghost: null, editSel: null };
+export const interior = { scene: null, active: false, house: null, items: [], lights: [], w: 6, d: 6, roomTemp: 22, ghost: null, editSel: null, parts: [], winTex: {}, eye: 1.5 };
 let mainLight, ambient, hemi, roomGroup, windowMats = [];
 
 const FLOORS = {
@@ -65,19 +66,57 @@ export function buildRoom(houseId, kind, placements, devState) {
     }
     const ceil = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color: st.wood ? 0xb88a5a : 0xfafafa, roughness: 1 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = st.h; roomGroup.add(ceil);
     if (st.wa) for (let k = -w / 2; k <= w / 2; k += 1.8) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, d), new THREE.MeshStandardMaterial({ color: 0x5a3a24 })); b.position.set(k, st.h - 0.06, 0); roomGroup.add(b); }
-    // 窓
-    const wt = windowTex(st.glass);
-    const nWin = st.glass ? 1 : 2;
-    for (let k = 0; k < nWin; k++) {
-      const ww = st.glass ? w * 0.9 : 1.6, wh = st.glass ? st.h * 0.85 : 1.2;
-      const wm = new THREE.MeshBasicMaterial({ map: wt, color: 0xffffff });
-      windowMats.push(wm);
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), wm);
-      const x = st.glass ? 0 : (k ? w * 0.22 : -w * 0.22);
-      win.position.set(x, st.glass ? st.h / 2 : 1.45, d / 2 - 0.01); win.rotation.y = Math.PI; roomGroup.add(win);
-      const fr = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.1, wh + 0.1, 0.04), new THREE.MeshStandardMaterial({ color: st.wa ? 0x5a3a24 : 0xeeeeee })); fr.position.set(x, win.position.y, d / 2 - 0.005); roomGroup.add(fr);
-      win.position.z -= 0.015;
-      if (st.wa) for (let s = -2; s <= 2; s++) { const bar = new THREE.Mesh(new THREE.BoxGeometry(0.03, wh, 0.03), new THREE.MeshStandardMaterial({ color: 0x5a3a24 })); bar.position.set(x + s * ww / 5, win.position.y, d / 2 - 0.04); roomGroup.add(bar); }
+    // 窓（外の本当の景色が見える。壁から少しはなして置く）
+    interior.windows = [];
+    const glass = !!st.glass, eye = interior.eye = 1.5;
+    const ww = glass ? 2.4 : 1.4, wh = glass ? st.h * 0.78 : 1.15, wy = glass ? 0.25 + wh / 2 : 1.45;
+    const partsAt = partitionsOf(kind, w, d);
+    // 壁ごとに、仕切り・ドアをよけた空いている区間
+    const freeOf = (side, len) => {
+      const cut = [];
+      for (const q of partsAt) {
+        if ((side === 'B' && q.z0 < -d / 2 + 0.2) || (side === 'F' && q.z1 > d / 2 - 0.2)) cut.push([q.x0 - 0.2, q.x1 + 0.2]);
+        if ((side === 'L' && q.x0 < -w / 2 + 0.2) || (side === 'R' && q.x1 > w / 2 - 0.2)) cut.push([q.z0 - 0.2, q.z1 + 0.2]);
+      }
+      if (side === 'L') cut.push([d / 2 - 2.6, d / 2]);
+      cut.sort((p, q) => p[0] - q[0]);
+      const out = []; let cur = -len / 2 + 0.45;
+      for (const [c0, c1] of cut) { if (c0 > cur) out.push([cur, Math.min(c0, len / 2 - 0.45)]); cur = Math.max(cur, c1); }
+      if (cur < len / 2 - 0.45) out.push([cur, len / 2 - 0.45]);
+      return out;
+    };
+    const frameM = new THREE.MeshStandardMaterial({ color: st.wa ? 0x5a3a24 : glass ? 0x2a2d32 : 0xf4f4f2, roughness: 0.5 });
+    const sides = { B: { len: w, dist: d / 2 }, F: { len: w, dist: d / 2 }, L: { len: d, dist: w / 2 }, R: { len: d, dist: w / 2 } };
+    for (const side of ['B', 'F', 'L', 'R']) {
+      const { len, dist } = sides[side];
+      const tanH = (len / 2) / dist, tanV = Math.max(eye, st.h - eye) / dist;
+      interior.windows.push({ side, tanH, tanV });
+      const spots = [];
+      for (const [i0, i1] of freeOf(side, len)) {
+        const L = i1 - i0; if (L < ww + 0.3) continue;
+        const n = Math.max(1, Math.floor((L + 0.8) / (ww + (glass ? 0.5 : 1.4))));
+        for (let k = 0; k < n; k++) spots.push(i0 + L * (k + 0.5) / n);
+      }
+      for (const along of spots) {
+        // カメラの右方向での位置
+        const a = side === 'B' ? along : side === 'F' ? -along : side === 'L' ? -along : along;
+        const geo = new THREE.PlaneGeometry(ww, wh), uv = geo.attributes.uv, pos = geo.attributes.position;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5 + (a + pos.getX(i)) / (2 * tanH * dist), 0.5 + (wy + pos.getY(i) - eye) / (2 * tanV * dist));
+        const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: interior.winTex[side] || null, toneMapped: false });
+        const win = new THREE.Mesh(geo, mat); win.userData.winSide = side;
+        const g = new THREE.Group(); g.add(win);
+        const off = 0.06;
+        if (side === 'B') { g.position.set(along, wy, -d / 2 + off); g.rotation.y = 0; }
+        else if (side === 'F') { g.position.set(along, wy, d / 2 - off); g.rotation.y = Math.PI; }
+        else if (side === 'L') { g.position.set(-w / 2 + off, wy, along); g.rotation.y = Math.PI / 2; }
+        else { g.position.set(w / 2 - off, wy, along); g.rotation.y = -Math.PI / 2; }
+        // わく・まどの桟・まどの下の台
+        const fb = (fw, fh, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.06), frameM); m.position.set(x, y, 0.02); g.add(m); };
+        fb(ww + 0.12, 0.06, 0, wh / 2 + 0.03); fb(ww + 0.12, 0.06, 0, -wh / 2 - 0.03); fb(0.06, wh, -ww / 2 - 0.03, 0); fb(0.06, wh, ww / 2 + 0.03, 0);
+        if (!glass) { fb(0.04, wh, 0, 0); const sill = new THREE.Mesh(new THREE.BoxGeometry(ww + 0.2, 0.04, 0.16), frameM); sill.position.set(0, -wh / 2 - 0.05, 0.07); g.add(sill); }
+        if (st.wa) for (let sx = -2; sx <= 2; sx++) fb(0.025, wh, sx * ww / 5, 0);
+        roomGroup.add(g); windowMats.push(mat);
+      }
     }
     // ドア
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.0, 0.05), new THREE.MeshStandardMaterial({ color: st.wa ? 0x6b4a2e : 0x8a6a4a, roughness: 0.6 }));
@@ -85,6 +124,17 @@ export function buildRoom(houseId, kind, placements, devState) {
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), new THREE.MeshStandardMaterial({ color: 0xd4b056, metalness: 1, roughness: 0.3 })); knob.position.set(-w / 2 + 0.07, 1.0, d / 2 - 0.85); roomGroup.add(knob);
     // スイッチ
     const sw = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.12, 0.08), new THREE.MeshStandardMaterial({ color: 0xffffff })); sw.position.set(-w / 2 + 0.01, 1.2, d / 2 - 1.9); roomGroup.add(sw);
+  }
+  // 仕切りの壁（大きい家）
+  interior.parts = st.tent ? [] : partitionsOf(kind, w, d);
+  if (interior.parts.length) {
+    const pm = new THREE.MeshStandardMaterial({ color: st.wall, roughness: 0.9 }), fm = new THREE.MeshStandardMaterial({ color: 0xf0e8d0, roughness: 0.95 }), wd = new THREE.MeshStandardMaterial({ color: 0x5a3a24 });
+    for (const q of interior.parts) {
+      const pw = q.x1 - q.x0, pd = q.z1 - q.z0, cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(pw, st.h, pd), q.wa ? fm : pm); m.position.set(cx, st.h / 2, cz); m.castShadow = m.receiveShadow = true; roomGroup.add(m);
+      const bb = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.02, 0.08, pd + 0.02), new THREE.MeshStandardMaterial({ color: st.wa ? 0x5a3a24 : 0xffffff })); bb.position.set(cx, 0.04, cz); roomGroup.add(bb);
+      if (q.wa) { const top = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.03, 0.1, pd + 0.03), wd); top.position.set(cx, 1.85, cz); roomGroup.add(top); }
+    }
   }
   // 家具
   interior.items = [];
@@ -156,7 +206,6 @@ export function animateInterior(dt, gameHour, outsideBright) {
   // 窓から入る光（昼夜）
   hemi.intensity = 0.15 + outsideBright * 0.75;
   ambient.intensity = 0.12 + outsideBright * 0.2;
-  windowMats.forEach(m => m.color.setScalar(0.12 + outsideBright * 0.88));
   mainLight.intensity = interior.mainOn ? 14 : 0;
 }
 export function setMainLight(on) { interior.mainOn = on; }
@@ -178,6 +227,10 @@ export function roomCollide(x, z, r = 0.3) {
   const lim = interior.kind === 'tent' ? 0.25 : 0;
   x = Math.max(-w / 2 + r + lim, Math.min(w / 2 - r - lim, x));
   z = Math.max(-d / 2 + r, Math.min(d / 2 - r, z));
+  for (const q of interior.parts || []) {
+    const px = Math.max(q.x0, Math.min(x, q.x1)), pz = Math.max(q.z0, Math.min(z, q.z1)), dx = x - px, dz = z - pz, dd = Math.hypot(dx, dz);
+    if (dd < r) { if (dd > 1e-4) { x = px + dx / dd * r; z = pz + dz / dd * r; } else { x += r; } }
+  }
   for (const it of interior.items) {
     const def = it.def; if (def.h < 0.05 || def.cat === 'pendant' || def.cat === 'ac' || def.cat === 'clock' || def.cat === 'painting' || def.cat === 'futon' || def.id === 'sp_sleepingbag') continue;
     const rot = Math.abs(Math.sin(it.m.rotation.y)) > 0.5;

@@ -32,7 +32,10 @@ class GB {
   quad4(pts, c) {
     const cc = this.col(c, 0.03), v = this.v;
     for (const [x, y, z] of pts) { this.p.push(x, y, z); this.n.push(0, 1, 0); this.c.push(cc.r, cc.g, cc.b); }
-    this.i.push(v, v + 2, v + 1, v, v + 3, v + 2); this.v += 4;
+    // 上向きになるように三角形の向きをそろえる
+    const [a, b, c2] = [pts[0], pts[1], pts[2]], ux = c2[0] - a[0], uz = c2[2] - a[2], vx = b[0] - a[0], vz = b[2] - a[2];
+    if (uz * vx - ux * vz >= 0) this.i.push(v, v + 2, v + 1, v, v + 3, v + 2); else this.i.push(v, v + 1, v + 2, v, v + 2, v + 3);
+    this.v += 4;
   }
   wall(ax, az, bx, bz, y0, y1, c) {
     const cc = this.col(c, 0.03), v = this.v;
@@ -184,7 +187,7 @@ class Inst {
 }
 const KEYMAP = {
   glass: ['box', 'glass'], office: ['box', 'office'], apart: ['box', 'apart'], house: ['box', 'house'], ware: ['box', 'ware'],
-  plain: ['box', 'plain'], roof: ['roof', 'roof'], cyl: ['cyl', 'plain'], trunk: ['trunk', 'trunk'], crownA: ['crownA', 'crown'], crownB: ['crownB', 'crown'],
+  plain: ['box', 'plain'], hbody: ['box', 'plain'], roof: ['roof', 'roof'], cyl: ['cyl', 'plain'], trunk: ['trunk', 'trunk'], crownA: ['crownA', 'crown'], crownB: ['crownB', 'crown'],
   lampPole: ['cyl', 'lampPole'], front: ['box', 'front'], bush: ['bush', 'bush'], beacon: ['sphere', 'beacon'], pool: ['pool', 'pool'], tri: ['tri', 'plain'], disk: ['disk', 'plain'], diskV: ['diskV', 'plain'], lampHead: ['box', 'lampHead'], neon: ['box', 'neon'], vend: ['box', 'vend'], ball: ['sphere', 'plain'],
   arr1: ['pool', 'arr1'], arr2: ['pool', 'arr2'], arr3: ['pool', 'arr3'], arr4: ['pool', 'arr4'], arr5: ['pool', 'arr5'], arr6: ['pool', 'arr6'], arr7: ['pool', 'arr7'], roadTxt: ['pool', 'roadTxt'], stopPlate: ['plane', 'stopPlate'], mtn: ['mtn', 'mtn'],
   sns_r: ['sphere', null], sns_y: ['sphere', null], sns_g: ['sphere', null], sew_r: ['sphere', null], sew_y: ['sphere', null], sew_g: ['sphere', null],
@@ -210,27 +213,74 @@ function getSign(chain) {
 // ---------- 地面・道路 ----------
 const zoneGround = zn => ({ [Z.DOWNTOWN]: COL.plaza, [Z.COMMERCIAL]: COL.concrete, [Z.RESIDENTIAL]: COL.lotRes, [Z.SUBURB]: COL.grass, [Z.FARM]: COL.soil, [Z.FOREST]: COL.forest, [Z.PARK]: COL.park, [Z.PORT]: COL.port, [Z.BEACH]: COL.sand, [Z.CAMP]: COL.camp, [Z.POND]: COL.park }[zn] ?? COL.grass);
 
-// 高速道路：柱で支えた高架
+// 高速道路：柱で支えた高架、ICのランプと料金所
 function addHighway(gb, mk, inst, ci, cj) {
-  const X0 = L(ci * CH), X1 = L(ci * CH + CH), Z0 = L(cj * CH), Z1 = L(cj * CH + CH), Y = G.HW_Y, H = G.HW_HALF;
-  for (const r of G.HW_RUNS) {
-    if (r.vert ? (r.c < X0 || r.c >= X1) : (r.c < Z0 || r.c >= Z1)) continue;
-    const s0 = Math.max(r.a, r.vert ? Z0 : X0), s1 = Math.min(r.b, r.vert ? Z1 : X1); if (s1 <= s0) continue;
-    const Q = (a0, a1, o0, o1, y, col, m = gb) => r.vert ? m.quad(r.c + o0, a0, r.c + o1, a1, y, col, 0) : m.quad(a0, r.c + o0, a1, r.c + o1, y, col, 0);
-    const B = (a0, a1, o, w, y, h, col) => { const mid = (a0 + a1) / 2, len = a1 - a0; inst.add('plain', r.vert ? r.c + o : mid, y, r.vert ? mid : r.c + o, r.vert ? w : len, h, r.vert ? len : w, col); };
-    Q(s0, s1, -H, H, Y, 0x55585e);
-    B(s0, s1, 0, H * 2 + 0.6, Y - 1.2, 1.1, 0xa8a6a0);
-    for (const sd of [-1, 1]) { B(s0, s1, sd * (H + 0.15), 0.3, Y, 1.0, 0xdcdad4); Q(s0, s1, sd * (H - 0.5) - 0.08, sd * (H - 0.5) + 0.08, Y + 0.02, 0xf0f0ec, ctxMk); }
-    Q(s0, s1, -0.12, 0.12, Y + 0.02, 0xe8c03a, ctxMk);
-    for (let s = Math.ceil(s0 / 10) * 10; s < s1 - 4; s += 10) if (Math.round(s / 10) % 2 === 0) for (const o of [-3.6, 3.6]) Q(s, s + 5, o - 0.08, o + 0.08, Y + 0.02, 0xf0f0ec, ctxMk);
-    for (let s = Math.ceil(s0 / 40) * 40 + 20; s < s1; s += 40) inst.add('plain', r.vert ? r.c : s, 0, r.vert ? s : r.c, 1.4, Y - 1.1, 1.4, 0xb8b6ae);
-  }
-  // IC の看板
-  for (const ic of G.HW_ICS) if (ic.x >= X0 && ic.x < X1 && ic.z >= Z0 && ic.z < Z1) {
-    const r = G.HW_RUNS[ic.run];
-    inst.add('plain', ic.x + (r.vert ? 9 : 0), 0, ic.z + (r.vert ? 0 : 9), 0.25, 5, 0.25, 0x8a8a8a);
-    inst.add('plain', ic.x + (r.vert ? 9 : 0), 5, ic.z + (r.vert ? 0 : 9), r.vert ? 0.2 : 3.4, 1.4, r.vert ? 3.4 : 0.2, 0x1e8a4a);
-  }
+  const X0 = L(ci * CH), X1 = L(ci * CH + CH), Z0 = L(cj * CH), Z1 = L(cj * CH + CH), Y = G.HW_Y, H = G.HW_HALF, RP = G.RAMP;
+  const inChunk = (x, z) => x >= X0 && x < X1 && z >= Z0 && z < Z1;
+  G.HW_RUNS.forEach((r, ri) => {
+    // 軸の座標 s と横の座標 p から、ワールド座標へ
+    const W = (s, p) => r.vert ? [r.c + p, s] : [s, r.c + p];
+    const Q = (a0, a1, o0, o1, y, col, m = gb) => r.vert ? m.quad(r.c + Math.min(o0, o1), Math.min(a0, a1), r.c + Math.max(o0, o1), Math.max(a0, a1), y, col, 0) : m.quad(Math.min(a0, a1), r.c + Math.min(o0, o1), Math.max(a0, a1), r.c + Math.max(o0, o1), y, col, 0);
+    const B = (a0, a1, o, w, y, h, col) => { const lo = Math.min(a0, a1), hi = Math.max(a0, a1), [x, z] = W((lo + hi) / 2, o); inst.add('plain', x, y, z, r.vert ? w : hi - lo, h, r.vert ? hi - lo : w, col); };
+    const lineIn = r.vert ? (r.c >= X0 && r.c < X1) : (r.c >= Z0 && r.c < Z1);
+    const S0 = r.vert ? Z0 : X0, S1 = r.vert ? Z1 : X1;
+    // 本線
+    if (lineIn) {
+      const s0 = Math.max(r.a, S0), s1 = Math.min(r.b, S1);
+      if (s1 > s0) {
+        Q(s0, s1, -H, H, Y, 0x55585e);
+        B(s0, s1, 0, H * 2 + 0.6, Y - 1.2, 1.1, 0xa8a6a0);
+        // 側壁（ランプがつながるところはあける）
+        for (const sd of [-1, 1]) {
+          const gaps = G.HW_RAMPS.filter(rp => rp.run === ri && rp.sd === sd).map(rp => rp.slab).sort((a, b) => a[0] - b[0]);
+          let cur = s0;
+          for (const [g0, g1] of gaps) { if (g1 < s0 || g0 > s1) continue; if (g0 > cur) B(cur, g0, sd * (H + 0.15), 0.3, Y, 1.0, 0xdcdad4); cur = Math.max(cur, g1); }
+          if (cur < s1) B(cur, s1, sd * (H + 0.15), 0.3, Y, 1.0, 0xdcdad4);
+          Q(s0, s1, sd * (H - 0.5) - 0.08, sd * (H - 0.5) + 0.08, Y + 0.02, 0xf0f0ec, mk);
+        }
+        Q(s0, s1, -0.12, 0.12, Y + 0.02, 0xe8c03a, mk);
+        for (let s = Math.ceil(s0 / 10) * 10; s < s1 - 4; s += 10) if (Math.round(s / 10) % 2 === 0) for (const o of [-3.6, 3.6]) Q(s, s + 5, o - 0.08, o + 0.08, Y + 0.02, 0xf0f0ec, mk);
+        for (let s = Math.ceil(s0 / 40) * 40 + 20; s < s1; s += 40) { const [x, z] = W(s, 0); inst.add('plain', x, 0, z, 1.4, Y - 1.2, 1.4, 0xb8b6ae); }
+        // 終点のかべ
+        for (const e of [r.a, r.b]) if (e >= s0 && e <= s1) { const [x, z] = W(e, 0); inst.add('plain', x, Y, z, r.vert ? H * 2 : 0.4, 1.2, r.vert ? 0.4 : H * 2, 0xe8a03a); }
+      }
+    }
+    // ランプ
+    for (const rp of G.HW_RAMPS) {
+      if (rp.run !== ri) continue;
+      const [cx, cz] = W((rp.g + rp.t) / 2, rp.o); if (!inChunk(cx, cz)) continue;
+      const o = rp.o, hh = RP.HALF, y = (s) => Y * Math.abs(s - rp.g) / RP.LEN;
+      const P4 = (sa, sb, oa, ob, ya, yb) => { const a = W(sa, oa), b = W(sb, oa), c = W(sb, ob), d = W(sa, ob); return [[a[0], ya, a[1]], [b[0], yb, b[1]], [c[0], yb, c[1]], [d[0], ya, d[1]]]; };
+      const N = 8, st = (rp.t - rp.g) / N;
+      for (let k = 0; k < N; k++) {
+        const sa = rp.g + st * k, sb = sa + st, ya = y(sa) + 0.02, yb = y(sb) + 0.02;
+        gb.quad4(P4(sa, sb, o - hh, o + hh, ya, yb), 0x55585e);
+        // 側壁（上の面と内側だけ）
+        for (const side of [-1, 1]) { const ow = o + side * (hh + 0.15); gb.quad4(P4(sa, sb, ow - 0.15, ow + 0.15, ya + 0.9, yb + 0.9), 0xdcdad4); gb.wall(...W(sa, ow), ...W(sb, ow), Math.min(ya, yb) - 0.6, Math.max(ya, yb) + 0.9, 0xcfcdc6); gb.wall(...W(sb, ow), ...W(sa, ow), Math.min(ya, yb) - 0.6, Math.max(ya, yb) + 0.9, 0xcfcdc6); }
+        // 下の柱
+        const sm = (sa + sb) / 2, ym = y(sm); if (ym > 2) { const [px, pz] = W(sm, o); inst.add('plain', px, 0, pz, 1.0, ym - 0.6, 1.0, 0xb8b6ae); }
+      }
+      // 本線とのあいだの平らな部分
+      const [l0, l1] = rp.slab; const qi = H - 0.4, qo = RP.OFF + hh;
+      Q(l0, l1, rp.sd * qi, rp.sd * qo, Y, 0x55585e);
+      B(l0, l1, rp.sd * (qi + qo) / 2, qo - qi, Y - 1.2, 1.1, 0xa8a6a0);
+      B(l0, l1, rp.sd * (qo + 0.15), 0.3, Y, 1.0, 0xdcdad4);
+      { const [px, pz] = W((l0 + l1) / 2, rp.sd * RP.OFF); inst.add('plain', px, 0, pz, 1.2, Y - 1.2, 1.2, 0xb8b6ae); }
+      // 料金所（出口のランプの下のほう）と入口の看板
+      if (rp.kind === 'out') {
+        const sb = rp.g + (rp.t - rp.g) * 0.12, [bx, bz] = W(sb, o + rp.sd * (hh + 1.2)), yb = y(sb);
+        inst.add('plain', bx, yb, bz, 1.6, 2.4, 1.6, 0xf2efe6);
+        inst.add('plain', bx, yb + 2.4, bz, r.vert ? 1.8 : 1.8, 0.25, 1.8, 0x1e8a4a);
+        const [rx, rz] = W(sb, o); inst.add('plain', rx, yb + 4.2, rz, r.vert ? hh * 2 + 3 : 3, 0.4, r.vert ? 3 : hh * 2 + 3, 0x1e8a4a);
+        for (const side of [-1, 1]) { const [px, pz] = W(sb, o + side * (hh + 0.4)); inst.add('plain', px, yb, pz, 0.3, 4.2, 0.3, 0xdcdad4); }
+        const [gx, gz] = W(sb, o - rp.sd * 0.6); inst.add('plain', gx, yb + 0.9, gz, r.vert ? hh * 1.6 : 0.12, 0.12, r.vert ? 0.12 : hh * 1.6, 0xff5a3a);
+      } else {
+        const [sx, sz] = W(rp.g, o + rp.sd * (hh + 1.5));
+        inst.add('plain', sx, 0, sz, 0.25, 4.2, 0.25, 0x8a8a8a);
+        inst.add('plain', sx, 4.2, sz, r.vert ? 0.2 : 3.2, 1.4, r.vert ? 3.2 : 0.2, 0x1e8a4a);
+      }
+    }
+  });
 }
 let ctxMk = null;
 function addRoads(gb, mk, inst, ci, cj) {
@@ -337,6 +387,8 @@ function roadMarks(mk, k, vertical, c, a, b, ka = 0, kb = 0) {
     const cw = G.ROAD_HALF[2] - G.WALK_W[2]; q(-cw + 0.25, -cw + 0.38, a, b, COL.white); q(cw - 0.38, cw - 0.25, a, b, COL.white);
   }
 }
+// ランプの近く（街灯などを置かない）
+function nearRamp(x, z) { for (const d of [[0, 0], [2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]]) if (G.rampAt(x + d[0], z + d[1]) || G.slabAt(x + d[0], z + d[1])) return true; return false; }
 // 街灯・電柱
 function roadside(inst, k, vertical, c, a, b, li, lj) {
   if (k < 2) return;
@@ -345,6 +397,7 @@ function roadside(inst, k, vertical, c, a, b, li, lj) {
   for (let s = a + 12; s < b - 6; s += k === 3 ? 30 : 36) {
     const side = (Math.floor(s / 36) % 2) ? 1 : -1, o = side * (hw - 0.6);
     const x = vertical ? c + o : s, z = vertical ? s : c + o;
+    if (k === 3 && nearRamp(x, z)) continue;
     inst.add('lampPole', x, 0, z, 0.16, 7.5, 0.16, 0xffffff);
     const ax = vertical ? -side * 1.2 : 0, az = vertical ? 0 : -side * 1.2;
     inst.add('lampHead', x + ax, 7.3, z + az, vertical ? 1.8 : 0.4, 0.22, vertical ? 0.4 : 1.8, 0xffffff);
@@ -352,7 +405,7 @@ function roadside(inst, k, vertical, c, a, b, li, lj) {
     // マンホール・植え込み
     const mo = -side * (hw - G.WALK_W[k]) * 0.45;
     if (Math.floor(s / 36) % 3 === 0) inst.add('disk', vertical ? c + mo : s + 6, 0, vertical ? s + 6 : c + mo, 0.9, 0.025, 0.9, 0x4a4a4e);
-    if (urban && G.WALK_W[k]) inst.add('bush', vertical ? c - o : s + 14, 0.14, vertical ? s + 14 : c - o, 1.3, 0.9, 1.3, 0x4f8a3a);
+    if (urban && G.WALK_W[k] && !(k === 3 && nearRamp(vertical ? c - o : s + 14, vertical ? s + 14 : c - o))) inst.add('bush', vertical ? c - o : s + 14, 0.14, vertical ? s + 14 : c - o, 1.3, 0.9, 1.3, 0x4f8a3a);
   }
   // 制限速度の標識（区間に1つ）
   if (b - a > 40) {
@@ -470,6 +523,8 @@ function blockContent(ctx, bi, bj) {
   // 基本の地面
   let ground = zoneGround(zn);
   gb.quad(bx0, bz0, bx1, bz1, -0.2, COL.concrete, 0.02);
+  // 売っている家（砂浜・森の区画でも家をたてる）
+  { const hid0 = G.HOUSE_BLOCKS.get(hkey); if (hid0 && (zn === Z.BEACH || zn === Z.FOREST)) { ctx.houses.push(hid0); saleHouse(ctx, hid0, lr, bi, bj); if (zn === Z.BEACH) gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.105, COL.sand); return; } }
   // 山（森の区画にたくさん）
   if (zn === Z.FOREST && r(77) < 0.42) {
     const W = lr.x1 - lr.x0, D = lr.z1 - lr.z0, s = Math.min(W, D);
@@ -860,14 +915,166 @@ function saleHouse(ctx, id, lr, bi, bj) {
   const cx = (lr.x0 + lr.x1) / 2, cz = (lr.z0 + lr.z1) / 2;
   const lot = G.HOUSE_LOTS[id];
   gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.1, 0x7cb35a);
-  const B = (key, x0, z0, x1, z1, h, c, y0 = 0) => addBox(ctx, key, x0, z0, x1, z1, h, c, y0);
-  if (id === 'apt_1k') { B('apart', cx - 18, cz - 7, cx + 18, cz + 7, 9.5, 0xf4e8d8); for (let y = 3; y < 9; y += 3) inst.add('plain', cx, y, cz + 7.6, 36, 0.15, 1.2, 0xddd6cc); inst.add('plain', cx, 9.5, cz, 37, 0.6, 15, 0x7a6a5a); }
-  if (id === 'kominka') { B('house', cx - 10, cz - 7, cx + 10, cz + 7, 4.5, 0xe8dcc0); inst.add('roof', cx, 4.5, cz, 23, 5, 17, 0x2e3440); inst.add('plain', cx, 0, cz + 9, 21, 0.5, 2, 0x8a6a4a); }
-  if (id === 'cottage') { B('house', cx - 8, cz - 6, cx + 8, cz + 6, 5, 0xc8a07a); inst.add('roof', cx, 5, cz, 17.5, 4, 13.5, 0x3a5a7a); inst.add('plain', cx, 0, cz + 7.5, 16, 0.6, 3, 0xa8845a); }
-  if (id === 'mansion_2ldk') { B('apart', cx - 14, cz - 14, cx + 14, cz + 14, 60, 0xd8d2c8); for (let y = 3; y < 58; y += 3) inst.add('plain', cx, y, cz + 14.6, 28, 0.15, 1.2, 0xeeeeea); }
-  if (id === 'house') { B('house', cx - 7, cz - 6, cx + 7, cz + 6, 6.4, 0xf4f4ee); inst.add('roof', cx, 6.4, cz, 15, 3, 13, 0x5a4034); inst.add('plain', cx + 9, 0, cz, 0.2, 1.2, 20, 0xddd6cc); B('plain', cx - 14, cz - 4, cx - 9, cz + 4, 2.6, 0xd8d8d8); }
-  if (id === 'tower') { B('glass', cx - 16, cz - 16, cx + 16, cz + 16, 210, 0x5a7a9a); inst.add('plain', cx, 210, cz, 20, 6, 20, 0x8a9aa8); inst.add('neon', cx, 216, cz, 1, 1, 1, 0xff2a2a); }
-  if (id === 'villa') { B('house', cx - 18, cz - 10, cx + 18, cz + 10, 8, 0xfaf8f2); inst.add('plain', cx, 8, cz, 37, 0.6, 21, 0x5a5a5a); B('house', cx - 6, cz - 6, cx + 6, cz + 6, 4, 0xfaf8f2, 8); gb.quad(cx - 12, cz + 14, cx + 12, cz + 26, 0.12, 0x3ac0e8, 0); for (let k = 0; k < 10; k++) tree(inst, lr.x0 + 4 + k * (lr.x1 - lr.x0 - 8) / 9, lr.z0 + 3, 0.9, 'B', 0x3f7a35); }
+  // 家の正面（玄関の方）を +z にした、家の中だけの座標
+  const f = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] }[lot.face] || [0, 1];
+  const a = Math.atan2(f[0], f[1]), ca = Math.cos(a), sa = Math.sin(a), turned = Math.abs(sa) > 0.5;
+  const HL = Math.min(lr.x1 - lr.x0, lr.z1 - lr.z0) / 2, FZ = Math.hypot(lot.doorX - cx, lot.doorZ - cz);
+  const T = (lx, lz) => [cx + lx * ca + lz * sa, cz - lx * sa + lz * ca];
+  const BX = (key, lx, lz, w, h, d, col, y = 0, solid = false) => {
+    const [x, z] = T(lx, lz); inst.add(key, x, y, z, w, h, d, col, a);
+    if (solid) { const hw = (turned ? d : w) / 2, hd = (turned ? w : d) / 2; ctx.col.push({ x0: x - hw, z0: z - hd, x1: x + hw, z1: z + hd, h: y + h }); }
+  };
+  const CY = (lx, lz, r, h, col, y = 0) => { const [x, z] = T(lx, lz); inst.add('cyl', x, y, z, r * 2, h, r * 2, col); };
+  const GQ = (lx0, lz0, lx1, lz1, y, col) => { const [ax, az] = T(lx0, lz0), [bx, bz] = T(lx1, lz1); gb.quad(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), y, col, 0); };
+  const TR = (lx, lz, s, k, c) => { const [x, z] = T(lx, lz); tree(inst, x, z, s, k, c); };
+  // 屋根：alongX=true なら棟が左右（x）方向
+  const ROOF = (lx, lz, y, w, h, d, col, alongX = true) => { const [x, z] = T(lx, lz); if (alongX) inst.add('roof', x, y, z, d, h * 2, w, col, a + Math.PI / 2); else inst.add('roof', x, y, z, w, h * 2, d, col, a); };
+  // 窓：side F(正面)/B/L/R、わくつき
+  const WIN = (side, lx, lz, y, w, h, glass = 0x6f8fa8, frame = 0xf4f4f2) => {
+    if (side === 'F' || side === 'B') { const s = side === 'F' ? 1 : -1; BX('plain', lx, lz + s * 0.02, w + 0.24, h + 0.24, 0.12, frame, y - 0.12); BX('plain', lx, lz + s * 0.07, w, h, 0.1, glass, y); BX('plain', lx, lz + s * 0.1, 0.07, h, 0.08, frame, y); }
+    else { const s = side === 'R' ? 1 : -1; BX('plain', lx + s * 0.02, lz, 0.12, h + 0.24, w + 0.24, frame, y - 0.12); BX('plain', lx + s * 0.07, lz, 0.1, h, w, glass, y); BX('plain', lx + s * 0.1, lz, 0.08, h, 0.07, frame, y); }
+  };
+  // 正面の道：門から玄関まで
+  const PATH = (z0, w = 2.4, col = 0xcfc8b8) => GQ(-w / 2, z0, w / 2, FZ + 2, 0.12, col);
+  // 門と塀（正面）
+  const FENCE = (col = 0xdedad2, h = 1.2, gap = 2.2) => { const z = HL - 1.2; BX('hbody', -(HL + gap / 2) / 2 - gap / 4, z, HL - gap / 2 - 1, h, 0.25, col, 0, true); BX('hbody', (HL + gap / 2) / 2 + gap / 4, z, HL - gap / 2 - 1, h, 0.25, col, 0, true); for (const s of [-1, 1]) BX('hbody', s * (gap / 2 + 0.3), z, 0.6, h + 0.5, 0.6, 0x8a8a84, 0, true); };
+
+  if (id === 'apt_1k') {
+    // 2階建てのアパート（外廊下・階段つき）
+    const W = 30, D = 10, H1 = 3.2;
+    BX('hbody', 0, 0, W, H1 * 2 + 0.4, D, 0xf4e8d8, 0, true);
+    BX('plain', 0, 0, W + 0.6, 0.5, D + 0.6, 0x8a7a6a, H1 * 2 + 0.4);
+    BX('plain', 0, D / 2 + 0.8, W, 0.25, 1.6, 0xd8d0c4, H1);           // 2階の廊下
+    BX('plain', 0, D / 2 + 1.55, W, 1.05, 0.1, 0xc8b8a4, H1 + 0.25);    // 手すり
+    for (let k = 0; k < 6; k++) BX('plain', -W / 2 + 0.3 + k * (W - 0.6) / 5, D / 2 + 1.5, 0.18, H1, 0.18, 0xb8aa98);
+    for (let k = 0; k < 5; k++) { const x = -12 + k * 6; for (const y of [0, H1 + 0.25]) { BX('plain', x, D / 2 + 0.05, 0.95, 2.05, 0.1, 0x7a5a42, y); BX('plain', x + 0.3, D / 2 + 0.12, 0.08, 0.08, 0.06, 0xd4b056, y + 1.0); WIN('F', x + 2.2, D / 2, y + 1.0, 1.2, 1.0); } }
+    for (let k = 0; k < 4; k++) { WIN('B', -11 + k * 7.3, -D / 2, 1.0, 2.2, 1.6); WIN('B', -11 + k * 7.3, -D / 2, H1 + 1.2, 2.2, 1.6); BX('plain', -11 + k * 7.3, -D / 2 - 0.7, 3, 0.15, 1.4, 0xddd6cc, H1 + 0.2); BX('plain', -11 + k * 7.3, -D / 2 - 1.35, 3, 1.0, 0.1, 0xb8aa98, H1 + 0.35); }
+    // 外階段
+    for (let s = 0; s < 12; s++) BX('plain', W / 2 + 1.0, D / 2 + 1.5 - s * 0.45, 1.6, 0.25, 0.45, 0xbab2a6, s * H1 / 12);
+    BX('plain', W / 2 + 1.85, D / 2 - 1.2, 0.08, H1 + 1.0, 6, 0xb8aa98);
+    BX('plain', -W / 2 + 3, D / 2 + 3, 4, 2.2, 0.15, 0xa8a8a0); BX('plain', -W / 2 + 3, D / 2 + 3.6, 4.2, 0.1, 1.4, 0x8a8a84, 2.2);   // 自転車置き場
+    GQ(-W / 2 - 2, D / 2, W / 2 + 3, D / 2 + 5, 0.11, 0xb8b2a6);
+    PATH(D / 2 + 5); FENCE(0xd8d0c4, 1.0);
+    for (const x of [-20, 20]) TR(x, -2, 1.0, 'A', 0x3f7a35);
+  }
+  if (id === 'kominka') {
+    // 古民家：しっくいの壁・木の柱・かわら屋根・えんがわ
+    const W = 18, D = 10, H = 3.4;
+    BX('hbody', 0, 0, W, H, D, 0xece2c6, 0.4, true); BX('plain', 0, 0, W + 0.4, 0.45, D + 0.4, 0x8a7a66);
+    for (let k = 0; k <= 6; k++) { const x = -W / 2 + k * W / 6; BX('plain', x, D / 2 + 0.02, 0.22, H, 0.22, 0x4a3424, 0.4); BX('plain', x, -D / 2 - 0.02, 0.22, H, 0.22, 0x4a3424, 0.4); }
+    BX('plain', 0, D / 2 + 0.03, W, 0.22, 0.2, 0x4a3424, H + 0.2); BX('plain', 0, D / 2 + 0.03, W, 0.16, 0.2, 0x4a3424, 1.0);
+    for (let k = 0; k < 6; k++) { const x = -W / 2 + W / 12 + k * W / 6; BX('plain', x, D / 2 + 0.06, W / 6 - 0.35, 2.2, 0.06, 0xf6f0de, 1.15); for (let s = -1; s <= 1; s++) BX('plain', x + s * 0.7, D / 2 + 0.1, 0.04, 2.2, 0.04, 0x6a4a32, 1.15); }
+    BX('hbody', 0, D / 2 + 1.0, W, 0.18, 1.8, 0x9a7048, 0.45, true);   // えんがわ
+    for (let k = 0; k <= 6; k++) BX('plain', -W / 2 + k * W / 6, D / 2 + 1.75, 0.18, 0.45, 0.18, 0x6a4a32);
+    ROOF(0, 0, H + 0.4, W + 4.4, 3.6, D + 5.2, 0x3a4048);
+    BX('plain', 0, 0, W + 2.6, 0.32, 0.5, 0x2a2e34, H + 0.4 + 3.4);   // 棟
+    // 蔵・井戸・柿の木・石の道・竹の垣根
+    BX('hbody', -W / 2 - 9, -3, 6, 5, 6, 0xf4f2ea, 0, true); BX('plain', -W / 2 - 9, -3, 6.2, 1.2, 6.2, 0x3a3a40); ROOF(-W / 2 - 9, -3, 5, 7.4, 2.0, 7.4, 0x3a4048, false);
+    CY(W / 2 + 6, 4, 0.8, 0.8, 0x8a8a84); BX('plain', W / 2 + 6, 4, 2.2, 0.15, 0.3, 0x6a4a32, 2.2); for (const s of [-1, 1]) BX('plain', W / 2 + 6 + s * 1.0, 4, 0.12, 2.2, 0.12, 0x6a4a32);
+    TR(W / 2 + 10, -2, 1.1, 'K', 0x5a8a3a); TR(-W / 2 - 4, 9, 0.9, 'P', 0x2f6a3a);
+    for (let z = D / 2 + 2.2; z < FZ; z += 1.4) GQ(-0.7, z, 0.7, z + 0.9, 0.13, 0xa8a49a);
+    FENCE(0xb8a46a, 1.5, 2.6);
+  }
+  if (id === 'cottage') {
+    // 海辺のコテージ：板ばりの壁・ウッドデッキ・えんとつ
+    const W = 14, D = 10, H = 4.0;
+    BX('hbody', 0, 0, W, H, D, 0xd0a878, 0.6, true); BX('plain', 0, 0, W + 0.3, 0.6, D + 0.3, 0x8a7458);
+    for (let y = 1.0; y < H; y += 0.45) { BX('plain', 0, D / 2 + 0.03, W, 0.05, 0.05, 0xa8845a, y + 0.6); BX('plain', 0, -D / 2 - 0.03, W, 0.05, 0.05, 0xa8845a, y + 0.6); BX('plain', W / 2 + 0.03, 0, 0.05, 0.05, D, 0xa8845a, y + 0.6); BX('plain', -W / 2 - 0.03, 0, 0.05, 0.05, D, 0xa8845a, y + 0.6); }
+    ROOF(0, 0, H + 0.6, W + 1.6, 2.6, D + 2.0, 0x3a5a7a);
+    BX('plain', W / 4, -1.5, 1.2, 3.4, 1.2, 0xb87a5a, H + 1.0);   // えんとつ
+    BX('hbody', 0, D / 2 + 1.8, W + 2, 0.2, 3.6, 0xb08a5c, 0.55, true);   // デッキ
+    for (let k = 0; k <= 8; k++) BX('plain', -W / 2 - 1 + k * (W + 2) / 8, D / 2 + 3.5, 0.12, 1.0, 0.12, 0xf4f0e8, 0.75);
+    BX('plain', 0, D / 2 + 3.5, W + 2, 0.1, 0.14, 0xf4f0e8, 1.7);
+    for (let s = 0; s < 3; s++) BX('plain', 0, D / 2 + 3.8 + s * 0.4, 2.2, 0.2, 0.4, 0xb08a5c, 0.4 - s * 0.18);
+    BX('plain', -1.6, D / 2 + 0.05, 1.1, 2.2, 0.1, 0x2e5a7a, 0.75);
+    for (const x of [-4.8, 2.0, 4.8]) { WIN('F', x, D / 2, 1.6, 1.5, 1.4); for (const s of [-1, 1]) BX('plain', x + s * 1.05, D / 2 + 0.08, 0.5, 1.5, 0.06, 0x3a6a8a, 1.55); }
+    for (const z of [-2.5, 2.5]) { WIN('L', -W / 2, z, 1.6, 1.5, 1.4); WIN('R', W / 2, z, 1.6, 1.5, 1.4); }
+    // ビーチチェアとパラソル
+    for (const s of [-1, 1]) BX('plain', s * 4 + 8, D / 2 + 10, 0.7, 0.35, 1.8, 0xf4f0e8);
+    CY(8, D / 2 + 9, 0.05, 2.4, 0xdddddd); BX('cyl', 8, D / 2 + 9, 3, 0.35, 3, 0xe84a3a, 2.3);
+    for (const [x, z] of [[-14, 6], [14, -6], [-12, -10]]) TR(x, z, 1.0, 'P', 0x2f8a4a);
+    PATH(D / 2 + 4, 2.2, 0xd8c8a0);
+  }
+  if (id === 'mansion_2ldk') {
+    // 都心のマンション：ベランダつき、エントランスのひさし
+    const W = 26, D = 20, H = 45;
+    BX('apart', 0, 0, W, H, D, 0xd8d2c8, 0, true);
+    for (let y = 3; y < H - 1; y += 3) { BX('plain', 0, D / 2 + 0.75, W, 0.2, 1.5, 0xe8e4dc, y); BX('plain', 0, D / 2 + 1.45, W, 1.0, 0.08, 0x9fc4d8, y + 0.2); for (let k = 1; k < 5; k++) BX('plain', -W / 2 + k * W / 5, D / 2 + 0.75, 0.12, 2.8, 1.5, 0xd0c8bc, y + 0.2); }
+    BX('plain', 0, 0, W + 0.6, 1.2, D + 0.6, 0xb8b0a4, H);
+    BX('plain', -6, -4, 4, 2.6, 4, 0x9aa4ae, H + 1.2); CY(6, 3, 1.6, 3.2, 0xc8ccd2, H + 1.2);
+    BX('glass', 0, D / 2 + 0.1, 10, 3.2, 0.3, 0x7a9ab8);
+    BX('plain', 0, D / 2 + 3, 9, 0.35, 5, 0x5a5d62, 3.4); for (const s of [-1, 1]) BX('plain', s * 4, D / 2 + 5, 0.3, 3.4, 0.3, 0x5a5d62);
+    GQ(-14, D / 2, 14, D / 2 + 8, 0.11, 0xb8b2a6);
+    for (const x of [-18, 18]) for (const z of [-6, 6]) TR(x, z, 1.0, 'G', 0x5a8a3a);
+    PATH(D / 2 + 6, 4.0, 0xbcb6aa);
+  }
+  if (id === 'house') {
+    // 一戸建て：2階建て・切妻屋根・ベランダ・カーポート
+    const W = 12, D = 9;
+    BX('hbody', 0, 0, W, 3.1, D, 0xf4f2ea, 0, true);
+    BX('plain', 0.6, -0.4, W - 1.2, 2.9, D - 0.8, 0xf4f2ea, 3.1);
+    BX('plain', 0, 0, W + 0.2, 0.2, D + 0.2, 0xd8d4cc, 3.0);
+    ROOF(0.6, -0.4, 6.0, W + 0.4, 2.3, D + 0.8, 0x5a4034);
+    BX('plain', -2.8, D / 2 + 0.05, 1.0, 2.2, 0.12, 0x6a4a32); BX('plain', -2.8, D / 2 + 0.7, 2.0, 0.15, 1.4, 0x8a7a6a, 2.5);   // 玄関とひさし
+    BX('plain', -2.4, D / 2 + 0.14, 0.08, 0.08, 0.06, 0xd4b056, 1.0);
+    for (const x of [0.8, 3.8]) WIN('F', x, D / 2, 0.9, 2.2, 1.6);
+    WIN('F', -4.8, D / 2, 1.2, 0.8, 1.0);
+    for (const x of [-2.6, 2.6]) WIN('F', x, D / 2 - 0.8, 3.9, 1.8, 1.4);
+    BX('plain', 1.0, D / 2 + 0.2, 7, 0.18, 1.6, 0xe8e4dc, 3.1); BX('plain', 1.0, D / 2 + 0.95, 7, 1.0, 0.1, 0xd8d4cc, 3.28);   // ベランダ
+    for (const z of [-2, 2]) { WIN('L', -W / 2, z, 1.0, 1.4, 1.2); WIN('R', W / 2, z, 1.0, 1.4, 1.2); WIN('L', -W / 2 + 0.6, z - 0.4, 3.9, 1.2, 1.1); WIN('R', W / 2 - 0.6, z - 0.4, 3.9, 1.2, 1.1); }
+    for (const z of [-2, 2]) WIN('B', z * 2, -D / 2, 1.0, 1.6, 1.2);
+    BX('plain', W / 2 + 0.4, 1.5, 0.7, 0.6, 0.3, 0xf4f4f2, 0.2);   // 室外機
+    // カーポート
+    BX('plain', W / 2 + 4.5, D / 2 - 1, 5.2, 0.15, 6, 0x9ab0c0, 2.5); for (const s of [-1, 1]) BX('plain', W / 2 + 6.9, D / 2 - 1 + s * 2.8, 0.15, 2.5, 0.15, 0x8a8a8a);
+    GQ(W / 2 + 1.8, D / 2 - 4, W / 2 + 7.2, FZ + 2, 0.11, 0xa8a8a0);
+    // 花だん・木
+    GQ(-W / 2, D / 2 + 1.2, -1.2, D / 2 + 2.4, 0.13, 0x7a5a3a); for (let k = 0; k < 6; k++) BX('bush', -W / 2 + 0.8 + k * 0.9, D / 2 + 1.8, 0.8, 0.6, 0.8, [0xff8ab0, 0xffd23a, 0xff6a5a][k % 3], 0.1);
+    TR(-10, -2, 1.0, 'A', 0x3f7a35); TR(-12, 8, 0.8, 'B', 0x4f8a3a); TR(10, -8, 0.9, 'A', 0x3f7a35);
+    PATH(D / 2 + 1, 1.6); FENCE(0xe0dcd4, 1.1, 2.2);
+  }
+  if (id === 'tower') {
+    // スカイタワー：低層部・ガラスのタワー・ヘリポート
+    const W = 30, H = 200;
+    BX('hbody', 0, 0, W + 14, 9, W + 14, 0xc8c4bc, 0, true);
+    BX('glass', 0, W / 2 + 7.05, 24, 7.5, 0.2, 0x7a9ab8, 0.5);
+    BX('glass', 0, 0, W, H, W, 0x5a7a9a, 9, true);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) BX('plain', sx * W / 2, sz * W / 2, 1.0, H, 1.0, 0xd8dce2, 9);
+    for (let k = -2; k <= 2; k++) { BX('plain', k * 6, W / 2 + 0.3, 0.4, H, 0.5, 0xc8ccd2, 9); BX('plain', k * 6, -W / 2 - 0.3, 0.4, H, 0.5, 0xc8ccd2, 9); BX('plain', W / 2 + 0.3, k * 6, 0.5, H, 0.4, 0xc8ccd2, 9); BX('plain', -W / 2 - 0.3, k * 6, 0.5, H, 0.4, 0xc8ccd2, 9); }
+    BX('glass', 0, 0, W - 8, 12, W - 8, 0x6a8aaa, H + 9);
+    BX('plain', 0, 0, W - 6, 1.0, W - 6, 0x3a3d42, H + 21);
+    BX('plain', 0, 0, 1.2, 0.05, 8, 0xffd23a, H + 22.02); BX('plain', 2.2, 0, 1.2, 0.05, 8, 0xffd23a, H + 22.02); BX('plain', 1.1, 0, 2.2, 0.05, 1.2, 0xffd23a, H + 22.02);
+    CY(-8, -8, 0.4, 18, 0xc8ccd2, H + 22); inst.add('neon', ...T(-8, -8).flatMap((v, i) => i === 0 ? [v, H + 40] : [v]), 1, 1, 1, 0xff2a2a);
+    BX('plain', 0, W / 2 + 12, 14, 0.4, 6, 0x5a5d62, 4.5); for (const s of [-1, 1]) BX('plain', s * 6.5, W / 2 + 14.5, 0.4, 4.5, 0.4, 0x5a5d62);
+    CY(0, W / 2 + 24, 3.0, 0.7, 0xd8d4cc); CY(0, W / 2 + 24, 2.6, 0.72, 0x5ab8e8, 0.02); CY(0, W / 2 + 24, 0.3, 2.0, 0xd8d4cc);
+    for (const x of [-16, -8, 8, 16]) TR(x, W / 2 + 30, 0.9, 'G', 0x5a8a3a);
+    PATH(W / 2 + 7, 6, 0xbcb6aa);
+  }
+  if (id === 'villa') {
+    // 丘の上の大豪邸：石の台・柱のある玄関・両側の棟・プール・噴水
+    const W = 30, D = 16, H = 8, PH = 2.2;
+    BX('hbody', 0, -2, 56, PH, 32, 0xc8bea8, 0, true);
+    for (let s = 0; s < 6; s++) BX('plain', 0, 14 + s * 0.6, 10, PH - s * PH / 6, 0.6, 0xd8d0bc);
+    BX('hbody', 0, -2, W, H, D, 0xfaf6ee, PH, true);
+    for (const s of [-1, 1]) { BX('hbody', s * (W / 2 + 6), -2, 12, H - 1.5, 14, 0xf6f0e4, PH, true); BX('plain', s * (W / 2 + 6), -2, 12.6, 0.5, 14.6, 0xd8d0bc, PH + H - 1.5); for (const x of [-3.5, 0, 3.5]) { WIN('F', s * (W / 2 + 6) + x, 5, PH + 1.0, 1.4, 2.0, 0x5a7a98, 0xe8e0cc); WIN('F', s * (W / 2 + 6) + x, 5, PH + 4.0, 1.4, 1.6, 0x5a7a98, 0xe8e0cc); } }
+    BX('plain', 0, -2, W + 0.8, 0.6, D + 0.8, 0xd8d0bc, PH + H);
+    for (let k = 0; k < 16; k++) BX('plain', -W / 2 + 0.6 + k * (W - 1.2) / 15, D / 2 - 2 + 0.1, 0.25, 0.9, 0.25, 0xe8e0cc, PH + H + 0.6);
+    BX('plain', 0, D / 2 - 2 + 0.1, W, 0.15, 0.3, 0xe8e0cc, PH + H + 1.5);
+    for (let k = 0; k < 7; k++) { const x = -W / 2 + 2.5 + k * (W - 5) / 6; if (Math.abs(x) < 4) continue; WIN('F', x, D / 2 - 2, PH + 1.0, 1.6, 2.4, 0x5a7a98, 0xe8e0cc); WIN('F', x, D / 2 - 2, PH + 5.0, 1.6, 2.0, 0x5a7a98, 0xe8e0cc); }
+    // 柱の玄関（ポルティコ）と三角の飾り
+    for (let k = 0; k < 6; k++) CY(-6.25 + k * 2.5, D / 2 + 1.2, 0.38, H, 0xfdfbf4, PH);
+    BX('plain', 0, D / 2 + 1.2, 15, 0.8, 4.2, 0xf4eee0, PH + H);
+    ROOF(0, D / 2 + 1.2, PH + H + 0.8, 15.6, 1.4, 4.6, 0xf0e8d8);
+    BX('plain', 0, D / 2 - 2 + 0.06, 2.6, 3.4, 0.12, 0x5a3a24, PH);
+    // プール・噴水・生け垣・ヤシ
+    GQ(-22, 18, -6, 30, PH > 0 ? 0.13 : 0.13, 0xe8e0d0); GQ(-21, 19, -7, 29, 0.15, 0x3ac0e8);
+    CY(12, 24, 3.2, 0.6, 0xd8d0bc); CY(12, 24, 2.8, 0.62, 0x5ab8e8, 0.02); CY(12, 24, 0.5, 2.4, 0xd8d0bc); CY(12, 24, 1.2, 0.2, 0xd8d0bc, 2.2);
+    for (let k = 0; k < 10; k++) { BX('bush', -26 + k * 2.6, 34, 2.2, 1.2, 1.4, 0x3f7a35); BX('bush', 3 + k * 2.6, 34, 2.2, 1.2, 1.4, 0x3f7a35); }
+    for (const [x, z] of [[-30, -18], [30, -18], [-34, 8], [34, 8], [-20, 38], [20, 38]]) TR(x, z, 1.1, 'P', 0x2f8a4a);
+    BX('plain', 0, HL - 1.2, 2 * HL - 6, 2.0, 0.5, 0xc8bea8, 0, false);
+    for (const s of [-1, 1]) { BX('hbody', s * 3, HL - 1.2, 1.2, 3.2, 1.2, 0xd8d0bc, 0, true); BX('ball', s * 3, HL - 1.2, 0.6, 0.6, 0.6, 0xe8e0cc, 3.3); }
+    PATH(14, 3.0, 0xd8d0bc);
+  }
+  if (id === 'tent') return;
 }
 
 // ---------- チャンク ----------

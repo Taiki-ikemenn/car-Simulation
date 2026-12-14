@@ -9,8 +9,9 @@ import { drawMap, KIND_COLOR, KIND_NAMES, SELL_NAMES, routeLength } from './mapd
 import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
+import { templatesOf } from './houselayout.js';
 
-export const APP_VERSION = '3.3.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.4.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -224,6 +225,7 @@ const APPS = [
   ['album', 'アルバム', 'image', '#ff6a5a'], ['job', 'バイト', 'briefcase', '#2a7ad8'], ['bag', 'もちもの', 'box', '#9a7a5a'], ['car', 'マイカー', 'car', '#e8452a'], ['garage', '車庫', 'key', '#5a6a7a'],
   ['money', '家計簿', 'wallet', '#2aa85a'], ['book', '図鑑', 'book', '#8a5a4a'], ['taxi', 'タクシー', 'nav', '#d8b020'], ['weather', '天気', 'sun', '#3ab0f0'],
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
+  ['music', '音楽', 'music', '#e8476a'], ['minigame', 'おこづかいゲーム', 'gamepad', '#7a5ad8'], ['points', 'あるいてポイント', 'walk', '#2fbf7a'], ['calc', '電卓', 'grid', '#5a6a7a'], ['timer', 'タイマー', 'hourglass', '#d8a020'], ['flash', 'ライト', 'bulb', '#e8c020'],
   ['title', 'タイトルへ', 'title', '#c84a4a'],
 ];
 let watchTimer = null;
@@ -252,6 +254,7 @@ const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
   settings: openSettings, nav: openNav, car: openCarApp, online: openOnline,
+  music: openMusic, minigame: openMiniGames, points: openPoints, calc: openCalc, timer: openTimer, flash: openFlashlight,
 };
 
 // ---------- お店 ----------
@@ -606,13 +609,14 @@ function openSmartHome() {
   const houses = S.houses;
   openPanel({ title: 'ホーム（スマートホーム）', icon: 'smarthome', color: '#f2a81d', tabs: houses.map(hid => [hid, GM.houseDef(hid).n.replace(/（.*）/, ''), hid === 'tent' ? 'tent' : 'house']), render(b, hid, re) {
     const list = S.furn[hid] || [], dev = S.dev[hid] || (S.dev[hid] = []);
-    if (hid === 'tent') { b.innerHTML = `<div class="empty">${icon('tent', 40)}テントには電気がきていません<div class="note">ランタンは電池式です。家を買うと、エアコンや電気を外から操作できます。</div></div>`; return; }
+    if (hid === 'tent') { b.innerHTML = `<div class="empty">${icon('tent', 40)}テントには電気がきていません<div class="note">ランタンは電池式です。家を買うと、エアコンや電気を外から操作できます。</div><button class="btn primary" data-cam="tent">${icon('camera', 16)} 見守りカメラを見る</button></div>`; bind(b, '[data-cam]', () => api.openSecCam('tent')); return; }
     const inside = api.interior.active && api.interior.house === hid;
     const rows = [];
     list.forEach((p, i) => { const d = FURN_BY_ID[p.id]; if (!d || !['light', 'ac', 'tv', 'fan', 'heater', 'kotatsu', 'music', 'washer', 'bath', 'aquarium', 'pc'].includes(d.act)) return; rows.push([i, d]); });
     const st = (i) => dev[i] || (dev[i] = {});
     const temp = S.acTemp[hid] || 24;
     b.innerHTML = `<div class="note" style="margin-bottom:10px">${icon('wifi', 16)} ${inside ? '家の中にいます' : '外から家電を操作できます'}。外の気温 ${Math.round(GM.outsideTemp())}℃</div>
+      <div class="li" style="margin-bottom:8px">${icon('camera', 24)}<div class="grow"><b>見守りカメラ（360度）</b><small>家のまわりを、玄関・屋根の上・庭から見られます</small></div><button class="btn small primary" data-cam="${hid}">見る</button></div>
       <div class="li" style="margin-bottom:8px">${icon('bulb', 24)}<div class="grow"><b>部屋の電気（天井）</b></div><button class="toggle ${dev.main ? 'on' : ''}" data-main="1"></button></div>
       <div class="list">${rows.map(([i, d]) => { const s = st(i); let ctl = '';
         if (d.act === 'washer') ctl = s.run ? `<span class="chip acc">洗濯中 あと${Math.ceil(s.left || 0)}分</span>` : `<button class="btn small" data-wash="${i}">スタート</button>`;
@@ -622,6 +626,7 @@ function openSmartHome() {
         return `<div class="li">${icon({ light: 'lamp', ac: 'ac', tv: 'tv', fan: 'fan', heater: 'flame', kotatsu: 'flame', music: 'music', washer: 'washer', bath: 'bath', aquarium: 'fish', pc: 'phone' }[d.act], 22)}<div class="grow"><b>${esc(d.n.replace(/^.*の/, ''))}</b><small>${esc(d.n)}${POWER[d.act] ? `　${POWER[d.act]}kW` : ''}</small></div>${ctl}</div>`; }).join('') || '<div class="note">操作できる家電がありません。家具カタログから置いてね</div>'}</div>`;
     const sync = (i) => { if (inside && api.interior.items[i]) { api.interior.items[i].state = dev[i]; api.applyState(api.interior.items[i]); } };
     bind(b, '[data-tg]', (el) => { const i = +el.dataset.tg; st(i).on = !st(i).on; sync(i); AU.sfx('switch'); re(); });
+    bind(b, '[data-cam]', (el) => api.openSecCam(el.dataset.cam));
     bind(b, '[data-main]', () => { dev.main = !dev.main; if (inside) { api.interior.mainOn = dev.main; } AU.sfx('switch'); re(); });
     bind(b, '[data-t]', (el) => { S.acTemp[hid] = Math.max(16, Math.min(30, temp + +el.dataset.t)); AU.sfx('click'); re(); });
     bind(b, '[data-wash]', (el) => { const i = +el.dataset.wash; Object.assign(st(i), { run: true, left: 45, det: GM.useOnce('detergent') }); S.bills.water += 1; sync(i); toast('洗濯をスタートしました', 'good', 'washer'); re(); });
@@ -1064,3 +1069,121 @@ function openOrigami() {
     draw();
   } });
 }
+
+// ---------- 音楽アプリ ----------
+function openMusic() {
+  let tm = null;
+  openPanel({ title: '音楽', icon: 'music', color: '#e8476a', render(b, t, re) {
+    const M = AU.music, cur = AU.SONGS[M.idx];
+    b.innerHTML = `<div class="mus-now"><div class="mus-art" style="background:linear-gradient(135deg,hsl(${M.idx * 36},70%,58%),hsl(${M.idx * 36 + 60},70%,40%))">${icon('music', 46)}</div>
+      <div class="grow"><b>${esc(cur.n)}</b><small>${esc(cur.a)}　テンポ ${cur.bpm}</small><div class="mus-bar"><i id="musBar"></i></div>
+      <div class="mus-ctl"><button class="btn" id="mPrev">${icon('back', 18)}</button><button class="btn primary big" id="mPlay">${icon(M.on ? 'pause' : 'play', 22)} ${M.on ? 'とめる' : '再生'}</button><button class="btn" id="mNext">${icon('next', 18)}</button><button class="btn ${M.shuffle ? 'primary' : ''}" id="mShuf">${icon('dice', 18)} シャッフル</button></div>
+      <div class="mus-vol">${icon('volume', 16)}<input type="range" id="mVol" min="0" max="1" step="0.05" value="${AU.vol.music}"></div></div></div>
+      <div class="list">${AU.SONGS.map((s, i) => `<div class="li ${i === M.idx ? 'sel' : ''}" data-song="${i}">${icon(i === M.idx && M.on ? 'volume' : 'music', 20)}<div class="grow"><b>${esc(s.n)}</b><small>${esc(s.a)}</small></div></div>`).join('')}</div>
+      <div class="note">${icon('info', 14)} 音楽は、アプリを閉じても流れつづけます。車の中でも歩いていても聞けます。</div>`;
+    $('mPlay').onclick = () => { if (M.on) AU.musicStop(); else AU.musicPlay(); re(); };
+    $('mPrev').onclick = () => { AU.musicPlay(M.idx - 1); re(); };
+    $('mNext').onclick = () => { AU.musicPlay(M.idx + 1); re(); };
+    $('mShuf').onclick = () => { M.shuffle = !M.shuffle; re(); };
+    $('mVol').oninput = (e) => { AU.vol.music = +e.target.value; S.settings.volMusic = AU.vol.music; AU.applyVol(); };
+    bind(b, '[data-song]', (el) => { AU.musicPlay(+el.dataset.song); toast(`再生中：${AU.SONGS[+el.dataset.song].n}`, '', 'music'); re(); });
+    clearInterval(tm); tm = setInterval(() => { const bar = $('musBar'); if (!bar) { clearInterval(tm); return; } bar.style.width = (AU.musicPos() * 100) + '%'; }, 300);
+  } });
+}
+
+// ---------- おこづかいゲーム（1日 3,000円まで） ----------
+const MINI_CAP = 3000;
+function miniLeft() { const day = GM.dateOf().day; if (S.mini?.day !== day) S.mini = { day, got: 0 }; return MINI_CAP - S.mini.got; }
+function miniPay(n, why) { const pay = Math.max(0, Math.min(n, miniLeft())); if (pay > 0) { S.mini.got += pay; GM.addMoney(pay, why); AU.sfx('coin'); } return pay; }
+function openMiniGames() {
+  let timer = null;
+  openPanel({ title: 'おこづかいゲーム', icon: 'gamepad', color: '#7a5ad8', tabs: [['calc', 'たし算チャレンジ', 'plus'], ['stop', 'ぴったりストップ', 'hand']], render(b, t, re) {
+    clearInterval(timer);
+    const head = `<div class="note">${icon('coin', 16)} ゲームでおこづかいがもらえます。今日はあと <b>${yen(miniLeft())}</b> までもらえます（ゲーム内の1日 ${yen(MINI_CAP)} まで）</div>`;
+    if (t === 'calc') {
+      let left = 30, score = 0, q = null, playing = false;
+      b.innerHTML = head + `<div class="mg-box"><div class="mg-top"><span id="mgT">30秒</span><span id="mgS">0問せいかい</span></div><div class="mg-q" id="mgQ">30秒で、たし算をどんどんとこう！<br>1問 20円</div><div class="mg-ans" id="mgA"></div><button class="btn primary big" id="mgGo">${icon('play', 18)} スタート</button></div>`;
+      const nextQ = () => { const a = 2 + Math.floor(Math.random() * 48), c = 2 + Math.floor(Math.random() * 48), ans = a + c; const opts = new Set([ans]); while (opts.size < 4) opts.add(ans + Math.floor(Math.random() * 21) - 10); q = { ans }; $('mgQ').textContent = `${a} ＋ ${c} ＝ ？`; $('mgA').innerHTML = [...opts].sort(() => Math.random() - 0.5).map(v => `<button class="btn big" data-v="${v}">${v}</button>`).join(''); bind($('mgA'), '[data-v]', (el) => { if (!playing) return; if (+el.dataset.v === q.ans) { score++; AU.sfx('click'); $('mgS').textContent = `${score}問せいかい`; } else AU.sfx('close'); nextQ(); }); };
+      $('mgGo').onclick = () => { if (playing) return; playing = true; score = 0; left = 30; $('mgGo').classList.add('hidden'); nextQ();
+        timer = setInterval(() => { if (!$('mgT')) { clearInterval(timer); playing = false; return; } left--; $('mgT').textContent = `${left}秒`; if (left <= 0) { clearInterval(timer); playing = false; const got = miniPay(score * 20, 'たし算チャレンジ'); $('mgQ').innerHTML = `おわり！ ${score}問せいかい<br>${got ? `${yen(got)} もらったよ` : '今日のおこづかいは、もうおしまい'}`; $('mgA').innerHTML = ''; $('mgGo').classList.remove('hidden'); $('mgGo').innerHTML = `${icon('rotate', 18)} もう1回`; } }, 1000); };
+    } else {
+      let tries = 5, total = 0, pos = 0, dirn = 1, run = false, spd = 1.4;
+      b.innerHTML = head + `<div class="mg-box"><div class="mg-top"><span id="mgT">のこり 5回</span><span id="mgS">0円</span></div><div class="mg-q" id="mgQ">動くバーを、まんなかの金色のところでとめよう！<br>ぴったり 100円・おしい 30円</div><div class="mg-track"><i class="z1"></i><i class="z2"></i><em id="mgP"></em></div><button class="btn primary big" id="mgGo">${icon('play', 18)} スタート</button></div>`;
+      const draw = () => { $('mgP').style.left = (pos * 100) + '%'; };
+      timer = setInterval(() => { if (!run) return; pos += dirn * spd * 0.016; if (pos > 1) { pos = 1; dirn = -1; } if (pos < 0) { pos = 0; dirn = 1; } const el = $('mgP'); if (!el) { clearInterval(timer); return; } draw(); }, 16);
+      $('mgGo').onclick = () => {
+        if (!run) { if (tries <= 0) { tries = 5; total = 0; } run = true; spd = 1.2 + Math.random() * 0.8; $('mgGo').innerHTML = `${icon('hand', 18)} ストップ！`; $('mgT').textContent = `のこり ${tries}回`; return; }
+        run = false; tries--; const d = Math.abs(pos - 0.5); const win = d < 0.035 ? 100 : d < 0.1 ? 30 : 0;
+        const got = miniPay(win, 'ぴったりストップ'); total += got; AU.sfx(win ? 'coin' : 'close');
+        $('mgQ').innerHTML = win === 100 ? `ぴったり！ ${yen(got)}` : win ? `おしい！ ${yen(got)}` : 'ざんねん…'; $('mgS').textContent = yen(total); $('mgT').textContent = `のこり ${tries}回`;
+        $('mgGo').innerHTML = tries > 0 ? `${icon('play', 18)} つぎ` : `${icon('rotate', 18)} もう1回（5回）`;
+      };
+      draw();
+    }
+  } });
+}
+
+// ---------- あるいてポイント（進んだ距離でポイント） ----------
+function openPoints() {
+  openPanel({ title: 'あるいてポイント', icon: 'walk', color: '#2fbf7a', render(b, t, re) {
+    const p = S.poi || {}, day = GM.dateOf().day, td = p.day === day ? p : { tw: 0, td: 0 };
+    b.innerHTML = `<div class="poi-card"><small>いまのポイント</small><b>${(p.pts || 0).toLocaleString()} pt</b><small>1pt = 10円 で交換できます</small></div>
+      <div class="grid2"><div class="stat">${icon('walk', 22)}<b>${((td.tw || 0) / 1000).toFixed(2)} km</b><small>今日あるいた</small></div><div class="stat">${icon('car', 22)}<b>${((td.td || 0) / 1000).toFixed(1)} km</b><small>今日運転した</small></div>
+      <div class="stat">${icon('walk', 22)}<b>${((p.walk || 0) / 1000).toFixed(1)} km</b><small>これまであるいた</small></div><div class="stat">${icon('car', 22)}<b>${((p.drive || 0) / 1000).toFixed(0)} km</b><small>これまで運転した</small></div></div>
+      <div class="note">${icon('info', 14)} 歩く・走る：100mごとに 1pt　／　車・自転車：1kmごとに 1pt</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">${[10, 50, 100].map(n => `<button class="btn ${(p.pts || 0) >= n ? 'primary' : ''}" data-ex="${n}">${n}pt → ${yen(n * 10)}</button>`).join('')}<button class="btn ${(p.pts || 0) > 0 ? 'primary' : ''}" data-ex="all">ぜんぶ交換</button></div>`;
+    bind(b, '[data-ex]', (el) => { const n = el.dataset.ex === 'all' ? (p.pts || 0) : +el.dataset.ex; if (!n || (p.pts || 0) < n) { toast('ポイントが足りません', 'bad', 'walk'); return; } p.pts -= n; GM.addMoney(n * 10, 'あるいてポイント交換'); AU.sfx('coin'); toast(`${n}pt を ${yen(n * 10)} に交換しました`, 'good', 'coin'); re(); });
+  } });
+}
+
+// ---------- 電卓 ----------
+function openCalc() {
+  let expr = '';
+  openPanel({ title: '電卓', icon: 'grid', color: '#5a6a7a', render(b) {
+    const keys = ['C', '(', ')', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '＋', '0', '.', '⌫', '＝'];
+    b.innerHTML = `<div class="calc"><div class="calc-d" id="cD">0</div><div class="calc-k">${keys.map(k => `<button class="btn big ${'÷×−＋＝'.includes(k) ? 'primary' : ''}" data-k="${k}">${k}</button>`).join('')}</div></div>`;
+    const show = () => { $('cD').textContent = expr || '0'; };
+    bind(b, '[data-k]', (el) => { const k = el.dataset.k; AU.sfx('click');
+      if (k === 'C') expr = ''; else if (k === '⌫') expr = expr.slice(0, -1);
+      else if (k === '＝') { try { const js = expr.replace(/÷/g, '/').replace(/×/g, '*').replace(/−/g, '-').replace(/＋/g, '+'); if (!/^[0-9+\-*/(). ]+$/.test(js)) throw 0; const v = Function(`return (${js})`)(); expr = Number.isFinite(v) ? String(+v.toFixed(10)) : 'エラー'; } catch { expr = 'エラー'; } }
+      else { if (expr === 'エラー') expr = ''; expr += k; }
+      show(); });
+    show();
+  } });
+}
+
+// ---------- タイマー・ストップウォッチ ----------
+const tmr = { sw: 0, swOn: false, swAt: 0, end: 0, alarm: null };
+function openTimer() {
+  let iv = null;
+  openPanel({ title: 'タイマー', icon: 'hourglass', color: '#d8a020', tabs: [['sw', 'ストップウォッチ', 'clock'], ['tm', 'タイマー', 'hourglass']], render(b, t, re) {
+    clearInterval(iv);
+    const fmt = (ms) => { const s = Math.max(0, ms) / 1000; return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}.${String(Math.floor((s * 10) % 10))}`; };
+    if (t === 'sw') {
+      b.innerHTML = `<div class="tm-big" id="tmD">00:00.0</div><div style="display:flex;gap:10px;justify-content:center"><button class="btn primary big" id="tmGo">${tmr.swOn ? 'とめる' : 'スタート'}</button><button class="btn big" id="tmRs">リセット</button></div>`;
+      const now = () => tmr.sw + (tmr.swOn ? performance.now() - tmr.swAt : 0);
+      iv = setInterval(() => { const d = $('tmD'); if (!d) { clearInterval(iv); return; } d.textContent = fmt(now()); }, 100);
+      $('tmGo').onclick = () => { if (tmr.swOn) { tmr.sw = now(); tmr.swOn = false; } else { tmr.swOn = true; tmr.swAt = performance.now(); } re(); };
+      $('tmRs').onclick = () => { tmr.sw = 0; tmr.swOn = false; re(); };
+    } else {
+      b.innerHTML = `<div class="tm-big" id="tmD">--:--</div><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center">${[1, 3, 5, 10, 15, 30].map(m => `<button class="btn" data-m="${m}">${m}分</button>`).join('')}<button class="btn" id="tmStop">とめる</button></div><div class="note">${icon('info', 14)} 現実の時間ではかります。時間になると音とお知らせで教えます。</div>`;
+      iv = setInterval(() => { const d = $('tmD'); if (!d) { clearInterval(iv); return; } d.textContent = tmr.end ? fmt(tmr.end - Date.now()).slice(0, 5) : '--:--'; }, 250);
+      bind(b, '[data-m]', (el) => { const m = +el.dataset.m; tmr.end = Date.now() + m * 60000; clearTimeout(tmr.alarm); tmr.alarm = setTimeout(() => { tmr.end = 0; AU.sfx('bell'); setTimeout(() => AU.sfx('bell'), 600); toast(`タイマー：${m}分たちました`, 'gold', 'hourglass'); }, m * 60000); toast(`${m}分のタイマーをセットしました`, 'good', 'hourglass'); re(); });
+      $('tmStop').onclick = () => { clearTimeout(tmr.alarm); tmr.end = 0; re(); };
+    }
+  } });
+}
+
+// ---------- ライト ----------
+function openFlashlight() { S.flash = !S.flash; api.applyFlash(); AU.sfx('switch'); toast(S.flash ? 'ライトをつけました（夜に前を照らします）' : 'ライトを消しました', '', 'bulb'); }
+
+// ---------- 家具のテンプレート ----------
+export function openTemplates(kind, cur, onPick) {
+  const names = templatesOf(kind);
+  openPanel({ title: '家具のテンプレート', icon: 'layers', color: '#c8843a', render(b) {
+    b.innerHTML = `<div class="note">${icon('warn', 16)} テンプレートをえらぶと、いまの家具は全部しまわれて、テンプレートの家具に入れかわります（上書き）。家具はいつでも無料です。</div>
+      <div class="grid">${names.map((n, i) => `<div class="item"><div class="row"><div class="ic">${icon('sofa', 24)}</div><div><div class="nm">${esc(n)}</div><div class="pr">${i === cur ? 'いまの部屋' : 'テンプレート ' + (i + 1)}</div></div></div><div class="ds">${esc(TPL_DESC[n] || '')}</div><div class="acts"><button class="btn small ${i === cur ? '' : 'primary'}" data-t="${i}">${icon('layers', 14)} この部屋にする</button></div></div>`).join('')}</div>`;
+    bind(b, '[data-t]', (el) => { const ti = +el.dataset.t; dialog('テンプレート', `「${names[ti]}」にしますか？いまの家具は全部入れかわります。`, [['入れかえる', () => { closePanel(); onPick(ti); }], ['やめる', () => {}]]); });
+  } });
+}
+const TPL_DESC = { 'ナチュラル': '木のぬくもりがある、やさしい部屋', '北欧': '白と明るい木で、すっきり明るい部屋', 'モダン': '黒とグレーで、かっこいい都会の部屋', 'レトロ': 'まるいフォルムの、なつかしい部屋', '和風': 'たたみとこたつの、落ちつく和の部屋', 'ゴージャス': 'ゴールドとウォルナットの、ごうかな部屋' };

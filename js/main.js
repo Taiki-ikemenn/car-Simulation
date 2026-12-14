@@ -67,7 +67,7 @@ function applySettings() {
   st.steerMode ||= 'slider'; st.autosave ??= '60';
   document.body.classList.toggle('steer-slider', st.steerMode !== 'stick');
   setSensitivity(st.sens);
-  Object.assign(AU.vol, { master: st.master, sfx: st.sfx, engine: st.engine, bgm: st.bgm }); AU.applyVol();
+  Object.assign(AU.vol, { master: st.master, sfx: st.sfx, engine: st.engine, bgm: st.bgm, music: st.volMusic ?? 0.6 }); AU.applyVol();
   resize();
 }
 
@@ -186,6 +186,8 @@ async function startGame(state) {
   for (const v of vehicles.values()) scene.remove(v.model);
   vehicles.clear(); curVeh = null;
   S.post ||= []; S.postSeen ||= 0;
+  GM.migrateLayouts();
+  setTimeout(() => applyFlash(), 0);
   if (!S.gotOrigami) { S.gotOrigami = true; if (!GM.has('origami')) GM.give('origami', 1); }
   if (!S.gotUmbrella) { S.gotUmbrella = true; if (!GM.has('umbrella')) GM.give('umbrella', 1); }
   if (!S.starterCar) {
@@ -267,22 +269,55 @@ function enterCar(v, silent) {
   if (!silent) AU.sfx('door');
   if (v.def.type === 'bicycle') { player.visible = true; }
 }
-function enterHighway(ic) {
-  const v = curVeh; if (!v || v.hw) return;
-  if (S.money < 10) { UI.toast('お金が足りません（10円）', 'bad', 'yen'); return; }
-  GM.addMoney(-10, `高速道路 ${ic.n}`); AU.sfx('coin');
-  fade(() => { const r = G.HW_RUNS[ic.run]; v.hw = true; v.h = r.vert ? (Math.cos(v.h) >= 0 ? 0 : Math.PI) : (Math.sin(v.h) >= 0 ? Math.PI / 2 : -Math.PI / 2); v.x = ic.x + Math.cos(v.h) * 3.6; v.z = ic.z - Math.sin(v.h) * 3.6; v.vx = v.vz = 0; v.vf = 0;
-    if (nav.hw && nav.hw.exit) { nav.route = G.hwPath(ic, nav.hw.exit) || [[ic.x, ic.z], [nav.hw.exit.x, nav.hw.exit.z]]; }
-    UI.toast(`${ic.n}から高速道路に乗りました（10円）`, 'good', 'route'); });
+// ---------- 高速道路：ランプで上り下り、料金所 ----------
+const RAMP_SLOPE = Math.atan(G.HW_Y / G.RAMP.LEN);
+function updateLevel(v) {
+  if (v.def.type === 'bicycle') { v.lvl = 'g'; v.y = 0; v.slope = 0; return; }
+  const ra = G.rampAt(v.x, v.z);
+  if (!v.lvl) { v.lvl = 'g'; v.y = 0; }
+  if (v.lvl === 'h') {
+    if (ra && ra.y < G.HW_Y - 0.4) { v.lvl = 'r'; v.ramp = ra.rp; }
+    else if (!ra && !G.slabAt(v.x, v.z)) { const c = G.hwClamp(v.x, v.z); if (c) { v.x = c[0]; v.z = c[1]; v.vx *= 0.5; v.vz *= 0.5; v.impact = Math.max(v.impact || 0, 0.15); } }
+    else v.y = G.HW_Y;
+    // 通ったICをかぞえる（料金）
+    const ic = G.nearestIC(v.x, v.z, 40); if (ic && v.icSet) v.icSet.add(ic);
+  }
+  if (v.lvl === 'r') {
+    if (ra) { v.y = ra.y; v.ramp = ra.rp; }
+    else {
+      const rp = v.ramp, r = G.HW_RUNS[rp.run];
+      if (v.y < 1.2) { v.lvl = 'g'; v.y = 0; if (rp.kind === 'out') payToll(v, rp.ic); }
+      else if (v.y > G.HW_Y - 1.2 && (G.slabAt(v.x, v.z) || !G.hwClamp(v.x, v.z))) { v.lvl = 'h'; v.y = G.HW_Y; if (rp.kind === 'in') onEnterHw(v, rp.ic); }
+      else {
+        // ランプのかべ
+        const c = r.c + rp.o, lim = G.RAMP.HALF - 0.9;
+        if (r.vert) v.x = Math.max(c - lim, Math.min(c + lim, v.x)); else v.z = Math.max(c - lim, Math.min(c + lim, v.z));
+        v.vx *= 0.5; v.vz *= 0.5; v.impact = Math.max(v.impact || 0, 0.15);
+      }
+    }
+  }
+  if (v.lvl === 'g') { v.y = 0; if (ra && ra.y < 0.8 && ra.rp.kind === 'in') { v.lvl = 'r'; v.ramp = ra.rp; v.y = ra.y; } }
+  v.hw = v.lvl !== 'g';
+  // 坂でのかたむき
+  v.slope = 0;
+  if (v.lvl === 'r' && v.ramp) { const r = G.HW_RUNS[v.ramp.run], up = Math.sign(v.ramp.t - v.ramp.g), d = (r.vert ? Math.cos(v.h) : Math.sin(v.h)) * up; v.slope = -RAMP_SLOPE * d; }
+  v.model.position.y = v.y;
 }
-function exitHighway(ic) {
-  const v = curVeh; if (!v || !v.hw) return;
-  fade(() => { v.hw = false; v.x = ic.x + 10 * (G.HW_RUNS[ic.run].vert ? 0 : 1); v.z = ic.z + 10 * (G.HW_RUNS[ic.run].vert ? 1 : 0); v.vx = v.vz = 0; v.vf = 0; v.model.position.y = 0;
-    if (nav.hw) { const f = nav.hw.final; nav.hw = null; nav.route = findRoute(v.x, v.z, f[0], f[1]); }
-    UI.toast(`${ic.n}で高速道路をおりました`, '', 'route'); });
+function onEnterHw(v, ic) {
+  v.icSet = new Set([ic]);
+  UI.toast(`${ic.n}から高速道路に入りました。おりるときに料金所で払います`, 'good', 'route');
+  if (nav.hw && nav.hw.exit) nav.route = G.hwPath(ic, nav.hw.exit) || [[ic.x, ic.z], [nav.hw.exit.x, nav.hw.exit.z]];
+}
+function payToll(v, ic) {
+  const set = v.icSet || new Set(); set.add(ic);
+  const fee = 10 * set.size; v.icSet = null;
+  GM.addMoney(-fee, `高速道路 ${ic.n}`); AU.sfx('coin');
+  UI.toast(`${ic.n} 料金所：${GM.yen(fee)}（${set.size}IC）`, '', 'yen');
+  if (nav.hw) { const f = nav.hw.final; nav.hw = null; nav.route = findRoute(v.x, v.z, f[0], f[1]); }
 }
 function exitCar() {
-  if (curVeh && curVeh.hw) { UI.toast('高速道路の上では降りられません。ICでおりてね', 'bad', 'route'); return; }
+  if (curVeh) curVeh.cruise = 0;
+  if (curVeh && (curVeh.y || 0) > 0.5) { UI.toast('高速道路の上では降りられません。ICでおりてね', 'bad', 'route'); return; }
   const v = curVeh; if (!v) return;
   if (v.speedKmh > 8) { UI.toast('止まってから降りよう', 'bad', 'warn'); return; }
   const side = [Math.cos(v.h), -Math.sin(v.h)];
@@ -529,7 +564,7 @@ function setNav(x, z, label = '目的地', useHw) {
   const e = G.nearestIC(from[0], from[1]), xx = G.nearestIC(x, z);
   if (useHw && e && xx && e !== xx && Math.hypot(x - from[0], z - from[1]) > 2000 && G.hwPath(e, xx)) {
     nav.hw = { exit: xx, final: [x, z] };
-    if (curVeh && curVeh.hw) nav.route = G.hwPath(G.nearestIC(curVeh.x, curVeh.z), xx);
+    if (curVeh && curVeh.lvl === 'h') nav.route = G.hwPath(G.nearestIC(curVeh.x, curVeh.z), xx) || [[curVeh.x, curVeh.z], [xx.x, xx.z]];
     else { nav.route = findRoute(from[0], from[1], e.x, e.z); UI.toast(`高速道路をつかうルート：${e.n} → ${xx.n}`, '', 'route'); }
   } else nav.route = findRoute(from[0], from[1], x, z);
   beam.visible = true; beam.position.set(x, 80, z);
@@ -548,7 +583,7 @@ function frame(now) {
   if (mode === 'title') { titleCam(dt); render(); resetInputFrame(); input.pressed.clear(); return; }
   if (mode !== 'play') { render(); return; }
   handleButtons();
-  const blocking = UI.isBlocking() || paused;
+  const blocking = UI.isBlocking() || paused || secCam.on;
   if (!blocking) update(dt);
   else if (curVeh) AU.engine(true, 800, 0, curVeh.def.ev, curVeh.def.type === 'bicycle');
   render();
@@ -564,6 +599,7 @@ function handleButtons() {
   if (consume('fp')) toggleFP();
 }
 function render() {
+  if (secCam.on) { updateSecCam(); renderer.render(scene, secCamObj); return; }
   if (interior.active) renderer.render(interior.scene, camera);
   else renderer.render(scene, camera);
 }
@@ -653,9 +689,13 @@ function update(dt) {
       if (Math.hypot(nav.target[0] - fx, nav.target[1] - fz) < 15 && !job.active) { UI.toast('目的地に着きました', 'good', 'flag'); clearNav(); }
     }
     drawMinimap(fx, fz);
+    updateNavUI(dt);
+    trackDistance();
   } else {
+    document.getElementById('navCard').classList.add('hidden'); document.getElementById('carNav').classList.add('hidden');
     const out = Math.max(0, Math.min(1, Math.sin((d.hour - 6) / 12 * Math.PI) * 1.4));
     animateInterior(dt, d.hour, d.hour > 5 && d.hour < 19 ? Math.max(0.15, out) : 0.05);
+    updateWindows();
   }
   // 眠気が強いと画面がぼんやり
   document.getElementById('vignette').style.opacity = S.stats.sleep > 75 ? (S.stats.sleep - 75) / 25 : 0;
@@ -687,15 +727,27 @@ function updateDrive(dt) {
   if (consume('cam')) cam.mode = (cam.mode + 1) % 4;
   if (consume('enter')) { exitCar(); return; }
   const inp = { gas: input.gas, brake: input.brake, mx: input.mx, hand: input.hand, forceR: v._forceR };
+  // クルーズコントロール（ブレーキで解除）
+  if (consume('cruise')) {
+    if (v.cruise) { v.cruise = 0; UI.toast('クルーズコントロールを切りました', '', 'speed'); }
+    else if (v.def.type === 'bicycle') UI.toast('自転車では使えません', '', 'speed');
+    else if (v.dir !== 1 || v.vf < 3) UI.toast('時速10km以上で前に走っているときに使えます', '', 'speed');
+    else { v.cruise = v.vf; UI.toast(`クルーズコントロール：時速${Math.round(v.vf * 3.6)}kmをキープします（ブレーキで解除）`, 'good', 'speed'); }
+    AU.sfx('switch');
+  }
+  if (v.cruise) {
+    if (input.brake > 0.05 || input.hand || v.dir !== 1) { v.cruise = 0; UI.toast('ブレーキでクルーズコントロールを解除しました', '', 'speed'); }
+    else if (input.gas < 0.05) { const err = v.cruise - v.vf; inp.gas = Math.max(0, Math.min(1, err * 0.45 + 0.12)); if (err < -1.2) inp.brake = Math.min(0.3, -err * 0.08); }
+  }
   if (v.def.type === 'bicycle' && S.stats.hunger < 5) inp.gas *= 0.4;
   const r = v.update(dt, inp, { fuel: cd.fuel, engineOn: true });
   if (v.dir === 1) v._forceR = false;
   if (v.def.fuel) { cd.fuel = Math.max(0, cd.fuel - v.fuelUse * (v.def.ev ? 0.35 : 1)); if (cd.fuel <= 0 && !warned.f) { warned.f = 1; UI.toast(v.def.ev ? 'バッテリーがなくなりました。充電スタンドへ' : 'ガス欠です！ガソリンスタンドへ（車庫アプリで給油の出張サービスも呼べます）', 'bad', 'fuel'); } if (cd.fuel > 1) warned.f = 0; }
   cd.odo = (cd.odo || 0) + Math.abs(v.vf) * dt;
   // 高速道路の上：はみ出さない
-  if (v.hw) { const c = G.hwClamp(v.x, v.z); if (c) { v.x = c[0]; v.z = c[1]; v.vx *= 0.5; v.vz *= 0.5; v.model.position.set(v.x, G.HW_Y, v.z); } }
+  updateLevel(v);
   // NPC 車との衝突
-  const hit = v.hw ? null : trafficCollide(v.x, v.z, v.wid * 0.5);
+  const hit = (v.y || 0) > 0.5 ? null : trafficCollide(v.x, v.z, v.wid * 0.5);
   if (hit) { v.x += hit.nx * hit.pen; v.z += hit.nz * hit.pen; const vn = v.vx * hit.nx + v.vz * hit.nz; if (vn < 0) { v.vx -= 1.4 * vn * hit.nx; v.vz -= 1.4 * vn * hit.nz; v.impact = Math.max(v.impact, Math.min(1, -vn / 12)); } hit.car.v = 0; }
   if (v.impact > 0.12) { AU.sfx('crash'); cd.cond = Math.max(0, (cd.cond ?? 100) - v.impact * 6); api.vibrate(60); cam.shake = v.impact * 0.6; S.stats.mood = Math.max(0, S.stats.mood - v.impact * 4); }
   P.x = v.x; P.z = v.z; P.h = v.h;
@@ -725,11 +777,9 @@ function updateDrive(dt) {
   }
   if (cam.shake > 0) { camera.position.x += (Math.random() - 0.5) * cam.shake; camera.position.y += (Math.random() - 0.5) * cam.shake; cam.shake *= 0.85; }
   camera.fov = 60 + Math.min(14, Math.abs(v.vf) * 0.25); camera.updateProjectionMatrix();
-  cam.hwOff = v.hw ? G.HW_Y : 0; camera.position.y += cam.hwOff;
+  cam.hwOff = v.y || 0; camera.position.y += cam.hwOff;
   // 高速道路のIC
-  const ic = G.nearestIC(v.x, v.z, v.hw ? 30 : 16);
-  if (v.hw) { showPrompt(ic && v.speedKmh < 40 ? `${ic.n}でおりる` : null, () => exitHighway(ic), null); showPrompt2(null); return; }
-  if (ic && v.speedKmh < 15 && v.def.type !== 'bicycle') { showPrompt(`${ic.n}から高速道路に乗る（10円）`, () => enterHighway(ic), null); showPrompt2(v.speedKmh < 8 ? '降りる' : null, () => exitCar()); return; }
+  if ((v.y || 0) > 0.5) { showPrompt(null); showPrompt2(null); return; }
   // 給油などのプロンプト
   const near = nearbyFacility(v.x, v.z, 20);
   if (near && near.kind === 'gas' && v.speedKmh < 5) showPrompt('給油・洗車する', () => UI.openShop(near), null);
@@ -976,6 +1026,15 @@ function initEditButtons() {
     if (best) { removeItem(best); AU.sfx('close'); saveDevices(); document.getElementById('editName').textContent = `${best.def.n} を片づけました`; }
   };
   document.getElementById('eDone').onclick = () => endEdit();
+  document.getElementById('eTpl').onclick = () => {
+    const id = interior.house, h = GM.houseDef(id); if (!h || h.kind === 'tent') { UI.toast('テントにはテンプレートがありません', '', 'layers'); return; }
+    UI.openTemplates(h.kind, (S.layoutTpl || {})[id], (ti) => {
+      GM.applyTemplate(id, ti); setGhost(null); editState.sel = null; editState.def = null;
+      buildRoom(id, h.kind, S.furn[id], S.dev[id]); interior.items.forEach((it, i) => { it.idx = i; }); setMainLight(!!(S.dev[id].main));
+      const [x, z] = roomCollide(P.ix, P.iz); P.ix = x; P.iz = z;
+      AU.sfx('buy'); UI.toast('テンプレートで部屋をまるごと入れかえました', 'good', 'layers');
+    });
+  };
 }
 
 // ---------- HUD ----------
@@ -1006,6 +1065,8 @@ function updateHUD(d, weather) {
     document.getElementById('spdUnit').textContent = S.settings.speedUnit === 'mph' ? 'mph' : 'km/h';
     document.getElementById('gearVal').textContent = curVeh.dir === -1 ? 'R' : (curVeh.def.type === 'bicycle' ? '' : 'D' + (typeof curVeh.gear === 'number' ? curVeh.gear : ''));
     document.getElementById('gearBtn').textContent = curVeh.dir === -1 ? 'R' : 'D';
+    document.getElementById('bkC').classList.toggle('on', !!curVeh.cruise);
+    document.getElementById('cruiseTag').classList.toggle('hidden', !curVeh.cruise); if (curVeh.cruise) document.getElementById('cruiseVal').textContent = Math.round(curVeh.cruise * 3.6);
     const bk = curVeh.blinker || '';
     for (const [id, b] of [['bkL', 'L'], ['bkR', 'R'], ['bkH', 'H']]) { const e = document.getElementById(id); e.classList.toggle('set', bk === b); e.classList.toggle('flash', bk === b && !!curVeh.blinkOn); }
     document.body.classList.toggle('bike', curVeh.def.type === 'bicycle');
@@ -1030,6 +1091,171 @@ function drawMinimap(x, z) {
   const n = document.getElementById('mmN');
   const rr = 66; n.style.left = (71 + Math.sin(-rot + Math.PI) * -rr * 0 + Math.sin(rot) * rr * 0) + 'px';
   const ang = rot; n.style.left = (80 - 9 + Math.sin(-ang) * -70) + 'px'; n.style.top = (80 - 9 - Math.cos(-ang) * 70) + 'px';
+}
+
+// ---------- 家の窓：外の本当の景色をうつす ----------
+const WIN_RT = {}, WIN_CAM = {};
+for (const sd of ['B', 'F', 'L', 'R']) { WIN_RT[sd] = new THREE.WebGLRenderTarget(512, 288, { samples: 0 }); WIN_CAM[sd] = new THREE.PerspectiveCamera(60, 1.6, 1, 9000); interior.winTex[sd] = WIN_RT[sd].texture; }
+// 家ごとの、外から見た建物の大きさ（半分）と目の高さ
+const HOUSE_VIEW = { apt_1k: { hw: 17.8, hd: 7.2, y: 4.8 }, kominka: { hw: 9.6, hd: 7.0, y: 2.0 }, cottage: { hw: 7.6, hd: 8.6, y: 2.2 }, mansion_2ldk: { hw: 13.6, hd: 11.8, y: 30.5 }, house: { hw: 6.6, hd: 5.9, y: 1.7 }, tower: { hw: 16.2, hd: 16.2, y: 196 }, villa: { hw: 21.6, hd: 10.6, y: 3.9 } };
+let winIdx = 0, winTick = 0;
+function updateWindows() {
+  const id = interior.house; if (!interior.active || !id || id === 'tent' || !interior.windows) return;
+  if (++winTick % 2) return;
+  const lot = G.HOUSE_LOTS[id], hv = HOUSE_VIEW[id]; if (!lot || !hv) return;
+  const W2 = interior.windows[winIdx++ % interior.windows.length]; if (!W2) return;
+  const f = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] }[lot.face] || [0, 1];
+  const rot = Math.atan2(f[0], f[1]);
+  // 部屋の外向き（部屋の座標）→ 世界の向き
+  const out = { B: [0, -1], F: [0, 1], L: [-1, 0], R: [1, 0] }[W2.side];
+  const wx = out[0] * Math.cos(rot) + out[1] * Math.sin(rot), wz = -out[0] * Math.sin(rot) + out[1] * Math.cos(rot);
+  const cam2 = WIN_CAM[W2.side], cx = lot.x, cz = lot.z, cy = hv.y;
+  cam2.position.set(cx, cy, cz);
+  cam2.fov = THREE.MathUtils.radToDeg(Math.atan(W2.tanV)) * 2; cam2.aspect = W2.tanH / W2.tanV;
+  // 建物の中のものは写さない（壁より外だけ）
+  const side = (W2.side === 'B' || W2.side === 'F') ? hv.hd : hv.hw;
+  cam2.near = side + 0.6; cam2.updateProjectionMatrix();
+  cam2.lookAt(cx + wx, cy, cz + wz);
+  const d = GM.dateOf(), wthr = GM.weatherOf(d);
+  W.updateSky(d.hour, cam2, { x: cx, z: cz }, wthr === 'rain' || wthr === 'snow' ? 1 : wthr === 'cloud' ? 0.4 : 0, gameT, false);
+  renderer.setRenderTarget(WIN_RT[W2.side]); renderer.render(scene, cam2); renderer.setRenderTarget(null);
+}
+// ---------- 見守りカメラ（360度、ドラッグで向きを変える） ----------
+const secCam = { on: false, id: null, spot: 0, yaw: 0, pitch: -0.25, fov: 70 };
+const secCamObj = new THREE.PerspectiveCamera(70, 1, 0.3, 9000); secCamObj.rotation.order = 'YXZ';
+const SEC_TOP = { tent: 4, apt_1k: 8.5, kominka: 9, cottage: 8.5, mansion_2ldk: 48, house: 9, tower: 226, villa: 15 };
+function secSpots(id) {
+  if (id === 'tent') { const t = G.TENT_POS; return [{ n: 'テントの前', x: t.x, z: t.z + 6, y: 2.6, yaw: Math.PI }, { n: '上から', x: t.x, z: t.z + 2, y: 9, yaw: Math.PI }]; }
+  const lot = G.HOUSE_LOTS[id], hv = HOUSE_VIEW[id] || { hw: 8, hd: 8 }; if (!lot) return [];
+  const f = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] }[lot.face] || [0, 1], fy = Math.atan2(f[0], f[1]);
+  const at = (d, side, y) => ({ x: lot.x + f[0] * d + f[1] * side, z: lot.z + f[1] * d - f[0] * side, y });
+  return [
+    { n: '玄関', ...at(hv.hd + 2.5, hv.hw * 0.5, 3.4), yaw: fy },
+    { n: '屋根の上', ...at(0, 0, SEC_TOP[id] || 10), yaw: fy },
+    { n: '庭（うら）', ...at(-hv.hd - 6, -hv.hw * 0.6, 3.0), yaw: fy + Math.PI },
+  ];
+}
+function openSecCam(id) {
+  if (!S.houses.includes(id)) return;
+  UI.closeAll(); secCam.on = true; secCam.id = id; secCam.spot = 0; secCam.fov = 70;
+  const sp = secSpots(id)[0]; secCam.yaw = sp.yaw; secCam.pitch = -0.25;
+  const el = document.getElementById('secCam'); el.classList.remove('hidden'); document.body.classList.add('seccam');
+  renderSecUI(); AU.sfx('open');
+}
+function closeSecCam() {
+  secCam.on = false; document.getElementById('secCam').classList.add('hidden'); document.body.classList.remove('seccam'); AU.sfx('close');
+  if (!interior.active) W.updateChunks(curVeh ? curVeh.x : P.x, curVeh ? curVeh.z : P.z, 4, true);
+}
+function renderSecUI() {
+  const sp = secSpots(secCam.id);
+  document.getElementById('secName').textContent = `${GM.houseDef(secCam.id).n}　${sp[secCam.spot].n}`;
+  document.getElementById('secSpots').innerHTML = sp.map((s, i) => `<button class="btn small ${i === secCam.spot ? 'primary' : ''}" data-sp="${i}">${s.n}</button>`).join('');
+  document.querySelectorAll('#secSpots [data-sp]').forEach(b => b.onclick = (e) => { e.stopPropagation(); secCam.spot = +b.dataset.sp; secCam.yaw = sp[secCam.spot].yaw; secCam.pitch = -0.25; AU.sfx('click'); renderSecUI(); });
+}
+function updateSecCam() {
+  if (!secCam.on) return;
+  const sp = secSpots(secCam.id)[secCam.spot]; if (!sp) return;
+  W.updateChunks(sp.x, sp.z, 2);
+  secCamObj.position.set(sp.x, sp.y, sp.z);
+  secCamObj.rotation.set(secCam.pitch, secCam.yaw + Math.PI, 0);
+  secCamObj.fov = secCam.fov; secCamObj.aspect = innerWidth / innerHeight; secCamObj.updateProjectionMatrix();
+  const d = GM.dateOf(), w = GM.weatherOf(d);
+  W.updateSky(d.hour, secCamObj, { x: sp.x, z: sp.z }, w === 'rain' || w === 'snow' ? 1 : w === 'cloud' ? 0.4 : 0, gameT, false);
+  const t = document.getElementById('secTime'); if (t) t.textContent = `${d.mo}/${d.d} ${String(d.h).padStart(2, '0')}:${String(d.mi).padStart(2, '0')}`;
+}
+function initSecCamUI() {
+  const el = document.getElementById('secCam'); let drag = null;
+  el.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; drag = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId); });
+  el.addEventListener('pointermove', (e) => { if (!drag) return; const k = secCam.fov / 70; secCam.yaw += (e.clientX - drag.x) * 0.005 * k; secCam.pitch = THREE.MathUtils.clamp(secCam.pitch + (e.clientY - drag.y) * 0.004 * k, -1.45, 0.9); drag = { x: e.clientX, y: e.clientY }; });
+  el.addEventListener('pointerup', () => { drag = null; });
+  el.addEventListener('wheel', (e) => { secCam.fov = THREE.MathUtils.clamp(secCam.fov + e.deltaY * 0.03, 25, 100); }, { passive: true });
+  document.getElementById('secZin').onclick = (e) => { e.stopPropagation(); secCam.fov = Math.max(25, secCam.fov - 10); };
+  document.getElementById('secZout').onclick = (e) => { e.stopPropagation(); secCam.fov = Math.min(100, secCam.fov + 10); };
+  document.getElementById('secClose').onclick = (e) => { e.stopPropagation(); closeSecCam(); };
+}
+// ---------- あるいてポイント（進んだ距離） ----------
+let poiLast = null;
+function trackDistance() {
+  const x = curVeh ? curVeh.x : P.x, z = curVeh ? curVeh.z : P.z;
+  if (!poiLast || sub === 'interior' || shopRoom.f) { poiLast = [x, z]; return; }
+  const d = Math.hypot(x - poiLast[0], z - poiLast[1]); poiLast = [x, z];
+  if (d <= 0.01 || d > 30) return;
+  const p = S.poi ||= { walk: 0, drive: 0, pts: 0, wa: 0, da: 0 }, day = GM.dateOf().day;
+  if (p.day !== day) { p.day = day; p.tw = 0; p.td = 0; }
+  if (curVeh) { p.drive += d; p.td += d; p.da = (p.da || 0) + d; while (p.da >= 1000) { p.da -= 1000; p.pts++; } }
+  else { p.walk += d; p.tw += d; p.wa = (p.wa || 0) + d; while (p.wa >= 100) { p.wa -= 100; p.pts++; } }
+}
+// ---------- ライト ----------
+const flashLight = new THREE.SpotLight(0xfff2d8, 0, 34, 0.55, 0.5, 1.2);
+flashLight.position.set(0, 1.4, 0.3); flashLight.target.position.set(0, 0.2, 8);
+function applyFlash() { if (flashLight.parent !== player) { player.add(flashLight); player.add(flashLight.target); } flashLight.intensity = S.flash ? 60 : 0; }
+// ---------- ナビ表示：歩き＝右上のカード、車＝カーナビ（一人称は車内の画面） ----------
+const navCv = document.createElement('canvas'); navCv.width = 480; navCv.height = 300;
+const navCtx = navCv.getContext('2d');
+const navTex = new THREE.CanvasTexture(navCv); navTex.colorSpace = THREE.SRGBColorSpace;
+document.querySelector('#carNav .cn-scr').appendChild(navCv);
+const navScreen = new THREE.Group();
+{ const bez = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.03), new THREE.MeshStandardMaterial({ color: 0x18191c, roughness: 0.5 }));
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.39, 0.245), new THREE.MeshBasicMaterial({ map: navTex, toneMapped: false })); scr.position.z = 0.016;
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0x2a2b2e })); arm.position.set(0, -0.2, -0.02);
+  navScreen.add(bez, scr, arm); navScreen.visible = false; }
+let navDrawT = 0;
+function turnArrow(g, cx, cy, s, dir) {
+  g.save(); g.translate(cx, cy); g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineWidth = s * 0.22; g.lineCap = 'round'; g.lineJoin = 'round';
+  const head = (x, y, a) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -s * 0.32); g.lineTo(-s * 0.26, s * 0.05); g.lineTo(s * 0.26, s * 0.05); g.closePath(); g.fill(); g.restore(); };
+  g.beginPath(); g.moveTo(0, s * 0.5);
+  if (dir === '右') { g.lineTo(0, 0); g.quadraticCurveTo(0, -s * 0.18, s * 0.2, -s * 0.18); g.stroke(); head(s * 0.3, -s * 0.18, Math.PI / 2); }
+  else if (dir === '左') { g.lineTo(0, 0); g.quadraticCurveTo(0, -s * 0.18, -s * 0.2, -s * 0.18); g.stroke(); head(-s * 0.3, -s * 0.18, -Math.PI / 2); }
+  else { g.lineTo(0, -s * 0.2); g.stroke(); head(0, -s * 0.3, 0); }
+  g.restore();
+}
+const fmtDist = (m) => m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${Math.max(10, Math.round(m / 10) * 10)}m`;
+function drawCarNav(x, z, h) {
+  const g = navCtx, W = 480, H = 300, rot = h - Math.PI, sc = curVeh && Math.abs(curVeh.vf) > 18 ? 0.75 : 1.1;
+  const ahead = 55 / sc, cx = x + Math.sin(h) * ahead, cz = z + Math.cos(h) * ahead;
+  const marks = []; if (nav.target) marks.push([nav.target[0], nav.target[1], '#2a8aff', 'pin', 9]);
+  for (const hid of S.houses) { const l = G.HOUSE_LOTS[hid]; if (l) marks.push([l.doorX, l.doorZ, '#3ad68a', 'house', 8]); }
+  drawMap(g, cx, cz, sc, W, H, rot, { route: nav.route, facilities: W_loaded(), marks, labels: false });
+  // 自分の車
+  g.save(); g.translate(W / 2, H / 2 + ahead * sc); g.fillStyle = '#ff9f2d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -14); g.lineTo(11, 11); g.lineTo(0, 5); g.lineTo(-11, 11); g.closePath(); g.fill(); g.stroke(); g.restore();
+  // 上：曲がる方向
+  const t = nav.target ? nextTurn(nav.route, x, z) : null;
+  g.fillStyle = 'rgba(20,22,26,0.86)'; g.fillRect(0, 0, W, 64);
+  g.fillStyle = '#fff'; g.textBaseline = 'middle';
+  if (t) {
+    g.fillStyle = '#1e8a4a'; g.fillRect(0, 0, 70, 64); turnArrow(g, 35, 34, 44, t.dir);
+    g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'left'; g.fillText(fmtDist(t.dist), 84, 24);
+    g.font = 'bold 18px sans-serif'; g.fillStyle = '#cfd3da'; g.fillText(t.dir === 'まっすぐ' ? 'しばらく道なり' : `${t.dir}方向です`, 84, 50);
+    if ((curVeh?.lvl === 'h') && nav.hw?.exit) { g.textAlign = 'right'; g.fillStyle = '#7ae0a8'; g.font = 'bold 18px sans-serif'; g.fillText(`${nav.hw.exit.n}でおりる`, W - 12, 32); }
+  } else { g.font = 'bold 22px sans-serif'; g.textAlign = 'left'; g.fillText(G.areaName(x, z).replace(/（.*）/, ''), 16, 32); }
+  // 下：目的地
+  g.fillStyle = 'rgba(20,22,26,0.86)'; g.fillRect(0, H - 44, W, 44);
+  g.fillStyle = '#fff'; g.font = 'bold 18px sans-serif'; g.textAlign = 'left';
+  const d = GM.dateOf(); const clock = `${String(d.h).padStart(2, '0')}:${String(d.mi).padStart(2, '0')}`;
+  if (nav.target) { const rem = routeLength(nav.route || [[x, z], nav.target]); g.fillText(`${nav.label}`, 14, H - 22); g.textAlign = 'right'; g.fillText(`のこり ${fmtDist(rem)}`, W - 90, H - 22); }
+  else { g.fillStyle = '#cfd3da'; g.fillText('目的地は地図アプリで選べます', 14, H - 22); }
+  g.textAlign = 'right'; g.fillStyle = '#ff9f2d'; g.fillText(clock, W - 14, H - 22);
+  navTex.needsUpdate = true;
+}
+function W_loaded() { return W.loadedFacilities(); }
+function updateNavUI(dt) {
+  navDrawT -= dt; if (navDrawT > 0) return; navDrawT = 0.2;
+  const card = document.getElementById('navCard'), carNav = document.getElementById('carNav');
+  const fp = curVeh && cam.mode === 2;
+  if (curVeh && curVeh.def.type !== 'bicycle') {
+    card.classList.add('hidden');
+    drawCarNav(curVeh.x, curVeh.z, curVeh.h);
+    carNav.classList.toggle('hidden', !!fp);
+    // 一人称：車内の画面（車体から少しはなして置く）
+    if (navScreen.parent !== curVeh.model) { curVeh.model.add(navScreen); const dm = curVeh.model.userData.dims || {}; navScreen.position.set(0.11, (dm.H || 1.4) * 0.82 - 0.16, 0.95); navScreen.rotation.set(-0.12, Math.PI - 0.38, 0); navScreen.scale.setScalar(0.8); }
+    navScreen.visible = !!fp;
+    return;
+  }
+  carNav.classList.add('hidden'); navScreen.visible = false;
+  if (!nav.target || sub !== 'walk') { card.classList.add('hidden'); return; }
+  const t = nextTurn(nav.route, P.x, P.z), rem = routeLength(nav.route || [[P.x, P.z], nav.target]);
+  card.classList.remove('hidden');
+  card.innerHTML = `<div class="nc-arrow">${icon(!t || t.dir === 'まっすぐ' ? 'up' : t.dir === '右' ? 'blinkR' : 'blinkL', 30)}</div><div class="nc-tx"><b>${t ? fmtDist(t.dist) + (t.dir === 'まっすぐ' ? ' 道なり' : ` 先を${t.dir}`) : '目的地へ'}</b><small>${String(nav.label).replace(/[<>&]/g, '')}　のこり ${fmtDist(rem)}（歩いて約${Math.max(1, Math.round(rem / 80))}分）</small></div>`;
 }
 
 // ---------- 保存 ----------
@@ -1138,7 +1364,7 @@ const api = {
   placeNewCar: (uid, fac) => { const c = S.cars.find(c => c.uid === uid); const fx = Math.sin(fac.rot), fz = Math.cos(fac.rot); c.pos = { x: fac.doorX + fx * 8 + Math.cos(fac.rot) * 6, z: fac.doorZ + fz * 8 - Math.sin(fac.rot) * 6, h: fac.rot + Math.PI / 2 }; spawnOwnedCar(c); S.curCar = uid; },
   enterHome, exitHome, sleep, fastForward, fade,
   startDelivery, cancelDelivery,
-  setNav, clearNav,
+  setNav, clearNav, applyFlash, openSecCam,
   takePhoto, rebuildHouseMarks,
   rebuildPlayer: () => { const vis = player.visible; const parent = player.parent; parent.remove(player); player = buildPlayer(S.outfit); parent.add(player); player.visible = vis; attachHands(true); },
   attachHands: () => attachHands(true),
@@ -1154,5 +1380,5 @@ const api = {
   setPedMood,
 };
 window.__game = { api, GM, G, W, UI, get S() { return S; }, P, cam, camera, scene, renderer, THREE };
-initEditButtons();
+initEditButtons(); initSecCamUI();
 boot().catch(e => { console.error(e); document.getElementById('loadText').textContent = 'エラーが発生しました：' + e.message; });

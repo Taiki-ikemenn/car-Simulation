@@ -359,16 +359,16 @@ export const CARS = [
   {id:'bicycle', n:'ママチャリ', maker:'サイクルハウス', p:19800, spd:28, acc:12, fuel:0, eff:0, type:'bicycle', seats:1, desc:'燃料いらず。のんびり移動'},
   {id:'poko_used', n:'ポコ（中古・10年落ち）', maker:'ミナト自動車', p:380000, spd:120, acc:16, fuel:30, eff:18, type:'kei', seats:4, used:1, desc:'お手頃な中古の軽自動車'},
   {id:'leafy_used', n:'リーフィ（中古）', maker:'ソラ自動車', p:520000, spd:150, acc:13, fuel:40, eff:17, type:'compact', seats:5, used:1, desc:'走りやすい中古コンパクト'},
-  {id:'hakobi', n:'ハコビ（軽トラ）', maker:'ミナト自動車', p:30600, spd:115, acc:17, fuel:34, eff:16, type:'kei_truck', seats:2, desc:'荷台つき。農業のおともに'},
+  {id:'hakobi', n:'ハコビ（軽トラ）', maker:'ミナト自動車', p:980000, spd:115, acc:17, fuel:34, eff:16, type:'kei_truck', seats:2, desc:'荷台つき。農業のおともに'},
   {id:'poko', n:'ポコ', maker:'ミナト自動車', p:1380000, spd:130, acc:14, fuel:27, eff:24, type:'kei', seats:4, desc:'丸くてかわいい軽自動車'},
   {id:'leafy', n:'リーフィ', maker:'ソラ自動車', p:1890000, spd:170, acc:11, fuel:40, eff:21, type:'compact', seats:5, desc:'街乗りにちょうどいいコンパクトカー'},
   {id:'altis', n:'アルティス', maker:'ソラ自動車', p:3200000, spd:200, acc:8.5, fuel:50, eff:16, type:'sedan', seats:5, desc:'上品なセダン'},
   {id:'famiel', n:'ファミール', maker:'カエデモーターズ', p:3480000, spd:175, acc:10.5, fuel:55, eff:14, type:'minivan', seats:7, desc:'家族みんなで乗れるミニバン'},
   {id:'landhawk', n:'ランドホーク', maker:'カエデモーターズ', p:4280000, spd:190, acc:9, fuel:60, eff:12, type:'suv', seats:5, desc:'力強いSUV'},
-  {id:'volte', n:'ボルテ（電気自動車）', maker:'ヒカリEV', p:150000, spd:180, acc:6.5, fuel:60, eff:7, type:'ev', seats:5, ev:1, desc:'静かで速い電気自動車。家で充電できます'},
+  {id:'volte', n:'ボルテ（電気自動車）', maker:'ヒカリEV', p:4800000, spd:180, acc:6.5, fuel:60, eff:7, type:'ev', seats:5, ev:1, desc:'静かで速い電気自動車。家で充電できます'},
   {id:'strada', n:'ストラーダ GT', maker:'ハヤブサ', p:6800000, spd:260, acc:4.8, fuel:65, eff:10, type:'sports', seats:2, desc:'低くて速いスポーツカー'},
   {id:'van', n:'ハコバン', maker:'ミナト自動車', p:2600000, spd:150, acc:13, fuel:55, eff:11, type:'van', seats:2, desc:'配達バイトにぴったりのバン'},
-  {id:'regalia', n:'レガリア', maker:'ノーブル', p:980000, spd:250, acc:5.5, fuel:80, eff:9, type:'luxury', seats:5, desc:'最高級セダン'},
+  {id:'regalia', n:'レガリア', maker:'ノーブル', p:12000000, spd:250, acc:5.5, fuel:80, eff:9, type:'luxury', seats:5, desc:'最高級セダン'},
   {id:'fulmine', n:'フルミネ', maker:'ハヤブサ', p:28000000, spd:330, acc:2.9, fuel:80, eff:6, type:'super', seats:2, desc:'夢のスーパーカー'},
 ];
 export const CAR_COLORS = [0xf4f4f2,0x1b1b1f,0xc8ccd2,0xd22f2f,0x1f5fbf,0xff9f2d,0x2f8f5a,0xf2d23b,0xf7a6c4,0x7fd8d0,0x5a3a8a,0x8a6a4a];
@@ -379,10 +379,10 @@ export const HOUSES = [
   {id:'tent', n:'テント', p:0, kind:'tent', room:[4.4,4.4], lot:'camp', tax:0, desc:'最初から持っているテント。キャンプ場に張ってあります'},
   {id:'apt_1k', n:'コーポさくら（1K）', p:9400, rent:190, kind:'apt', room:[6,8], lot:'res', desc:'駅近のワンルーム'},
   {id:'kominka', n:'田園の古民家', p:17500, rent:160, kind:'kominka', room:[12,10], lot:'farm', desc:'畑が近い広い古民家（畑3マスつき）', field:9},
-  {id:'cottage', n:'海辺のコテージ', p:12000000, kind:'cottage', room:[10,8], lot:'beach', desc:'海と釣り場がすぐそば'},
+  {id:'cottage', n:'海辺のコテージ', p:30600, kind:'cottage', room:[10,8], lot:'beach', desc:'海と釣り場がすぐそば'},
   {id:'mansion_2ldk', n:'グランシティ（2LDK）', p:46900, rent:480, kind:'mansion', room:[11,9], lot:'down', desc:'都心のマンション'},
   {id:'house', n:'一戸建て（4LDK）', p:62500, kind:'house', room:[14,11], lot:'res', desc:'庭つきの一戸建て'},
-  {id:'tower', n:'スカイタワー最上階', p:4800000, kind:'tower', room:[16,12], lot:'down', desc:'都心の夜景が見えるタワーマンション'},
+  {id:'tower', n:'スカイタワー最上階', p:150000, kind:'tower', room:[16,12], lot:'down', desc:'都心の夜景が見えるタワーマンション'},
   {id:'villa', n:'丘の上の大豪邸', p:306000, kind:'villa', room:[22,16], lot:'res', desc:'プールつきの大豪邸'},
 ];
 
