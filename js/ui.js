@@ -11,7 +11,7 @@ import * as SV from './save.js';
 import * as AU from './audio.js';
 import { templatesOf } from './houselayout.js';
 
-export const APP_VERSION = '3.4.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.4.1';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
