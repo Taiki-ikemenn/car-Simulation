@@ -4,6 +4,7 @@ import * as TW from './town.js';
 import * as NT from './nature.js';
 import * as D from './drive.js';
 import * as H from './hobby.js';
+import * as MY from './mystery.js';
 import * as THREE from 'three';
 import * as G from './worldgen.js';
 import * as W from './worldrender.js';
@@ -200,6 +201,11 @@ async function startGame(state) {
     natureInited = true; NT.initNature(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
     D.initDrive(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n), refresh: (uid) => { const v = vehicles.get(uid); if (v) D.applyCustom(v.model, v.data); } });
     H.initHobby(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
+    MY.initMystery(scene, { notify: (t, k, ic) => UI.toast(t, k, ic), sfx: (n) => AU.sfx(n) });
+    MY.setHooks({ teleport: (x, z, h, after) => fadeRun(() => { api.teleport(x, z); P.h = h; player.position.set(P.x, 0, P.z); player.rotation.y = h; after && after(); }), onFind: (s) => UI.showSecret(s) });
+    MY.setDialogs({ pray: (r) => UI.showPray(r), cave: (k) => UI.showCave(k), hut: (first) => UI.showHut(first) });
+    MY.setDug((m) => UI.showTreasure(m));
+    SV.setProfileExtra((st) => MY.profileExtra(st));
     D.setBoard(boardRide); D.setOnFinish(r => UI.showTAResult(r)); D.setOnStamp((s, isNew, n) => UI.showStamp(s, isNew, n));
   }
   setTimeout(() => { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }, 3200);
@@ -419,7 +425,22 @@ function enterHome(id, silent) {
   if (!silent) { AU.sfx('door'); UI.toast(`${h.n} に入りました`, 'good', 'house'); }
   document.getElementById('minimap').classList.add('hidden');
 }
+function visitFriend(prof) {
+  let items = []; try { items = JSON.parse(prof.house || '[]').map(([id, x, z, r]) => ({ id, x, z, r })); } catch {}
+  const h = GM.houseDef(prof.homeId); if (!h || h.kind === 'tent') { UI.toast(`${prof.name}さんはまだテントぐらしです`, '', 'tent'); return; }
+  if (curVeh) exitCar();
+  fade(() => {
+    visit.back = { x: P.x, z: P.z }; visit.name = prof.name;
+    interior.size = h.room; buildRoom(prof.homeId, h.kind, items, []); interior.items.forEach((it, i) => { it.idx = i; });
+    interior.active = true; interior.visiting = true; sub = 'interior'; interior.scene.add(player);
+    P.ix = interior.door.x + 0.6; P.iz = interior.door.z - 0.6; P.ih = Math.PI; setMainLight(true); hideAllNPC();
+    document.getElementById('minimap').classList.add('hidden');
+    UI.toast(`${prof.name}さんの家（${h.n}）に遊びに来ました。ドアから帰れます`, 'good', 'house'); AU.sfx('door'); GM.emit('visit');
+  });
+}
+const visit = { back: null, name: '' };
 function exitHome() {
+  if (interior.visiting) { interior.visiting = false; interior.active = false; sub = 'walk'; scene.add(player); if (visit.back) { P.x = visit.back.x; P.z = visit.back.z; } document.getElementById('minimap').classList.remove('hidden'); AU.sfx('door'); return; }
   const id = interior.house; const lot = G.HOUSE_LOTS[id];
   saveDevices();
   interior.active = false; sub = 'walk';
@@ -432,7 +453,7 @@ function exitHome() {
   AU.sfx('door');
 }
 function saveDevices() {
-  const id = interior.house; if (!id) return;
+  const id = interior.house; if (!id || interior.visiting) return;
   S.furn[id] = interior.items.map(it => ({ id: it.p.id, x: +it.m.position.x.toFixed(2), z: +it.m.position.z.toFixed(2), r: +(it.m.rotation.y).toFixed(3) }));
   const main = S.dev[id] && S.dev[id].main;
   S.dev[id] = interior.items.map(it => it.state); S.dev[id].main = main;
@@ -519,6 +540,7 @@ function checkCalendar() {
     W.rebuildAll();
   }
 }
+function fadeRun(fn) { return fade(fn); }
 function fade(fn) {
   const f = document.getElementById('fade'); f.classList.add('on');
   setTimeout(() => { fn(); setTimeout(() => f.classList.remove('on'), 250); }, 500);
@@ -779,7 +801,7 @@ function update(dt) {
     updateRemotes(dt);
     ACT.animateField(dt); D.animate(dt);
     const typh = GM.isTyphoon(d);
-    document.getElementById('rain').style.opacity = weather === 'rain' ? (typh ? '1' : '1') : '0';
+    document.getElementById('rain').style.opacity = weather === 'rain' && MY.spot.on !== 'cave' ? '1' : '0';
     document.getElementById('rain').classList.toggle('storm', typh);
     document.getElementById('snow').style.opacity = weather === 'snow' ? '1' : '0';
     NT.updateNature(dt, camera, fx, fz, weather, W.loadedFacilities(), false, (kind, rank, me, prize, npc) => { AU.sfx(rank === 1 ? 'fanfare' : 'coin'); UI.showTourResult(kind, rank, me, prize, npc); });
@@ -837,7 +859,7 @@ function update(dt) {
   frameN += dt;
   if (mode === 'play') updateTown(dt);
   if (interior.active) petInterior();
-  if (frameN > 0.5) { frameN = 0; updateMailFlags(); updateMisHud(); H.tick(); }
+  if (frameN > 0.5) { frameN = 0; updateMailFlags(); updateMisHud(); H.tick(); MY.tick(0.5); if (MY.spot.on && !MY.near(P.x, P.z) && !interior.active) MY.spot.on = null; }
   if (frameN === 0 && !UI.isBlocking() && !paused && sub !== 'interior' && !(curVeh && Math.abs(curVeh.vf) > 3)) {
     if (PR.paperDue()) UI.openPaper();
     else if (S.prog && S.prog.login !== undefined) { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }
@@ -988,6 +1010,7 @@ function updateWalk(dt) {
     P.h += dh * Math.min(1, dt * 10);
     let nx = P.x + Math.sin(ang) * spd * dt, nz = P.z + Math.cos(ang) * spd * dt;
     if (shopRoom.f) { const R = SHOP_ROOM; nx = Math.max(R.x - 6.4, Math.min(R.x + 6.4, nx)); nz = Math.max(R.z - 8.4, Math.min(R.z + 8.6, nz)); if (!shopRoom.hit(nx, nz)) { P.x = nx; P.z = nz; } }
+    else if (MY.inScene()) { const q = MY.clamp(nx, nz), r = collideWalker(q[0], q[1]); P.x = r.x; P.z = r.z; }
     else if (!G.blockedWater(nx, nz) && G.inBounds(nx, nz)) { const r = collideWalker(nx, nz); P.x = r.x; P.z = r.z; }
     // テント・自分の車
     for (const v of vehicles.values()) { if (v.def.type === 'bicycle') continue; const dx = P.x - v.x, dz = P.z - v.z, dd = Math.hypot(dx, dz), rr = v.len * 0.45; if (dd < rr) { P.x = v.x + dx / dd * rr; P.z = v.z + dz / dd * rr; } }
@@ -1068,6 +1091,8 @@ function walkPrompts() {
     else if (P.z > R.z + 7.4) p1 = ['外に出る', () => exitShop()];
     showPrompt(p1 && p1[0], p1 && p1[1]); showPrompt2(null); return;
   }
+  // かくしスポットの中
+  if (MY.inScene()) { const mp = MY.walkPrompt(P.x, P.z); showPrompt(mp && mp[0], mp && mp[1]); showPrompt2(null); return; }
   // 車に乗る
   let nearCar = null, ncd = 4.2;
   for (const v of vehicles.values()) { const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < ncd) { ncd = d; nearCar = v; } }
@@ -1086,7 +1111,7 @@ function walkPrompts() {
     }
   }
   // スタンプ台・のりば
-  if (!p1) { const dp = D.walkPrompt(P.x, P.z) || H.walkPrompt(P.x, P.z, () => UI.openMyShop()); if (dp) p1 = dp; }
+  if (!p1) { const dp = D.walkPrompt(P.x, P.z) || H.walkPrompt(P.x, P.z, () => UI.openMyShop()) || MY.walkPrompt(P.x, P.z); if (dp) p1 = dp; }
   // NPC
   if (!p1) { const ped = nearestPed(P.x, P.z, 2.6); if (ped) p1 = [`${ped.name}（${ped.sp.n}）と話す`, () => UI.talkNPC(ped)]; }
   // 虫
@@ -1170,6 +1195,7 @@ function updateInterior(dt) {
   showPrompt2(p2 && p2[0], p2 && p2[1]);
 }
 function startEdit() {
+  if (interior.visiting) { UI.toast('フレンドの家の家具は動かせません', '', 'house'); return; }
   interior.editing = true; editState = { def: null, sel: null, rot: 0 };
   document.getElementById('editUI').classList.remove('hidden');
   document.getElementById('editName').textContent = 'カタログから家具を選ぶか、近くの家具を動かせます（全部無料）';
@@ -1543,7 +1569,10 @@ function takePhoto() {
   const d = GM.dateOf();
   SV.addPhoto(url, { place: G.areaName(P.x, P.z), date: `${d.mo}/${d.d} ${GM.fmtTime(d.h, d.mi)}` });
   AU.sfx('shutter'); GM.emit('photo');
-  for (const a of NT.photoAnimals(camera)) UI.toast(a.first ? `生きもの図鑑に「${a.n}」が登録された！` : `${a.n}の写真をとった`, a.first ? 'gold' : '', 'paw');
+  const anis = NT.photoAnimals(camera);
+  const od = MY.checkPhoto(camera, { animals: anis.length, landmarks: D.stampSpots, cars: [...vehicles.values()], nearShop: !!nearbyFacility(P.x, P.z, 22) });
+  if (od) setTimeout(() => UI.toast(`写真のおだい「${od.n}」クリア！ 1,500円`, 'gold', 'camera'), 600);
+  for (const a of anis) UI.toast(a.first ? `生きもの図鑑に「${a.n}」が登録された！` : `${a.n}の写真をとった`, a.first ? 'gold' : '', 'paw');
   const f = document.getElementById('flash'); f.style.opacity = 0.9; setTimeout(() => f.style.opacity = 0, 80);
   return url;
 }
@@ -1624,6 +1653,7 @@ const api = {
   rebuildField: () => ACT.rebuildField(), plant: (tt, seed) => ACT.plant(tt, seed), chooseSeed: (tt) => UI.chooseSeed(tt),
   useDevice, saveDevices, applyState,
   setPaused: (p) => { paused = p; },
+  visitFriend: (p) => visitFriend(p),
   teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); P.x = x; P.z = z; hideAllNPC(); },
   rebuildWorld: () => W.rebuildAll(),
   summonCar: startSummon, resetCar, flashCar, reload: reloadGame, checkUpdate,

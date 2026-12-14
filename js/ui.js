@@ -15,8 +15,9 @@ import * as TW from './town.js';
 import * as NT from './nature.js';
 import * as D from './drive.js';
 import * as H from './hobby.js';
+import * as MY from './mystery.js';
 
-export const APP_VERSION = '3.9.1';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.10.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -246,7 +247,7 @@ const APPS = [
   ['money', '家計簿', 'wallet', '#2aa85a'], ['book', '図鑑', 'book', '#8a5a4a'], ['taxi', 'タクシー', 'nav', '#d8b020'], ['weather', '天気', 'sun', '#3ab0f0'],
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
   ['goals', '目標', 'target', '#e8a020'], ['town', 'まちの人', 'users', '#e84a8a'], ['pet', 'ペット', 'paw', '#d89050'], ['paper', '新聞', 'news', '#7a7064'], ['music', '音楽', 'music', '#e8476a'], ['minigame', 'おこづかいゲーム', 'gamepad', '#7a5ad8'], ['points', 'あるいてポイント', 'walk', '#2fbf7a'], ['calc', '電卓', 'grid', '#5a6a7a'], ['timer', 'タイマー', 'hourglass', '#d8a020'], ['flash', 'ライト', 'bulb', '#e8c020'],
-  ['bank', '銀行', 'bank', '#2a7a5a'], ['fuku', 'ふくびき', 'ticket', '#e8a020'], ['hobby', 'しゅみ', 'palette', '#d84a8a'], ['myshop', 'マイショップ', 'store', '#e8402a'],
+  ['minna', 'なぞとみんな', 'search', '#5a4ad8'], ['bank', '銀行', 'bank', '#2a7a5a'], ['fuku', 'ふくびき', 'ticket', '#e8a020'], ['hobby', 'しゅみ', 'palette', '#d84a8a'], ['myshop', 'マイショップ', 'store', '#e8402a'],
   ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
   ['title', 'タイトルへ', 'title', '#c84a4a'],
 ];
@@ -276,7 +277,7 @@ const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
   settings: openSettings, nav: openNav, car: openCarApp, online: openOnline,
-  ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
+  minna: () => openMinna(), ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
   goals: () => openGoals(), town: () => openTown(), pet: openPet, paper: openPaper, music: openMusic, minigame: openMiniGames, points: openPoints, calc: openCalc, timer: openTimer, flash: openFlashlight,
 };
 
@@ -644,9 +645,10 @@ function openFriends() {
     if (!S.friends.length) { b.innerHTML = `<div class="empty">${icon('users', 40)}まだフレンドがいません<div class="note">「追加」タブでフレンドコードを入れてね。あなたのコード：<b>${code}</b></div></div>`; return; }
     b.innerHTML = `<div class="empty">${icon('users', 30)}読みこみ中…</div>`;
     SV.getProfiles(S.friends.map(f => f.uid)).then(ps => {
-      b.innerHTML = `<div class="list">${S.friends.map(fr => { const p = ps.find(x => x.uid === fr.uid) || {}; return `<div class="li">${icon('user', 26)}<div class="grow"><b>${esc(p.name || fr.name)}</b><small>${p.days ? p.days + '日目' : ''}　${esc(p.car || '車なし')}　${esc(p.home || '')}　${p.money != null ? yen(p.money) : ''}</small>${p.status ? `<small>「${esc(p.status)}」</small>` : ''}</div><button class="btn small" data-m="${fr.uid}">${icon('chat', 16)}</button><button class="btn small danger" data-d="${fr.uid}">${icon('trash', 16)}</button></div>`; }).join('')}</div>`;
+      b.innerHTML = `<div class="list">${S.friends.map(fr => { const p = ps.find(x => x.uid === fr.uid) || {}; return `<div class="li">${icon('user', 26)}<div class="grow"><b>${esc(p.name || fr.name)}</b><small>${p.days ? p.days + '日目' : ''}　${esc(p.car || '車なし')}　${esc(p.home || '')}　${p.money != null ? yen(p.money) : ''}</small>${p.status ? `<small>「${esc(p.status)}」</small>` : ''}</div>${p.homeId && p.homeId !== 'tent' ? `<button class="btn small primary" data-vis="${fr.uid}">${icon('house', 16)} 家へ</button>` : ''}<button class="btn small" data-m="${fr.uid}">${icon('chat', 16)}</button><button class="btn small danger" data-d="${fr.uid}">${icon('trash', 16)}</button></div>`; }).join('')}</div>`;
       bind(b, '[data-m]', (el) => { const text = prompt('メッセージ（120文字まで）'); if (text) SV.sendMail(el.dataset.m, text).then(() => toast('送りました', 'good', 'chat')).catch(e => toast(e.message, 'bad', 'warn')); });
       bind(b, '[data-d]', (el) => { S.friends = S.friends.filter(f => f.uid !== el.dataset.d); re(); });
+      bind(b, '[data-vis]', (el) => { const p = ps.find(x => x.uid === el.dataset.vis); if (p) { closeAll(); api.visitFriend(p); } });
     });
   } });
 }
@@ -800,6 +802,7 @@ function openBag() {
       if (it.cat === 'forage' && it.eat) acts = `<button class="btn small primary" data-eat="${id}">食べる</button>`;
       if (id === 'toolkit') acts = `<button class="btn small primary" data-kit="1">車をなおす</button>`;
       if (id === 'origami') acts = `<button class="btn small primary" data-ori="1">折る</button>`;
+      else if (id === 'treasure_map') acts = `<button class="btn small primary" data-tmap="1">見る</button>`;
       else if (['novel', 'magazine', 'game_console'].includes(id)) acts = `<button class="btn small primary" data-fun="${id}">使う</button>`;
       acts += `<button class="btn small" data-hold="${id}" data-side="R">右手</button><button class="btn small" data-hold="${id}" data-side="L">左手</button>`;
       const held = [hands.R === id ? '右手' : '', hands.L === id ? '左手' : ''].filter(Boolean).join('・');
@@ -809,6 +812,7 @@ function openBag() {
       if (!stove) return toast('家のコンロか、テントのバーナーで焼けます（家の中で使ってね）', 'bad', 'flame');
       const r = GM.grillEat(el.dataset.grill); if (!r) return; AU.sfx('eat'); api.fastForward(10); api.attachHands(); toast(`${r.n} を焼いて食べました。おいしい！（おなか +${r.eat}）`, 'gold', 'flame'); re(); });
     bind(b, '[data-tent]', () => { const l = G.HOUSE_LOTS.tent; api.setNav(l.doorX, l.doorZ, 'テント'); closePanel(); toast('テントへの道を案内します', 'good', 'tent'); });
+    bind(b, '[data-tmap]', () => openTreasureMap());
     bind(b, '[data-eat]', (el) => { const it = GM.eat(el.dataset.eat); if (it) { AU.sfx('eat'); toast(`${it.n} を食べました`, 'good', 'food'); } api.attachHands(); re(); });
     bind(b, '[data-kit]', () => { const v = nearCar(10); if (!v) return toast('近くに車がありません', 'bad', 'car'); v.data.cond = Math.min(100, (v.data.cond ?? 100) + 20); GM.take('toolkit'); toast('車を少しなおしました', 'good', 'wrench'); re(); });
     bind(b, '[data-fun]', (el) => { if (el.dataset.fun === 'game_console' && api.sub !== 'interior') return toast('ゲーム機は家の中で遊べます', '', 'gamepad'); api.fastForward(60); S.stats.mood = Math.min(100, S.stats.mood + (el.dataset.fun === 'game_console' ? 18 : 10)); if (el.dataset.fun !== 'game_console') GM.take(el.dataset.fun); toast('楽しい時間をすごした', 'good', 'smile'); re(); });
@@ -1291,6 +1295,7 @@ export function openPaper() {
         ${GM.isTyphoon(d) ? `<section><h3>${icon('warn', 18)} 台風が来ています</h3><p>今日は台風で、強い雨と風です。外に出るときは気をつけて。</p></section>` : ''}
         ${NT.weeklySales().length ? `<section><h3>${icon('tag', 18)} 今週のセール</h3><ul>${NT.weeklySales().map(o => `<li>${esc(CHAINS[o.id].n)}：${Math.round((1 - o.off) * 100)}%オフ</li>`).join('')}</ul></section>` : ''}
         ${NT.tourToday(d) ? `<section><h3>${icon('trophy', 18)} 今日は${NT.TOUR_NAMES[NT.tourToday(d)]}</h3><p>9時から16時まで。${NT.tourToday(d) === 'fish' ? 'いちばん大きい魚' : 'つかまえた虫の数'}で勝負！ 優勝は1万円。</p></section>` : ''}
+        ${MY.rumor(d.day) ? `<section><h3>${icon('search', 18)} まちのうわさ</h3><p>${esc(MY.rumor(d.day))}</p></section>` : ''}
         <section><h3>${icon('moon', 18)} 今夜の月</h3><p>${NT.moonName(d.day)}。${NT.isFullMoon(d) ? '満月の夜は、めずらしい魚や虫が出るといわれています。' : ''}</p></section>
         <section><h3>${icon('fish', 18)} つり情報</h3><p>今日は「${esc(N.fish.n)}」がよくつれているらしい。</p></section>
         <section><h3>${icon('chat', 18)} まちのうわさ</h3><ul>${N.rumors.map(r => `<li>${esc(r)}</li>`).join('')}</ul></section>
@@ -1498,6 +1503,76 @@ export function openMyShop(remote) {
       const put = (id, n) => { const r = H.stock(id, n, H.baseValue(id)); if (r === 'full') return toast('たながいっぱいです', 'bad', 'warn'); if (r) { AU.sfx('buy'); toast(`${ITEMS[id].n} をならべました`, 'good', 'store'); } re(); };
       bind(b, '[data-a1]', (el) => put(el.dataset.a1, 1));
       bind(b, '[data-aa]', (el) => put(el.dataset.aa, S.inv[el.dataset.aa]));
+    }
+  } });
+}
+
+// ---------- なぞとみんな ----------
+export function showSecret(s) { AU.sfx('fanfare'); dialog('かくしスポット発見！', `「${s.n}」を見つけた！\nごほうび ${yen(s.id === 'cave' ? 3000 : 5000)}`, [['やったね', null]]); }
+export function showPray(r) {
+  if (r.again) return dialog('山の上の神社', '今日はもうお参りしたよ。またあした来てね', [['とじる', null]]);
+  const msg = { 大吉: 'すごい！ いいことがいっぱいありそう。ふくびき券を1まいもらった', 中吉: 'いい1日になりそう', 小吉: 'ちいさな幸せが見つかるかも', 吉: 'おだやかな1日になりそう', 末吉: 'あとからいいことがあるかも', 凶: 'きょうは気をつけてね。でも気分はすっきり！' }[r.kuji];
+  dialog('おみくじ', `${r.kuji}\n${msg}\n（お参りして気分が上がった）`, [['ありがとう', null]]);
+}
+export function showCave(k) {
+  if (k === 'chest') dialog('宝箱', `宝箱の中には ${yen(20000)} と光る石が2こ入っていた！`, [['やったね', null]]);
+  else if (k === 'crys') toast('光る石をひろった（売ると1,500円）', 'good', 'sparkle');
+  else toast('宝箱はもうからっぽ', '', 'box');
+}
+export function showHut(first) {
+  dialog('森のひみつの家', first ? 'コンコン…「おや、よくここを見つけたね。ごほうびに、これをあげよう」\nなぞの住人から宝の地図と5,000円をもらった！' : 'だれもいないみたい…。テーブルの上に「また来てね」と書いたメモがある', [['とじる', null]]);
+}
+export function showTreasure(m) { if (m == null) return; dialog('宝物を見つけた！', `ほってみると、宝箱が出てきた！ ${yen(m)}${S.inv.crystal ? '' : ''}`, [['やったね', null]]); }
+function openTreasureMap() {
+  const t = MY.treasure();
+  if (!t.active) return toast('この地図の宝物は、もうほり出したみたい', '', 'map');
+  openPanel({ title: '宝の地図', icon: 'map', color: '#a8783a', render(b) {
+    b.innerHTML = `<canvas id="tmCv" width="560" height="380" class="tmCv"></canvas><div class="note">${icon('info', 16)} ${esc(t.isl || '')}のどこか。×じるしの場所に行くと「ほる」ボタンが出ます</div>`;
+    const cv = $('tmCv'), g = cv.getContext('2d');
+    drawMap(g, t.x + (((t.x * 7) % 90) - 45), t.z + (((t.z * 3) % 70) - 35), 0.55, 560, 380, 0, { labels: false });
+    g.fillStyle = 'rgba(200,160,90,0.45)'; g.fillRect(0, 0, 560, 380);
+    const ox = 280 - (((t.x * 7) % 90) - 45) * 0.55, oy = 190 - (((t.z * 3) % 70) - 35) * 0.55;
+    g.strokeStyle = '#c82a1a'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(ox - 14, oy - 14); g.lineTo(ox + 14, oy + 14); g.moveTo(ox + 14, oy - 14); g.lineTo(ox - 14, oy + 14); g.stroke();
+  } });
+}
+function rankTable(list, val, me) { return list.length ? `<div class="list">${list.map((p, i) => `<div class="li ${p.uid === me ? 'meRow' : ''}"><b class="rk">${i + 1}</b><div class="grow"><b>${esc(p.name || '？')}</b></div><b>${val(p)}</b></div>`).join('')}</div>` : `<div class="empty">${icon('trophy', 30)}まだだれもいません</div>`; }
+function openMinna(tab) {
+  openPanel({ title: 'なぞとみんな', icon: 'search', color: '#5a4ad8', tabs: [['odai', 'おだい', 'camera'], ['secret', 'かくし', 'search'], ['coop', '協力', 'users'], ['rank', 'ランキング', 'trophy'], ['contest', '家コンテスト', 'house']], tab, render(b, t, re) {
+    if (t === 'odai') {
+      const o = MY.odaiToday(), done = MY.odaiDone();
+      b.innerHTML = `<div class="bankCard"><small>今日の写真のおだい</small><b>${esc(o.n)}</b><small>${esc(o.hint)}　・　ごほうび ${yen(1500)}</small></div>${done ? `<div class="note">${icon('check', 16)} 今日のおだいはクリアしました！ あしたも新しいおだいが出ます</div>` : `<div class="note">${icon('info', 16)} カメラアプリで写真をとると、おだいに合っているか自動でチェックします</div><button class="btn big primary" id="odCam" style="width:100%;margin-top:8px">${icon('camera', 18)} カメラをひらく</button>`}`;
+      if ($('odCam')) $('odCam').onclick = () => { closeAll(); openApp('camera'); };
+    } else if (t === 'secret') {
+      const f = MY.found(), tr = MY.treasure();
+      b.innerHTML = MY.SPOTS.map(s => `<div class="li">${icon(f[s.id] ? 'sparkle' : 'help', 26)}<div class="grow"><b>${f[s.id] ? esc(s.n) : '？？？'}</b><small>${f[s.id] ? `${esc(s.isl)}　${f[s.id]}日目に発見` : 'うわさ：' + esc(s.rumor)}</small></div>${f[s.id] && MY.entrances[s.id] ? `<button class="btn" data-sn="${s.id}">${icon('nav', 14)}</button>` : ''}</div>`).join('')
+        + `<div class="sec">${icon('map', 16)} 宝の地図</div><div class="note">${tr.active ? `宝の地図を持っています（${esc(tr.isl || '')}）。もちものから「見る」で場所をたしかめよう` : '5日に1回くらい、ポストに宝の地図がとどきます'}　・　これまでに見つけた宝物 ${tr.n || 0}こ</div>`
+        + (tr.active ? `<button class="btn big primary" id="tmOpen" style="width:100%">${icon('map', 18)} 宝の地図を見る</button>` : '');
+      bind(b, '[data-sn]', (el) => { const e = MY.entrances[el.dataset.sn]; api.setNav(e.x, e.z, MY.SPOTS.find(s => s.id === el.dataset.sn).n); closeAll(); });
+      if ($('tmOpen')) $('tmOpen').onclick = () => openTreasureMap();
+    } else if (t === 'coop') {
+      const c = MY.coop(), m = MY.coopNow(), wk = MY.weekOf();
+      b.innerHTML = `<div class="empty">${icon('users', 30)}読みこみ中…</div>`;
+      const show = (ps) => {
+        const rows = [{ name: 'あなた', n: c.n }, ...ps.filter(p => p.cw === wk).map(p => ({ name: p.name, n: p.cn || 0 }))], tot = rows.reduce((a, r) => a + r.n, 0);
+        b.innerHTML = `<div class="bankCard"><small>今週の協力ミッション</small><b>${esc(m.n)}</b><div class="prog" style="width:100%"><i style="width:${Math.min(100, tot / m.goal * 100)}%"></i></div><small>みんなで ${tot} / ${m.goal}${m.unit}　・　達成すると ${yen(8000)}</small></div>`
+          + `<div class="list">${rows.map(r => `<div class="li">${icon('user', 22)}<div class="grow"><b>${esc(r.name)}</b></div><b>${r.n}${m.unit}</b></div>`).join('')}</div>`
+          + (c.claimed ? `<div class="note">${icon('check', 16)} 今週のごほうびはもらいました</div>` : tot >= m.goal && rows.length > 1 ? `<button class="btn big primary" id="cpGet" style="width:100%">${icon('gift', 18)} ごほうびをもらう</button>` : `<div class="note">${icon('info', 16)} フレンドといっしょに目標をめざそう。フレンドの記録は、セーブ（クラウド）のときに反映されます${S.friends.length ? '' : '。まずはフレンドを追加してね'}</div>`);
+        if ($('cpGet')) $('cpGet').onclick = () => { c.claimed = true; GM.addMoney(8000, '協力ミッション'); GM.emit('coop'); AU.sfx('fanfare'); toast('協力ミッション達成！', 'gold', 'users'); re(); };
+      };
+      if (!S.friends.length || !SV.cloud.user) show([]); else SV.getProfiles(S.friends.map(f => f.uid)).then(show).catch(() => show([]));
+    } else if (t === 'rank') {
+      const kinds = [['lvl', 'レベル', 'desc', p => 'Lv.' + (p.lvl || 1)], ['money', 'お金', 'desc', p => yen(p.money || 0)], ['dex', '図鑑', 'desc', p => (p.dex || 0) + '種'], ['ta_camp', 'タイムアタック', 'asc', p => D.fmtTime(p.ta_camp)], ['hs', '家の点数', 'desc', p => (p.hs || 0) + '点']];
+      const cur = openMinna._rk || 'lvl', k = kinds.find(x => x[0] === cur);
+      b.innerHTML = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${kinds.map(x => `<button class="tab ${x[0] === cur ? 'on' : ''}" data-rk="${x[0]}">${x[1]}</button>`).join('')}</div><div id="rkBody"><div class="empty">${icon('trophy', 30)}読みこみ中…</div></div><div class="note">${icon('info', 16)} 全国のプレイヤーの上位20人です（たいアカウントでセーブすると、あなたも入ります）</div>`;
+      bind(b, '[data-rk]', (el) => { openMinna._rk = el.dataset.rk; re(); });
+      SV.topProfiles(k[0], k[2]).then(list => { if ($('rkBody')) $('rkBody').innerHTML = rankTable(list, k[3], SV.myUid()); }).catch(e => { if ($('rkBody')) $('rkBody').innerHTML = `<div class="empty">${icon('warn', 30)}${esc(e.message)}</div>`; });
+    } else {
+      const hs = MY.houseScore(), c = MY.contest(), wk = MY.weekOf();
+      b.innerHTML = `<div class="bankCard"><small>あなたの家（${esc(GM.houseDef(S.home)?.n || '')}）の点数</small><b>${hs.total}点</b><small>金賞 85点〜（${yen(20000)}）・銀賞 65点〜（${yen(8000)}）・銅賞 45点〜（${yen(3000)}）</small></div>`
+        + (hs.parts ? Object.entries(hs.parts).map(([k, v]) => `<div class="li"><div class="grow"><b>${k}</b></div><b>${Math.round(v)}</b></div>`).join('') : '')
+        + (c.week === wk ? `<div class="note">${icon('check', 16)} 今週は ${c.score}点で「${c.award}」でした。来週また出せます</div>` : `<button class="btn big primary" id="ctGo" style="width:100%;margin-top:8px">${icon('trophy', 18)} 今週のコンテストに出す</button>`)
+        + `<div class="note">${icon('info', 16)} 家具の数・しゅるい・色のくみあわせ・部屋のバランス・家のりっぱさで点数がきまります（1週間に1回）</div>`;
+      if ($('ctGo')) $('ctGo').onclick = () => { if (S.home === 'tent') return toast('テントではコンテストに出られません。家を買おう', '', 'tent'); const r = MY.enterContest(); if (r) { AU.sfx('fanfare'); dialog('家コンテストの結果', `${r.sc}点で「${r.award[0]}」！ ごほうび ${yen(r.award[1])}`, [['やったね', null]]); } re(); };
     }
   } });
 }

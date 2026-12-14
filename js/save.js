@@ -81,6 +81,14 @@ export function loadLocal() {
   try { const s = localStorage.getItem(LOCAL_KEY); return s ? JSON.parse(s) : null; } catch { return null; }
 }
 export function clearLocal() { try { localStorage.removeItem(LOCAL_KEY); } catch {} }
+let profileExtra = () => ({});
+export function setProfileExtra(fn) { profileExtra = fn; }
+export async function topProfiles(field, dir = 'desc', n = 20) {
+  if (!cloud.db) throw new Error('ランキングを見るには、たいアカウントでログインしてください');
+  const q = F.query(F.collection(cloud.db, 'carsim_profiles'), F.orderBy(field, dir), F.limit(n));
+  const r = await F.getDocs(q); return r.docs.map(d => ({ uid: d.id, ...d.data() }));
+}
+export function myUid() { return cloud.user ? cloud.user.uid : null; }
 export async function saveCloud(data, force = false) {
   if (!cloud.user || !cloud.db) return { ok: false, reason: 'ログインしていません' };
   const now = Date.now();
@@ -92,7 +100,7 @@ export async function saveCloud(data, force = false) {
     // フレンド用の公開プロフィール（小さいデータ）
     await F.setDoc(F.doc(cloud.db, 'carsim_profiles', cloud.user.uid), {
       name: data.profileName || cloud.name, code: friendCode(cloud.user.uid), money: Math.round(data.money), car: data.carName || '', home: data.homeName || '',
-      days: data.day || 1, mood: Math.round(data.stats ? data.stats.mood : 50), status: data.status || '', updatedAt: F.serverTimestamp(),
+      days: data.day || 1, mood: Math.round(data.stats ? data.stats.mood : 50), status: data.status || '', updatedAt: F.serverTimestamp(), ...(() => { try { return profileExtra(data); } catch { return {}; } })(),
     });
     cloud.lastCloud = now; cloud.dirty = false; cloud.writes += 2;
     return { ok: true };
