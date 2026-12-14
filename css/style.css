@@ -506,3 +506,6 @@ body.seccam #taHud { display: none !important; }
 .potStem { width: 5px; background: #3a9a4a; border-radius: 3px; }
 .potLeaf { position: absolute; bottom: 44px; left: 37px; width: 16px; height: 9px; background: #4ac05a; border-radius: 0 10px 0 10px; }
 .potFl { width: 34px; height: 34px; border-radius: 50%; box-shadow: 0 0 0 5px rgba(255,255,255,.25); }
+.blinks #bkA.on { background: #2a6ad8; color: #fff; border-color: #6aa8ff; }
+.blinks #bkA.dim { opacity: .35; }
+.cruise-tag.auto-tag { background: #2a6ad8; }

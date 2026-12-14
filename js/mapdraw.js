@@ -47,11 +47,6 @@ export function drawMap(ctx, cx, cz, scale, w, h, rot = 0, o = {}) {
       ctx.stroke();
     }
   }
-  // ルート
-  if (o.route && o.route.length > 1) {
-    ctx.strokeStyle = '#2a8aff'; ctx.lineWidth = Math.max(5, 4 / scale); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(o.route[0][0], o.route[0][1]); for (const p of o.route) ctx.lineTo(p[0], p[1]); ctx.stroke();
-  }
   // 施設
   if (o.facilities && scale > 0.035) {
     const r = Math.max(3, 4.5 / scale) * (scale > 0.25 ? 1.2 : 1);
@@ -79,6 +74,12 @@ export function drawMap(ctx, cx, cz, scale, w, h, rot = 0, o = {}) {
   ctx.lineCap = 'round';
   for (const [w, c] of [[Math.max(22, 6 / scale), '#0f5a32'], [Math.max(14, 3.6 / scale), '#2fbf7a']]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); for (const r of G.HW_RUNS) { if (r.vert) { ctx.moveTo(r.c, r.a); ctx.lineTo(r.c, r.b); } else { ctx.moveTo(r.a, r.c); ctx.lineTo(r.b, r.c); } } ctx.stroke(); }
   ctx.fillStyle = '#fff'; for (const ic of G.HW_ICS) { ctx.beginPath(); ctx.arc(ic.x, ic.z, Math.max(12, 4 / scale), 0, Math.PI * 2); ctx.fill(); }
+  // ルート
+  if (o.route && o.route.length > 1) {
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(9, 7 / scale); ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(o.route[0][0], o.route[0][1]); for (const p of o.route) ctx.lineTo(p[0], p[1]); ctx.stroke();
+    ctx.strokeStyle = '#2a8aff'; ctx.lineWidth = Math.max(5, 4 / scale); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(o.route[0][0], o.route[0][1]); for (const p of o.route) ctx.lineTo(p[0], p[1]); ctx.stroke();
+  }
   for (const m of o.marks || []) mark(...m);
   ctx.restore();
 }
@@ -117,20 +118,44 @@ export function findRoute(sx, sz, tx, tz) {
   const path = []; let k = tk;
   while (k !== undefined) { path.push([L(k % W), L(Math.floor(k / W))]); if (k === sk) break; k = came.get(k); }
   path.reverse();
+  // スタートやゴールが最初・最後の区間の途中にあるときは、うしろの交差点にもどらない
+  const between = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz; if (!L2) return false; const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / L2; if (t <= 0 || t >= 1) return false; const px = a[0] + dx * t, pz = a[1] + dz * t; return Math.hypot(p[0] - px, p[1] - pz) < 30; };
+  if (path.length >= 2 && between([sx, sz], path[0], path[1])) path.shift();
+  if (path.length >= 2 && between([tx, tz], path[path.length - 2], path[path.length - 1])) path.pop();
   path.unshift([sx, sz]); path.push([tx, tz]);
   return path;
 }
 export function routeLength(r) { let d = 0; for (let i = 1; i < r.length; i++) d += Math.hypot(r[i][0] - r[i - 1][0], r[i][1] - r[i - 1][1]); return d; }
 // ルート上の次の曲がり角の案内
-export function nextTurn(r, x, z, h) {
-  if (!r || r.length < 3) return null;
-  let bi = 0, bd = 1e9;
-  for (let i = 0; i < r.length; i++) { const d = Math.hypot(r[i][0] - x, r[i][1] - z); if (d < bd) { bd = d; bi = i; } }
-  for (let i = Math.max(1, bi); i < r.length - 1; i++) {
-    const a = r[i - 1], b = r[i], c = r[i + 1];
-    const d1 = [b[0] - a[0], b[1] - a[1]], d2 = [c[0] - b[0], c[1] - b[1]];
-    const cr = d1[0] * d2[1] - d1[1] * d2[0];
-    if (Math.abs(cr) > 1) { const dist = Math.hypot(b[0] - x, b[1] - z); if (dist < 8 && i === bi) continue; return { dir: cr > 0 ? '右' : '左', dist, off: bd }; }
+export function remainOf(r, x, z) {
+  if (!r || r.length < 2) return 0;
+  let bs = 0, bd = 1e9, bt = 0;
+  for (let i = 0; i < r.length - 1; i++) { const ax = r[i][0], az = r[i][1], dx = r[i + 1][0] - ax, dz = r[i + 1][1] - az, L2 = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); const d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < bd - 0.01) { bd = d; bs = i; bt = t; } }
+  let s = Math.hypot(r[bs + 1][0] - r[bs][0], r[bs + 1][1] - r[bs][1]) * (1 - bt);
+  for (let i = bs + 1; i < r.length - 1; i++) s += Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]);
+  return s;
+}
+export function nextTurn(r, x, z) {
+  if (!r || r.length < 2) return null;
+  // いちばん近い区間に投影して、そこから先を見る（通りすぎた曲がり角は無視）
+  let bs = 0, bd = 1e9, bt = 0;
+  for (let i = 0; i < r.length - 1; i++) {
+    const ax = r[i][0], az = r[i][1], dx = r[i + 1][0] - ax, dz = r[i + 1][1] - az, L2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(x - px, z - pz);
+    if (d < bd - 0.01) { bd = d; bs = i; bt = t; }
   }
-  return { dir: 'まっすぐ', dist: Math.hypot(r[r.length - 1][0] - x, r[r.length - 1][1] - z), off: bd };
+  const segLen = (i) => Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]);
+  let dist = segLen(bs) * (1 - bt);
+  for (let i = bs + 1; i < r.length - 1; i++) {
+    const a = r[i - 1], b = r[i], c = r[i + 1];
+    const d1x = b[0] - a[0], d1z = b[1] - a[1], d2x = c[0] - b[0], d2z = c[1] - b[1];
+    const l1 = Math.hypot(d1x, d1z), l2 = Math.hypot(d2x, d2z);
+    if (l1 > 0.5 && l2 > 0.5) {
+      const sn = (d1x * d2z - d1z * d2x) / (l1 * l2), cs = (d1x * d2x + d1z * d2z) / (l1 * l2);
+      if (cs < -0.7) return { dir: 'Uターン', dist, off: bd };
+      if (Math.abs(sn) > 0.42) return { dir: sn > 0 ? '右' : '左', dist, off: bd };
+    }
+    dist += segLen(i);
+  }
+  return { dir: 'まっすぐ', dist: dist, off: bd };
 }

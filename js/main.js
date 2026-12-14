@@ -17,7 +17,7 @@ import { input, initInput, pollInput, consume, resetInputFrame, setSensitivity }
 import { interior, initInterior, buildRoom, animateInterior, nearestInteract, roomCollide, applyState, setGhost, addItem, removeItem, setMainLight } from './interior.js';
 import { FURN_BY_ID, POWER } from './furniture.js';
 import * as ACT from './activities.js';
-import { drawMap, findRoute, nextTurn, routeLength } from './mapdraw.js';
+import { drawMap, findRoute, nextTurn, routeLength, remainOf } from './mapdraw.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
 import * as UI from './ui.js';
@@ -333,7 +333,7 @@ function payToll(v, ic) {
   if (nav.hw) { const f = nav.hw.final; nav.hw = null; nav.route = findRoute(v.x, v.z, f[0], f[1]); }
 }
 function exitCar() {
-  if (curVeh) curVeh.cruise = 0;
+  if (curVeh) { curVeh.cruise = 0; curVeh.auto = null; }
   if (curVeh && (curVeh.y || 0) > 0.5) { UI.toast('高速道路の上では降りられません。ICでおりてね', 'bad', 'route'); return; }
   const v = curVeh; if (!v) return;
   if (v.speedKmh > 8) { UI.toast('止まってから降りよう', 'bad', 'warn'); return; }
@@ -583,11 +583,107 @@ function setNav(x, z, label = '目的地', useHw) {
   if (useHw === undefined) useHw = !!S.settings.navHighway;
   const e = G.nearestIC(from[0], from[1]), xx = G.nearestIC(x, z);
   if (useHw && e && xx && e !== xx && Math.hypot(x - from[0], z - from[1]) > 2000 && G.hwPath(e, xx)) {
-    nav.hw = { exit: xx, final: [x, z] };
+    nav.hw = { entry: e, entryPt: rampPt(e, 'in', [xx.x - e.x, xx.z - e.z]), exit: xx, final: [x, z] };
     if (curVeh && curVeh.lvl === 'h') nav.route = G.hwPath(G.nearestIC(curVeh.x, curVeh.z), xx) || [[curVeh.x, curVeh.z], [xx.x, xx.z]];
-    else { nav.route = findRoute(from[0], from[1], e.x, e.z); UI.toast(`高速道路をつかうルート：${e.n} → ${xx.n}`, '', 'route'); }
+    else { const ep = nav.hw.entryPt || [e.x, e.z]; nav.route = findRoute(from[0], from[1], ep[0], ep[1]); UI.toast(`高速道路をつかうルート：${e.n} → ${xx.n}`, '', 'route'); }
   } else nav.route = findRoute(from[0], from[1], x, z);
   beam.visible = true; beam.position.set(x, 80, z);
+}
+// ---------- 自動運転（ナビの目的地まで、ふつうの道路だけを走る） ----------
+function lanePath(r) {
+  // 道路の中心線を左側通行の車線にずらす
+  const out = [];
+  for (let i = 0; i < r.length; i++) {
+    const a = r[Math.max(0, i - 1)], b = r[i], c = r[Math.min(r.length - 1, i + 1)];
+    let nx = 0, nz = 0;
+    for (const [p, q] of [[a, b], [b, c]]) { const dx = q[0] - p[0], dz = q[1] - p[1], L = Math.hypot(dx, dz); if (L > 0.5) { nx += dz / L; nz += -dx / L; } }
+    const L = Math.hypot(nx, nz) || 1, k = G.roadAt(b[0], b[1]) || 1, off = G.ROAD_HALF[k] * 0.34;
+    out.push([b[0] + nx / L * off, b[1] + nz / L * off]);
+  }
+  return out;
+}
+function autoRoute(v) {
+  const t = nav.target; const r = findRoute(v.x, v.z, t[0], t[1]); if (!r || r.length < 3) return null;
+  const nodes = r.slice(1, -1);
+  // ゴール：目的地にいちばん近い道路の上の点
+  const last = nodes[nodes.length - 1], N0 = G.HALF, i0 = Math.round((last[0] + N0) / 100), j0 = Math.round((last[1] + N0) / 100);
+  let end = last, bd = Math.hypot(t[0] - last[0], t[1] - last[1]);
+  for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const ok = di ? G.hRoad(j0, Math.min(i0, i0 + di)) : G.vRoad(i0, Math.min(j0, j0 + dj)); if (!ok) continue;
+    const q = [last[0] + di * 100, last[1] + dj * 100], dx = q[0] - last[0], dz = q[1] - last[1];
+    const s = Math.max(0, Math.min(1, ((t[0] - last[0]) * dx + (t[1] - last[1]) * dz) / 10000)), p = [last[0] + dx * s, last[1] + dz * s], d = Math.hypot(t[0] - p[0], t[1] - p[1]);
+    if (d < bd) { bd = d; end = p; }
+  }
+  const path = [[v.x, v.z], ...nodes]; if (end !== last) path.push(end);
+  return lanePath(path);
+}
+function canAuto(v) { return v && v.def.type !== 'bicycle' && !v.data.starter; }
+function toggleAuto(v) {
+  AU.sfx('switch');
+  if (v.auto) { v.auto = null; UI.toast('自動運転を切りました', '', 'nav'); return; }
+  if (!canAuto(v)) { UI.toast(v.def.type === 'bicycle' ? '自転車には自動運転がありません' : 'この車（さいしょの車）には自動運転がついていません。ほかの車なら使えます', '', 'nav'); return; }
+  if (!nav.target) { UI.toast('先にナビで目的地をきめてね（マップで場所をえらぶ）', '', 'nav'); return; }
+  if ((v.y || 0) > 0.5 || v.lvl !== 'g' && v.lvl) { UI.toast('高速道路の上では使えません。ふつうの道路で使ってね', '', 'nav'); return; }
+  if (!G.roadAt(v.x, v.z)) { UI.toast('道路の上で使ってね', '', 'nav'); return; }
+  const p = autoRoute(v); if (!p) { UI.toast('目的地までの道が見つかりません', 'bad', 'nav'); return; }
+  v.auto = { path: p, stuck: 0, re: 0 }; v.cruise = 0;
+  UI.toast(`自動運転スタート：${nav.label}まで（約${(routeLength(p) / 1000).toFixed(1)}km）。ハンドル・アクセル・ブレーキをさわると手動にもどります`, 'good', 'nav');
+}
+function autoDrive(v, dt, inp) {
+  const A = v.auto;
+  if (Math.abs(input.mx) > 0.35 || input.gas > 0.3 || input.brake > 0.3 || input.hand) { v.auto = null; UI.toast('手動運転にもどりました', '', 'nav'); return; }
+  if (!nav.target) { v.auto = null; inp.cruise = 0; return; }
+  const P0 = A.path, end = P0[P0.length - 1];
+  // 目的地に着いた
+  const de = Math.hypot(end[0] - v.x, end[1] - v.z);
+  if (de < 6) { inp.cruise = 0; inp.gas = 0; inp.brake = 1; if (Math.abs(v.vf) < 0.3) { v.auto = null; UI.toast('目的地に着きました（自動運転おわり）', 'gold', 'flag'); AU.sfx('bell'); } return; }
+  // コースからはずれたら引きなおす
+  const tr = nextTurn(P0, v.x, v.z);
+  A.re -= dt; if (tr && tr.off > 14 && A.re <= 0) { A.re = 2; const np = autoRoute(v); if (np) A.path = np; }
+  // 先の点をねらう（ピュアパシュート）
+  const look = 6 + Math.abs(v.vf) * 0.7;
+  let bs = 0, bd = 1e9, bt = 0;
+  for (let i = 0; i < P0.length - 1; i++) { const ax = P0[i][0], az = P0[i][1], dx = P0[i + 1][0] - ax, dz = P0[i + 1][1] - az, L2 = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((v.x - ax) * dx + (v.z - az) * dz) / L2)); const d = Math.hypot(v.x - ax - dx * t, v.z - az - dz * t); if (d < bd) { bd = d; bs = i; bt = t; } }
+  let rem = look, i = bs, px = P0[i][0] + (P0[i + 1][0] - P0[i][0]) * bt, pz = P0[i][1] + (P0[i + 1][1] - P0[i][1]) * bt;
+  while (i < P0.length - 1) { const nx = P0[i + 1][0], nz = P0[i + 1][1], L = Math.hypot(nx - px, nz - pz); if (L >= rem) { px += (nx - px) / L * rem; pz += (nz - pz) / L * rem; break; } rem -= L; px = nx; pz = nz; i++; }
+  let e = Math.atan2(px - v.x, pz - v.z) - v.h; e = Math.atan2(Math.sin(e), Math.cos(e));
+  inp.mx = THREE.MathUtils.clamp(-e * 2.6, -1, 1);
+  // 速さ：道の太さ・曲がり角・ゴール・前の車
+  const k = G.roadAt(v.x, v.z) || 1;
+  let sp = [0, 8.5, 12.5, 16.5][k];
+  if (tr && tr.dir !== 'まっすぐ' && tr.dist < 30) sp = Math.min(sp, 4.2 + tr.dist * 0.12);
+  if (Math.abs(e) > 0.5) sp = Math.min(sp, 4);
+  sp = Math.min(sp, 2 + de * 0.35);
+  const ax = v.x + Math.sin(v.h) * (v.len * 0.5 + 6), az = v.z + Math.cos(v.h) * (v.len * 0.5 + 6);
+  if (trafficCollide(ax, az, 2.2) || trafficCollide(v.x + Math.sin(v.h) * (v.len * 0.5 + 2.5), v.z + Math.cos(v.h) * (v.len * 0.5 + 2.5), 1.6)) sp = 0;
+  inp.gas = 0; inp.brake = 0;
+  if (sp < 0.3) { inp.brake = 0.8; } else { inp.cruise = sp; if (v.vf > sp + 2) inp.brake = Math.min(0.6, (v.vf - sp) * 0.12); }
+  // うごけなくなったら止める
+  if (sp > 1 && Math.abs(v.vf) < 0.4) { A.stuck += dt; if (A.stuck > 6) { v.auto = null; UI.toast('自動運転で進めなくなりました。手動で運転してね', 'bad', 'nav'); } } else A.stuck = 0;
+}
+// ICのランプ（入口・出口）の位置。want に向かう向きのものをえらぶ
+function rampDir(rp) { const r = G.HW_RUNS[rp.run]; return r.vert ? [0, rp.dir] : [rp.dir, 0]; }
+function rampPt(ic, kind, want) {
+  let best = null, bd = -2;
+  for (const rp of ic.ramps || []) { if (rp.kind !== kind) continue; const d = rampDir(rp), dot = (d[0] * want[0] + d[1] * want[1]) / (Math.hypot(...want) || 1); if (dot > bd) { bd = dot; best = rp; } }
+  if (!best) return null; const r = G.HW_RUNS[best.run], lat = r.c + best.sd * best.o, ax = kind === 'in' ? best.g : best.t;
+  return r.vert ? [lat, ax] : [ax, lat];
+}
+// 高速道路の上：出口までの案内
+function exitHint(v) {
+  if (!nav.hw || !nav.hw.exit || v.lvl !== 'h') return null;
+  const ic = nav.hw.exit, f = [Math.sin(v.h), Math.cos(v.h)];
+  let best = null;
+  for (const rp of ic.ramps || []) {
+    if (rp.kind !== 'out') continue; const r = G.HW_RUNS[rp.run], d = rampDir(rp);
+    if (d[0] * f[0] + d[1] * f[1] < 0.7) continue;
+    const pos = r.vert ? v.z : v.x, lat = r.vert ? v.x : v.z;
+    if (Math.abs(lat - r.c) > 12) continue;
+    const ahead = (rp.t - pos) * rp.dir;
+    const side = r.vert ? [rp.sd, 0] : [0, rp.sd], cr = f[0] * side[1] - f[1] * side[0];
+    best = { dir: cr > 0 ? '右' : '左', dist: Math.max(0, ahead), exit: true, passed: ahead < -40 };
+  }
+  return best;
 }
 function clearNav() { nav.target = null; nav.route = null; beam.visible = false; }
 
@@ -712,8 +808,15 @@ function update(dt) {
     routeTimer -= dt;
     if (nav.target && routeTimer <= 0) {
       routeTimer = 2;
-      const t = nextTurn(nav.route, fx, fz);
-      if (!t || t.off > 45) nav.route = findRoute(fx, fz, nav.target[0], nav.target[1]);
+      const t = nextTurn(nav.route, fx, fz), lvl = curVeh ? curVeh.lvl : 'g';
+      if (lvl === 'h') {
+        const hn = curVeh && exitHint(curVeh);
+        if (nav.hw && hn && hn.passed) { UI.toast('出口を通りすぎたので、ルートを計算しなおします', '', 'route'); setNav(nav.target[0], nav.target[1], nav.label, true); }
+        else if (nav.hw && nav.hw.exit && (!t || t.off > 60)) nav.route = G.hwPath(G.nearestIC(fx, fz), nav.hw.exit) || nav.route;
+      } else if (lvl === 'g' && (!t || t.off > 45)) {
+        const ep = nav.hw && nav.hw.entryPt;
+        nav.route = ep ? findRoute(fx, fz, ep[0], ep[1]) : findRoute(fx, fz, nav.target[0], nav.target[1]);
+      }
       if (Math.hypot(nav.target[0] - fx, nav.target[1] - fz) < 15 && !job.active) { UI.toast('目的地に着きました', 'good', 'flag'); clearNav(); }
     }
     drawMinimap(fx, fz);
@@ -770,9 +873,12 @@ function updateDrive(dt) {
     else { v.cruise = v.vf; UI.toast(`クルーズコントロール：時速${Math.round(v.vf * 3.6)}kmをキープします（ブレーキで解除）`, 'good', 'speed'); }
     AU.sfx('switch');
   }
-  if (v.cruise) {
+  if (consume('auto')) toggleAuto(v);
+  if (v.auto) autoDrive(v, dt, inp);
+  else if (v.cruise) {
     if (input.brake > 0.05 || input.hand || v.dir !== 1) { v.cruise = 0; UI.toast('ブレーキでクルーズコントロールを解除しました', '', 'speed'); }
-    else if (input.gas < 0.05) { const err = v.cruise - v.vf; inp.gas = Math.max(0, Math.min(1, err * 0.45 + 0.12)); if (err < -1.2) inp.brake = Math.min(0.3, -err * 0.08); }
+    else if (input.gas < 0.05) inp.cruise = v.cruise;
+    else if (v.vf > v.cruise + 0.5) v.cruise = Math.min(v.vf, v.vmax);   // アクセルで速くしたら、その速度をキープ
   }
   if (v.def.type === 'bicycle' && S.stats.hunger < 5) inp.gas *= 0.4;
   const r = v.update(dt, inp, { fuel: cd.fuel, engineOn: true });
@@ -1127,7 +1233,7 @@ function updateHUD(d, weather) {
   bar('sHunger', s.hunger); bar('sSleep', s.sleep, true); bar('sHyg', s.hyg); bar('sMood', s.mood);
   const ml = GM.moodLevel(); const mc = document.getElementById('moodCard');
   if (mc.dataset.l != ml) { mc.dataset.l = ml; mc.className = 'hcard moodcard m' + ml; document.getElementById('moodFace').innerHTML = icon(['frown', 'meh', 'smile'][ml], 26); document.getElementById('moodText').textContent = '気分：' + GM.MOOD_NAMES[ml]; }
-  document.getElementById('moodNum').textContent = Math.round(s.mood);
+  document.getElementById('moodNum').textContent = Math.round(s.mood) + '%';
   const mb = document.getElementById('moodBar'); mb.style.width = s.mood + '%'; mb.style.background = ml === 2 ? 'var(--good)' : ml === 1 ? 'var(--acc)' : 'var(--bad)';
   const mi = document.getElementById('sMoodIcon');
   if (mi.dataset.l != ml) { mi.dataset.l = ml; mi.innerHTML = icon(['frown', 'meh', 'smile'][ml], 15); }
@@ -1140,6 +1246,7 @@ function updateHUD(d, weather) {
     document.getElementById('gearVal').textContent = curVeh.dir === -1 ? 'R' : (curVeh.def.type === 'bicycle' ? '' : 'D' + (typeof curVeh.gear === 'number' ? curVeh.gear : ''));
     document.getElementById('gearBtn').textContent = curVeh.dir === -1 ? 'R' : 'D';
     document.getElementById('bkC').classList.toggle('on', !!curVeh.cruise);
+    document.getElementById('bkA').classList.toggle('on', !!curVeh.auto); document.getElementById('bkA').classList.toggle('dim', !canAuto(curVeh)); document.getElementById('autoTag').classList.toggle('hidden', !curVeh.auto);
     document.getElementById('cruiseTag').classList.toggle('hidden', !curVeh.cruise); if (curVeh.cruise) document.getElementById('cruiseVal').textContent = Math.round(curVeh.cruise * 3.6);
     const bk = curVeh.blinker || '';
     for (const [id, b] of [['bkL', 'L'], ['bkR', 'R'], ['bkH', 'H']]) { const e = document.getElementById(id); e.classList.toggle('set', bk === b); e.classList.toggle('flash', bk === b && !!curVeh.blinkOn); }
@@ -1349,6 +1456,7 @@ function turnArrow(g, cx, cy, s, dir) {
   g.beginPath(); g.moveTo(0, s * 0.5);
   if (dir === '右') { g.lineTo(0, 0); g.quadraticCurveTo(0, -s * 0.18, s * 0.2, -s * 0.18); g.stroke(); head(s * 0.3, -s * 0.18, Math.PI / 2); }
   else if (dir === '左') { g.lineTo(0, 0); g.quadraticCurveTo(0, -s * 0.18, -s * 0.2, -s * 0.18); g.stroke(); head(-s * 0.3, -s * 0.18, -Math.PI / 2); }
+  else if (dir === 'Uターン') { g.moveTo(s * 0.18, s * 0.5); g.lineTo(s * 0.18, -s * 0.05); g.arc(0, -s * 0.05, s * 0.18, 0, Math.PI, true); g.lineTo(-s * 0.18, s * 0.15); g.stroke(); head(-s * 0.18, s * 0.25, Math.PI); }
   else { g.lineTo(0, -s * 0.2); g.stroke(); head(0, -s * 0.3, 0); }
   g.restore();
 }
@@ -1363,20 +1471,20 @@ function drawCarNav(x, z, h) {
   // 自分の車
   g.save(); g.translate(W / 2, H / 2 + ahead * sc); g.fillStyle = '#ff9f2d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -14); g.lineTo(11, 11); g.lineTo(0, 5); g.lineTo(-11, 11); g.closePath(); g.fill(); g.stroke(); g.restore();
   // 上：曲がる方向
-  const t = nav.target ? nextTurn(nav.route, x, z) : null;
+  const t = nav.target ? ((curVeh && exitHint(curVeh)) || nextTurn(nav.route, x, z)) : null;
   g.fillStyle = 'rgba(20,22,26,0.86)'; g.fillRect(0, 0, W, 64);
   g.fillStyle = '#fff'; g.textBaseline = 'middle';
   if (t) {
     g.fillStyle = '#1e8a4a'; g.fillRect(0, 0, 70, 64); turnArrow(g, 35, 34, 44, t.dir);
     g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'left'; g.fillText(fmtDist(t.dist), 84, 24);
-    g.font = 'bold 18px sans-serif'; g.fillStyle = '#cfd3da'; g.fillText(t.dir === 'まっすぐ' ? 'しばらく道なり' : `${t.dir}方向です`, 84, 50);
+    g.font = 'bold 18px sans-serif'; g.fillStyle = '#cfd3da'; g.fillText(t.exit ? `${t.dir}の出口からおりる` : t.dir === 'まっすぐ' ? 'しばらく道なり' : t.dir === 'Uターン' ? 'Uターンしてください' : `${t.dir}に曲がります`, 84, 50);
     if ((curVeh?.lvl === 'h') && nav.hw?.exit) { g.textAlign = 'right'; g.fillStyle = '#7ae0a8'; g.font = 'bold 18px sans-serif'; g.fillText(`${nav.hw.exit.n}でおりる`, W - 12, 32); }
   } else { g.font = 'bold 22px sans-serif'; g.textAlign = 'left'; g.fillText(G.areaName(x, z).replace(/（.*）/, ''), 16, 32); }
   // 下：目的地
   g.fillStyle = 'rgba(20,22,26,0.86)'; g.fillRect(0, H - 44, W, 44);
   g.fillStyle = '#fff'; g.font = 'bold 18px sans-serif'; g.textAlign = 'left';
   const d = GM.dateOf(); const clock = `${String(d.h).padStart(2, '0')}:${String(d.mi).padStart(2, '0')}`;
-  if (nav.target) { const rem = routeLength(nav.route || [[x, z], nav.target]); g.fillText(`${nav.label}`, 14, H - 22); g.textAlign = 'right'; g.fillText(`のこり ${fmtDist(rem)}`, W - 90, H - 22); }
+  if (nav.target) { const rem = nav.route ? remainOf(nav.route, x, z) : Math.hypot(nav.target[0] - x, nav.target[1] - z); g.fillText(`${nav.label}`, 14, H - 22); g.textAlign = 'right'; g.fillText(`のこり ${fmtDist(rem)}`, W - 90, H - 22); }
   else { g.fillStyle = '#cfd3da'; g.fillText('目的地は地図アプリで選べます', 14, H - 22); }
   g.textAlign = 'right'; g.fillStyle = '#ff9f2d'; g.fillText(clock, W - 14, H - 22);
   navTex.needsUpdate = true;
@@ -1397,9 +1505,9 @@ function updateNavUI(dt) {
   }
   carNav.classList.add('hidden'); navScreen.visible = false;
   if (!nav.target || sub !== 'walk') { card.classList.add('hidden'); return; }
-  const t = nextTurn(nav.route, P.x, P.z), rem = routeLength(nav.route || [[P.x, P.z], nav.target]);
+  const t = nextTurn(nav.route, P.x, P.z), rem = nav.route ? remainOf(nav.route, P.x, P.z) : Math.hypot(nav.target[0] - P.x, nav.target[1] - P.z);
   card.classList.remove('hidden');
-  card.innerHTML = `<div class="nc-arrow">${icon(!t || t.dir === 'まっすぐ' ? 'up' : t.dir === '右' ? 'blinkR' : 'blinkL', 30)}</div><div class="nc-tx"><b>${t ? fmtDist(t.dist) + (t.dir === 'まっすぐ' ? ' 道なり' : ` 先を${t.dir}`) : '目的地へ'}</b><small>${String(nav.label).replace(/[<>&]/g, '')}　のこり ${fmtDist(rem)}（歩いて約${Math.max(1, Math.round(rem / 80))}分）</small></div>`;
+  card.innerHTML = `<div class="nc-arrow">${icon(!t || t.dir === 'まっすぐ' ? 'up' : t.dir === '右' ? 'blinkR' : t.dir === '左' ? 'blinkL' : 'rotate', 30)}</div><div class="nc-tx"><b>${t ? fmtDist(t.dist) + (t.dir === 'まっすぐ' ? ' 道なり' : ` 先を${t.dir}`) : '目的地へ'}</b><small>${String(nav.label).replace(/[<>&]/g, '')}　のこり ${fmtDist(rem)}（歩いて約${Math.max(1, Math.round(rem / 80))}分）</small></div>`;
 }
 
 // ---------- 保存 ----------

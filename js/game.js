@@ -28,6 +28,7 @@ export function newGame(name = 'プレイヤー') {
 export let S = null;
 export function setState(s) { S = migrate(s); }
 function migrate(s) {
+  for (const c of s.cars || []) if (c.id === 'poko' && c.plate === '12-34' && c.starter === undefined && !(s.cars.some(x => x !== c && x.starter))) c.starter = true;
   const d = newGame(s.profileName);
   for (const k in d) if (s[k] === undefined) s[k] = d[k];
   for (const k in d.settings) if (s.settings[k] === undefined) s.settings[k] = d.settings[k];
@@ -205,7 +206,7 @@ export function buyCar(defId, colorIdx = 0) {
 export function giveCar(defId, colorIdx = 0) {
   const def = CARS.find(c => c.id === defId);
   const uid = 'c' + Date.now().toString(36) + (carUid++);
-  S.cars.push({ uid, id: defId, color: CAR_COLORS[colorIdx % CAR_COLORS.length], fuel: def.fuel, cond: 100, plate: '12-34', odo: 0, ac: { on: false, temp: 24 }, win: false, locked: false });
+  S.cars.push({ uid, id: defId, color: CAR_COLORS[colorIdx % CAR_COLORS.length], fuel: def.fuel, cond: 100, plate: '12-34', odo: 0, ac: { on: false, temp: 24 }, win: false, locked: false, starter: true });
   return { uid };
 }
 export const carDef = (car) => CARS.find(c => c.id === car.id);

@@ -16,7 +16,7 @@ import * as NT from './nature.js';
 import * as D from './drive.js';
 import * as H from './hobby.js';
 
-export const APP_VERSION = '3.9.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.9.1';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1099,7 +1099,7 @@ function openOrigami() {
       }
       if (!moved.length) return;
       polys = out.concat(moved.reverse()); folds++;
-      if (gain < 20) { S.stats.mood = Math.min(100, S.stats.mood + 2); gain += 2; }
+      S.stats.mood = Math.min(100, S.stats.mood + 34); gain += 34;   // 3回折ると気分MAX
       AU.sfx('switch');
     };
     cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); drag = { a: toP(e) }; };
