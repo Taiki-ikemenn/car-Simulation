@@ -1,14 +1,15 @@
 // まちライフ ドライブ — メイン
 import * as PR from './progress.js';
+import * as TW from './town.js';
 import * as THREE from 'three';
 import * as G from './worldgen.js';
 import * as W from './worldrender.js';
 import * as GM from './game.js';
 import { S } from './game.js';
 import { CARS, CHAINS, HOUSES, ITEMS, CROPS, STARTER_CLOTHES, clothId } from './data.js';
-import { buildCar, buildPlayer, animateChar, buildTent, labelSprite, buildHeld } from './models.js';
+import { buildCar, buildPlayer, animateChar, buildTent, labelSprite, buildHeld, buildCritter } from './models.js';
 import { Vehicle, collideWalker } from './vehicle.js';
-import { initNPC, updateNPC, nearestPed, trafficCollide, hideAllNPC, setPedMood } from './npc.js';
+import { initNPC, updateNPC, nearestPed, trafficCollide, hideAllNPC, setPedMood, pinPed, pins } from './npc.js';
 import { input, initInput, pollInput, consume, resetInputFrame, setSensitivity } from './input.js';
 import { interior, initInterior, buildRoom, animateInterior, nearestInteract, roomCollide, applyState, setGhost, addItem, removeItem, setMainLight } from './interior.js';
 import { FURN_BY_ID, POWER } from './furniture.js';
@@ -188,7 +189,7 @@ async function startGame(state) {
   vehicles.clear(); curVeh = null;
   S.post ||= []; S.postSeen ||= 0;
   GM.migrateLayouts();
-  PR.setNotify((t, k, ic) => UI.toast(t, k, ic), (lvl, bonus, unlock) => UI.showLevelUp(lvl, bonus, unlock));
+  PR.setNotify((t, k, ic) => UI.toast(t, k, ic), (lvl, bonus, unlock) => { TW.noteLevel(lvl); UI.showLevelUp(lvl, bonus, unlock); });
   PR.ensureMissions();
   setTimeout(() => { const lb = PR.checkLogin(); if (lb) UI.showLoginBonus(lb); }, 3200);
   setTimeout(() => applyFlash(), 0);
@@ -474,7 +475,7 @@ function deviceLabel(it) {
 function fastForward(minutes, opts = {}) {
   const before = GM.dateOf();
   let left = minutes;
-  while (left > 0) { const st = Math.min(30, left); GM.tickStats(st, { sleeping: opts.sleeping, working: opts.working, indoor: true, comfort: 0 }); GM.tickUtilities(st); advanceDevices(st); S.min += st; left -= st; checkCalendar(before); }
+  while (left > 0) { const st = Math.min(30, left); TW.tickPet(st, false, 0); GM.tickStats(st, { sleeping: opts.sleeping, working: opts.working, indoor: true, comfort: 0 }); GM.tickUtilities(st); advanceDevices(st); S.min += st; left -= st; checkCalendar(before); }
 }
 function advanceDevices(dmin) {
   for (const hid of S.houses) {
@@ -491,6 +492,7 @@ function checkCalendar() {
   if (d.day !== lastDay) {
     lastDay = d.day;
     GM.fieldDailyGrowth(); ACT.rebuildField();
+    { const r = TW.dailyTown((name) => UI.toast(`ポストに${name}さんから手紙がとどきました`, '', 'mail')); if (r === 'bday') { AU.sfx('fanfare'); UI.toast('おたんじょうびおめでとう！ケーキとプレゼントがとどいています', 'gold', 'cake'); } }
     for (const b of GM.checkOverdue()) UI.toast(`${b.mo}月分の請求書の期限が過ぎたので、延滞金つき ${GM.yen(b.paidTotal)} が引き落とされました`, 'bad', 'receipt');
     if (d.mo === 1 && d.d === 1) { GM.addMoney(10000, 'お年玉'); UI.toast('あけましておめでとう！お年玉 ¥10,000 をもらいました', 'gold', 'gift'); }
     const ev = GM.activeEvents(d).filter(e => e.d1 === d.d);
@@ -638,7 +640,8 @@ function update(dt) {
     const zn = G.zoneAtPos(P.x, P.z); if (zn === G.Z.PARK || zn === G.Z.BEACH || zn === G.Z.CAMP) comfort += 4;
     if (sub === 'drive' && curVeh) { const cd = curVeh.data; if (cd.ac && cd.ac.on) comfort = 6 - Math.abs((cd.ac.temp || 24) - 23) * 0.8; if (cd.win) comfort += weather === 'rain' ? -6 : 3; }
   }
-  GM.tickStats(dmin, { driving: sub === 'drive', indoor: sub === 'interior', weather, comfort, event: evs.length > 0 });
+  GM.tickStats(dmin, { driving: sub === 'drive', indoor: sub === 'interior', weather, comfort, event: evs.length > 0, pet: !!TW.pet() && PR.feat('pet') && TW.pet().love >= 40 });
+  TW.tickPet(dmin, false, 0);
   GM.tickUtilities(dmin); advanceDevices(dmin);
   S.min += dmin; S.played += dt;
   checkCalendar();
@@ -709,6 +712,8 @@ function update(dt) {
   { const iv = +(S.settings.autosave ?? 60); if (iv > 0 && gameT - lastAuto > iv) { autosave(); if (iv >= 180) UI.toast('オートセーブしました', '', 'cloudup'); } }
   if (gameT - lastPostT > 120 || lastPostT < 0) { lastPostT = gameT; if (SV.cloud.user) UI.syncPost().then(n => { if (n) { UI.toast(`ポストに手紙が${n}通とどきました`, 'gold', 'mail'); AU.sfx('bell'); } }).catch(() => {}); }
   frameN += dt;
+  if (mode === 'play') updateTown(dt);
+  if (interior.active) petInterior();
   if (frameN > 0.5) { frameN = 0; updateMailFlags(); updateMisHud(); }
   if (frameN === 0 && !UI.isBlocking() && !paused && sub !== 'interior' && !(curVeh && Math.abs(curVeh.vf) > 3)) {
     if (PR.paperDue()) UI.openPaper();
@@ -925,6 +930,8 @@ function walkPrompts() {
   if (!p1) { const bg = ACT.nearestBug(P.x, P.z); if (bg) p1 = [GM.has('bugnet') ? `${bg.b.n} を捕まえる` : `${bg.b.n}がいる（虫取り網が必要）`, () => { if (GM.has('bugnet')) ACT.catchBug(bg); else UI.toast('虫取り網はホームセンターで買えます', 'bad', 'net'); }]; }
   // 森の幸
   if (!p1) { const fo = ACT.nearestForage(P.x, P.z); if (fo) p1 = [`${fo.f.n} をひろう`, () => ACT.pickForage(fo)]; }
+  { const cr = TW.activeReqs().find(r => r.type === 'cat' && !r.cat.carry); if (cr && Math.hypot(cr.cat.x - P.x, cr.cat.z - P.z) < 2.6) p1 = ['まいごのネコをだっこする', () => { cr.cat.carry = true; AU.sfx('catch'); UI.toast(`ネコを見つけた！${cr.name}さんのところへつれて行こう`, 'good', 'paw'); setNav(cr.x, cr.z, `${cr.name}（おねがい）`); }]; }
+  if (!p2 && nearPet()) { const pt = TW.pet(); p2 = [`${pt.name}をなでる`, () => { if (TW.petPet()) { AU.sfx('catch'); UI.toast(`${pt.name}がうれしそう！（なかよし ${Math.round(pt.love)}）`, 'good', 'heart'); } else UI.toast(`${pt.name}は満足そう。また少したってからなでてね`, '', 'paw'); }]; }
   // 畑
   if (!p1 && S.field) {
     const tt = ACT.nearestTile(P.x, P.z);
@@ -1096,6 +1103,7 @@ function drawMinimap(x, z) {
   for (const v of vehicles.values()) if (v !== curVeh) marks.push([v.x, v.z, '#ffbd6b', 'square', 5]);
   if (nav.target) marks.push([nav.target[0], nav.target[1], '#2a8aff', 'pin', 8]);
   if (S.field) marks.push([S.field.loc.x, S.field.loc.z, '#7a5a3a', 'square', 6]);
+  marks.push(...reqMarks(false));
   drawMap(mmc, x, z, scale, 320, 320, rot, { route: nav.route, facilities: W.loadedFacilities(), marks, labels: false });
   mm.parentElement.querySelector('.mm-arrow').style.transform = `translate(-50%,-60%) rotate(${S.settings.minimapRotate ? 0 : -(curVeh ? curVeh.h : P.h) + Math.PI}rad)`;
   const n = document.getElementById('mmN');
@@ -1183,6 +1191,62 @@ function initSecCamUI() {
   document.getElementById('secZout').onclick = (e) => { e.stopPropagation(); secCam.fov = Math.min(100, secCam.fov + 10); };
   document.getElementById('secClose').onclick = (e) => { e.stopPropagation(); closeSecCam(); };
 }
+// ---------- まちの人：おねがい・まいごのネコ・ペット ----------
+let catModel = null, petModel = null, petIn = null, townT = 0;
+function reqMarks(withLabel) {
+  const out = [];
+  for (const r of TW.activeReqs()) {
+    if (r.type === 'deliver') out.push([r.fac.x, r.fac.z, '#e84a8a', 'pin', withLabel ? 10 : 7, withLabel ? `とどけ先（${r.name}）` : '']);
+    else out.push([r.x, r.z, '#e84a8a', 'circle', withLabel ? 9 : 6, withLabel ? `${r.name}（おねがい）` : '']);
+    if (r.type === 'cat' && !r.cat.carry) out.push([r.cat.x + 30, r.cat.z - 20, 'rgba(232,74,138,0.5)', 'circle', withLabel ? 14 : 8, withLabel ? 'ネコはこのあたり？' : '']);
+  }
+  return out;
+}
+function updateTown(dt) {
+  townT += dt; if (townT < 0.25) return; const step = townT; townT = 0;
+  const px = curVeh ? curVeh.x : P.x, pz = curVeh ? curVeh.z : P.z;
+  const reqs = TW.activeReqs();
+  // 待っている人
+  const want = new Set();
+  for (const r of reqs) if (r.type !== 'deliver') { pinPed(r.key, { x: r.x, z: r.z }); want.add(r.key); }
+  for (const k of [...pins.keys()]) if (!want.has(k)) pinPed(k, null);
+  // とどけもの
+  for (const r of reqs) if (r.type === 'deliver' && Math.hypot(r.fac.x - px, r.fac.z - pz) < 16) {
+    TW.completeRequest(r); AU.sfx('fanfare'); UI.toast(`${r.fac.n}に荷物をとどけました！ ${r.name}さんからお礼 ${GM.yen(r.money)}`, 'gold', 'gift');
+    if (nav.label && nav.label.includes('とどけ')) clearNav();
+  }
+  // まいごのネコ
+  const cr = reqs.find(r => r.type === 'cat');
+  if (cr) {
+    if (!catModel) { catModel = buildCritter('neko', 0xff9f2d, 77); catModel.scale.setScalar(0.5); scene.add(catModel); }
+    if (cr.cat.carry) { catModel.visible = !curVeh && sub !== 'interior'; catModel.position.set(P.x + Math.sin(P.h) * 0.5, 0.9, P.z + Math.cos(P.h) * 0.5); catModel.rotation.y = P.h; }
+    else { const d = Math.hypot(cr.cat.x - px, cr.cat.z - pz); catModel.visible = d < 160 && sub !== 'interior'; catModel.position.set(cr.cat.x, 0, cr.cat.z); animateChar(catModel, 0, step); }
+  } else if (catModel) catModel.visible = false;
+  // ペット
+  const pt = TW.pet();
+  if (pt && PR.feat('pet')) {
+    if (!petModel || petModel.userData.kind !== pt.kind) { if (petModel) scene.remove(petModel); const pk = TW.PET_KINDS.find(k => k[0] === pt.kind); petModel = buildCritter(pt.kind, pk ? pk[2] : 0xff9f2d, 5); petModel.scale.setScalar(0.55); petModel.userData.kind = pt.kind; petModel.userData.x = P.x - 1.5; petModel.userData.z = P.z - 1.5; scene.add(petModel); }
+    const show = !curVeh && sub === 'walk' && !shopRoom.f;
+    petModel.visible = show;
+    if (show) {
+      const u = petModel.userData, tx = P.x - Math.sin(P.h) * 1.6 + Math.cos(P.h) * 0.8, tz = P.z - Math.cos(P.h) * 1.6 - Math.sin(P.h) * 0.8;
+      const dx = tx - u.x, dz = tz - u.z, d = Math.hypot(dx, dz);
+      if (d > 30) { u.x = tx; u.z = tz; }
+      else if (d > 0.4) { const sp = Math.min(d * 2.2, 9) * step; u.x += dx / d * Math.min(sp, d); u.z += dz / d * Math.min(sp, d); petModel.rotation.y = Math.atan2(dx, dz); }
+      petModel.position.set(u.x, 0, u.z); animateChar(petModel, d > 0.4 ? Math.min(6, d * 2) : 0, step);
+    }
+  } else if (petModel) petModel.visible = false;
+}
+// 家の中のペット
+function petInterior() {
+  const pt = TW.pet(); if (!pt || !PR.feat('pet')) { if (petIn) petIn.visible = false; return; }
+  if (!petIn || petIn.parent !== interior.scene || petIn.userData.kind !== pt.kind) { if (petIn && petIn.parent) petIn.parent.remove(petIn); const pk = TW.PET_KINDS.find(k => k[0] === pt.kind); petIn = buildCritter(pt.kind, pk ? pk[2] : 0xff9f2d, 5); petIn.scale.setScalar(0.55); petIn.userData.kind = pt.kind; petIn.userData.x = P.ix + 1; petIn.userData.z = P.iz + 1; interior.scene.add(petIn); }
+  petIn.visible = true;
+  const u = petIn.userData, tx = P.ix + 1.2, tz = P.iz + 0.8, dx = tx - u.x, dz = tz - u.z, d = Math.hypot(dx, dz);
+  if (d > 1.0) { const [nx, nz] = roomCollide(u.x + dx / d * 0.05, u.z + dz / d * 0.05); u.x = nx; u.z = nz; petIn.rotation.y = Math.atan2(dx, dz); }
+  petIn.position.set(u.x, 0, u.z); animateChar(petIn, d > 1 ? 2 : 0, 1 / 60);
+}
+function nearPet() { if (!petModel || !petModel.visible) return false; return Math.hypot(petModel.position.x - P.x, petModel.position.z - P.z) < 2.2; }
 // ---------- 画面のミッション表示 ----------
 function updateMisHud() {
   const el = document.getElementById('misHud');
@@ -1204,6 +1268,7 @@ function trackDistance() {
   if (curVeh) { p.drive += d; p.td += d; p.da = (p.da || 0) + d; while (p.da >= 1000) { p.da -= 1000; p.pts++; } }
   else { p.walk += d; p.tw += d; p.wa = (p.wa || 0) + d; while (p.wa >= 100) { p.wa -= 100; p.pts++; } }
   GM.emit('move', { mode: curVeh ? 'drive' : 'walk', d });
+  if (!curVeh && TW.pet()) TW.tickPet(0, true, d);
   const isl = G.islandOf(x, z); if (isl) GM.emit('island', { n: isl.n });
 }
 // ---------- ライト ----------
@@ -1236,6 +1301,7 @@ function drawCarNav(x, z, h) {
   const ahead = 55 / sc, cx = x + Math.sin(h) * ahead, cz = z + Math.cos(h) * ahead;
   const marks = []; if (nav.target) marks.push([nav.target[0], nav.target[1], '#2a8aff', 'pin', 9]);
   for (const hid of S.houses) { const l = G.HOUSE_LOTS[hid]; if (l) marks.push([l.doorX, l.doorZ, '#3ad68a', 'house', 8]); }
+  marks.push(...reqMarks(false));
   drawMap(g, cx, cz, sc, W, H, rot, { route: nav.route, facilities: W_loaded(), marks, labels: false });
   // 自分の車
   g.save(); g.translate(W / 2, H / 2 + ahead * sc); g.fillStyle = '#ff9f2d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -14); g.lineTo(11, 11); g.lineTo(0, 5); g.lineTo(-11, 11); g.closePath(); g.fill(); g.stroke(); g.restore();
@@ -1385,7 +1451,7 @@ const api = {
   placeNewCar: (uid, fac) => { const c = S.cars.find(c => c.uid === uid); const fx = Math.sin(fac.rot), fz = Math.cos(fac.rot); c.pos = { x: fac.doorX + fx * 8 + Math.cos(fac.rot) * 6, z: fac.doorZ + fz * 8 - Math.sin(fac.rot) * 6, h: fac.rot + Math.PI / 2 }; spawnOwnedCar(c); S.curCar = uid; },
   enterHome, exitHome, sleep, fastForward, fade,
   startDelivery, cancelDelivery,
-  setNav, clearNav, applyFlash, openSecCam,
+  setNav, clearNav, applyFlash, openSecCam, reqMarks,
   takePhoto, rebuildHouseMarks,
   rebuildPlayer: () => { const vis = player.visible; const parent = player.parent; parent.remove(player); player = buildPlayer(S.outfit); parent.add(player); player.visible = vis; attachHands(true); },
   attachHands: () => attachHands(true),

@@ -11,8 +11,9 @@ import * as SV from './save.js';
 import * as AU from './audio.js';
 import { templatesOf } from './houselayout.js';
 import * as PR from './progress.js';
+import * as TW from './town.js';
 
-export const APP_VERSION = '3.5.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.6.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -102,16 +103,31 @@ export function talkNPC(ped) {
     if (rec.met === 0) text = `はじめまして！${ped.name}だよ。${text}`;
     if (rec.f >= 10) text = `${S.profileName}さん！会えてうれしい！ ` + text;
     if (d.mo === 10 && d.d === 31 && Math.random() < 0.5) { text = 'ハッピーハロウィン！お菓子をどうぞ'; GM.give('choco'); }
+    const bday = TW.isNpcBday(ped.key);
+    if (bday) text = `じつは今日、わたしの誕生日なんだ！ ${text}`;
     rec.met++;
-    const hearts = '♥'.repeat(Math.min(5, Math.floor(rec.f / 4))) + '♡'.repeat(5 - Math.min(5, Math.floor(rec.f / 4)));
-    dialog(`${ped.name}（${ped.sp.n}）　${hearts}`, text, [
-      ['おしゃべりする', () => {
-        if (rec.last !== d.day) { rec.last = d.day; rec.f += 1; S.stats.mood = Math.min(100, S.stats.mood + 4); api.setPedMood(ped, 2); }
-        import('./data.js').then(({ NPC_LINES }) => { const all = [...NPC_LINES.happy, ...NPC_LINES.hint]; dialog(`${ped.name}（${ped.sp.n}）`, all[Math.floor(Math.random() * all.length)], [['またね', null]], () => ped.talking = false); });
-      }],
-      ['プレゼントする', () => giftMenu(ped, rec)],
-      ['じゃあね', null],
-    ], () => { ped.talking = false; });
+    const title = `${ped.name}（${ped.sp.n}）　${TW.heartStr(rec.f)}　${TW.FRIEND_RANK[TW.hearts(rec.f)]}`;
+    const req = TW.reqOf(ped.key);
+    const acts = [];
+    if (req) {
+      if (req.type === 'item' && GM.has(req.item)) acts.push([`${ITEMS[req.item].n}をわたす`, () => { GM.take(req.item); TW.completeRequest(req); AU.sfx('fanfare'); dialog(title, `わあ、${ITEMS[req.item].n}！ありがとう！これ、お礼だよ（${yen(req.money)}）`, [['どういたしまして', null]], () => ped.talking = false); }]);
+      else if (req.type === 'cat' && req.cat.carry) acts.push(['ネコをかえす', () => { TW.completeRequest(req); AU.sfx('fanfare'); api.clearNav(); dialog(title, `ミケ！よかったあ…ほんとうにありがとう！お礼だよ（${yen(req.money)}）`, [['よかったね', null]], () => ped.talking = false); }]);
+      else text = `${req.type === 'item' ? `${ITEMS[req.item].n}、見つかったら持ってきてね` : 'ネコ、見つかったかな…？'}　${text}`;
+    }
+    acts.push(['おしゃべりする', () => {
+      if (rec.last !== d.day) { rec.last = d.day; rec.f += 1; S.stats.mood = Math.min(100, S.stats.mood + 4); api.setPedMood(ped, 2); }
+      const gid = TW.friendGift(rec);
+      import('./data.js').then(({ NPC_LINES }) => {
+        const all = [...NPC_LINES.happy, ...NPC_LINES.hint]; let t2 = all[Math.floor(Math.random() * all.length)];
+        if (gid) t2 = `いつもありがとう！これ、よかったらどうぞ（${ITEMS[gid].n}をもらった）`;
+        const next = [['またね', null]];
+        const nr = !req && rec.met > 1 && Math.random() < 0.35 ? TW.makeRequest(ped, api.P.x, api.P.z) : null;
+        if (nr) { t2 += '　…あのね、ちょっとおねがいがあるんだけど、きいてくれる？'; next.unshift(['きく', () => dialog(title, nr.txt, [['ひきうける', () => { TW.acceptRequest(nr); AU.sfx('open'); toast(`おねがいをひきうけました（ごほうび ${yen(nr.money)}）`, 'good', 'heart'); if (nr.type === 'deliver') api.setNav(nr.fac.x, nr.fac.z, `とどけ先：${nr.fac.n}`); ped.talking = false; }], ['ごめんね', null]], () => ped.talking = false)]); }
+        dialog(`${ped.name}（${ped.sp.n}）`, t2, next, () => ped.talking = false);
+      });
+    }]);
+    acts.push(['プレゼントする', () => giftMenu(ped, rec)], ['じゃあね', null]);
+    dialog(title, text, acts, () => { ped.talking = false; });
   });
 }
 function giftMenu(ped, rec) {
@@ -119,8 +135,8 @@ function giftMenu(ped, rec) {
   if (!gifts.length) { dialog(ped.name, 'プレゼントできるものを持っていません（食べ物・花束・菓子折りなど）', [['とじる', null]], () => ped.talking = false); return; }
   dialog(ped.name, '何をあげる？', [...gifts.slice(0, 8).map(id => [ITEMS[id].n, () => {
     GM.take(id); GM.emit('gift', { id }); const big = id === 'flower_bouquet' || id === 'gift_sweets';
-    rec.f += big ? 3 : 1; api.setPedMood(ped, 2); AU.sfx('catch');
-    dialog(ped.name, big ? 'わあ！ほんとうにうれしい！大切にするね' : 'ありがとう！うれしいな', [['どういたしまして', null]], () => ped.talking = false);
+    const bd = TW.isNpcBday(ped.key); rec.f += (big ? 3 : 1) + (bd ? 3 : 0); api.setPedMood(ped, 2); AU.sfx('catch');
+    dialog(ped.name, bd ? '誕生日プレゼント！？ おぼえててくれたの？ ほんとうにありがとう！' : big ? 'わあ！ほんとうにうれしい！大切にするね' : 'ありがとう！うれしいな', [['どういたしまして', null]], () => ped.talking = false);
     if (rec.f >= 20 && GM.achieve('friend_' + ped.key, `${ped.name}と大親友`)) toast(`${ped.name}と大親友になりました！`, 'gold', 'heart');
   }]), ['やめる', null]], () => ped.talking = false);
 }
@@ -226,7 +242,7 @@ const APPS = [
   ['album', 'アルバム', 'image', '#ff6a5a'], ['job', 'バイト', 'briefcase', '#2a7ad8'], ['bag', 'もちもの', 'box', '#9a7a5a'], ['car', 'マイカー', 'car', '#e8452a'], ['garage', '車庫', 'key', '#5a6a7a'],
   ['money', '家計簿', 'wallet', '#2aa85a'], ['book', '図鑑', 'book', '#8a5a4a'], ['taxi', 'タクシー', 'nav', '#d8b020'], ['weather', '天気', 'sun', '#3ab0f0'],
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
-  ['goals', '目標', 'target', '#e8a020'], ['paper', '新聞', 'news', '#7a7064'], ['music', '音楽', 'music', '#e8476a'], ['minigame', 'おこづかいゲーム', 'gamepad', '#7a5ad8'], ['points', 'あるいてポイント', 'walk', '#2fbf7a'], ['calc', '電卓', 'grid', '#5a6a7a'], ['timer', 'タイマー', 'hourglass', '#d8a020'], ['flash', 'ライト', 'bulb', '#e8c020'],
+  ['goals', '目標', 'target', '#e8a020'], ['town', 'まちの人', 'users', '#e84a8a'], ['pet', 'ペット', 'paw', '#d89050'], ['paper', '新聞', 'news', '#7a7064'], ['music', '音楽', 'music', '#e8476a'], ['minigame', 'おこづかいゲーム', 'gamepad', '#7a5ad8'], ['points', 'あるいてポイント', 'walk', '#2fbf7a'], ['calc', '電卓', 'grid', '#5a6a7a'], ['timer', 'タイマー', 'hourglass', '#d8a020'], ['flash', 'ライト', 'bulb', '#e8c020'],
   ['title', 'タイトルへ', 'title', '#c84a4a'],
 ];
 let watchTimer = null;
@@ -255,7 +271,7 @@ const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
   settings: openSettings, nav: openNav, car: openCarApp, online: openOnline,
-  goals: () => openGoals(), paper: openPaper, music: openMusic, minigame: openMiniGames, points: openPoints, calc: openCalc, timer: openTimer, flash: openFlashlight,
+  goals: () => openGoals(), town: () => openTown(), pet: openPet, paper: openPaper, music: openMusic, minigame: openMiniGames, points: openPoints, calc: openCalc, timer: openTimer, flash: openFlashlight,
 };
 
 // ---------- お店 ----------
@@ -447,6 +463,7 @@ export function openMap(pick) {
       for (const hd of HOUSES) if (!S.houses.includes(hd.id) && hd.id !== 'tent') { const l = G.HOUSE_LOTS[hd.id]; if (l) marks.push([l.doorX, l.doorZ, '#ffd38a', 'house', 7, st.scale > 0.1 ? '販売中' : '']); }
       for (const v of api.vehicles.values()) if (v !== api.curVeh) marks.push([v.x, v.z, '#ffbd6b', 'square', 6, st.scale > 0.2 ? 'マイカー' : '']);
       if (S.field) marks.push([S.field.loc.x, S.field.loc.z, '#8a5a3a', 'square', 7, '畑']);
+      marks.push(...api.reqMarks(true));
       if (api.nav.target) marks.push([api.nav.target[0], api.nav.target[1], '#2a8aff', 'pin', 11, api.nav.label]);
       const px = api.curVeh ? api.curVeh.x : api.P.x, pz = api.curVeh ? api.curVeh.z : api.P.z;
       marks.push([px, pz, '#ff9f2d', 'circle', 9, 'いまここ']);
@@ -1245,5 +1262,51 @@ export function openPaper() {
         <section><h3>${icon('fish', 18)} つり情報</h3><p>今日は「${esc(N.fish.n)}」がよくつれているらしい。</p></section>
         <section><h3>${icon('chat', 18)} まちのうわさ</h3><ul>${N.rumors.map(r => `<li>${esc(r)}</li>`).join('')}</ul></section>
       </div></div>`;
+  } });
+}
+
+// ---------- まちの人（おねがい・なかよし・日記） ----------
+function openTown(startTab) {
+  openPanel({ title: 'まちの人', icon: 'users', color: '#e84a8a', tab: startTab, tabs: [['req', 'おねがい', 'heart'], ['friends', 'なかよし', 'users'], ['diary', '日記', 'book']], render(b, t, re) {
+    if (t === 'req') {
+      const rs = TW.activeReqs(), day = GM.dateOf().day;
+      b.innerHTML = `<div class="note">${icon('info', 16)} まちの人に話しかけると、ときどき「おねがい」をされます。かなえるとお礼がもらえて、なかよしになれます（3日たつと消えます）。</div>
+        ${rs.length ? `<div class="list">${rs.map(r => `<div class="li">${icon(r.type === 'deliver' ? 'truck' : r.type === 'cat' ? 'paw' : 'gift', 26)}<div class="grow"><b>${esc(r.name)}（${esc(r.spn)}）</b><small>${esc(r.type === 'deliver' ? `「${r.fac.n}」に荷物をとどける` : r.type === 'cat' ? (r.cat.carry ? 'ネコをつれて、待っている所へ' : 'まいごのネコをさがす（マップのピンクの丸のあたり）') : `${ITEMS[r.item].n}を持っていく${GM.has(r.item) ? '（持ってる！）' : ''}`)}　お礼 ${yen(r.money)}　あと${Math.max(0, 3 - (day - r.day))}日</small></div><button class="btn small primary" data-go="${r.id}">${icon('route', 14)} ナビ</button><button class="btn small" data-cx="${r.id}">やめる</button></div>`).join('')}</div>` : `<div class="empty">${icon('heart', 40)}いま、ひきうけているおねがいはありません</div>`}`;
+      bind(b, '[data-go]', (el) => { const r = rs.find(x => x.id === el.dataset.go); if (r.type === 'deliver') api.setNav(r.fac.x, r.fac.z, `とどけ先：${r.fac.n}`); else if (r.type === 'cat' && !r.cat.carry) api.setNav(r.cat.x + 30, r.cat.z - 20, 'ネコがいそうな所'); else api.setNav(r.x, r.z, `${r.name}（おねがい）`); closePanel(); toast('ナビをセットしました', 'good', 'route'); });
+      bind(b, '[data-cx]', (el) => { TW.cancelRequest(el.dataset.cx); re(); });
+    } else if (t === 'friends') {
+      const list = Object.entries(S.npc || {}).filter(([, r]) => r.met > 0).sort((a, b) => b[1].f - a[1].f);
+      const bd = S.bday;
+      b.innerHTML = `<div class="li" style="margin-bottom:10px">${icon('cake', 26)}<div class="grow"><b>自分の誕生日</b><small>${bd ? `${bd.m}月${bd.d}日（その日にケーキとプレゼントがとどきます）` : 'まだ決めていません'}</small></div><select id="bdM">${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}" ${bd && bd.m === i + 1 ? 'selected' : ''}>${i + 1}月</option>`).join('')}</select><select id="bdD">${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}" ${bd && bd.d === i + 1 ? 'selected' : ''}>${i + 1}日</option>`).join('')}</select><button class="btn small primary" id="bdSet">決める</button></div>
+        ${list.length ? `<div class="list">${list.map(([k, r]) => { const nb = TW.npcBday(k), name = k.split('_')[0]; return `<div class="li">${icon('user', 24)}<div class="grow"><b>${esc(name)}　<span style="color:#ff6a8a">${TW.heartStr(r.f)}</span></b><small>${TW.FRIEND_RANK[TW.hearts(r.f)]}　話した回数 ${r.met}　誕生日 ${nb.m}月${nb.d}日${TW.isNpcBday(k) ? '（今日！）' : ''}</small></div></div>`; }).join('')}</div>` : `<div class="empty">${icon('users', 40)}まだ、まちの人と話していません<div class="note">歩いている人やどうぶつに近づいて話しかけてみよう</div></div>`}
+        <div class="note">${icon('info', 16)} 毎日話す・プレゼント・おねがいをかなえると、なかよし度が上がります。ハート3つ以上だとお礼をくれたり、手紙をくれたりします。誕生日にプレゼントすると、とても喜びます。</div>`;
+      $('bdSet').onclick = () => { S.bday = { m: +$('bdM').value, d: +$('bdD').value }; AU.sfx('click'); toast(`誕生日を${S.bday.m}月${S.bday.d}日にしました`, 'good', 'cake'); re(); };
+    } else {
+      const D = TW.diaryList();
+      b.innerHTML = `<div class="list">${D.map(e => `<div class="diary"><div class="dh"><b>${e.mo}月${e.d}日（${'日月火水木金土'[e.wd] || ''}）</b><small>${e.day}日目${e.now ? '・今日' : ''}</small></div>${e.lines.length ? `<p>今日は、${e.lines.join('。')}。</p>` : '<p class="muted">（まだ何も書かれていません）</p>'}<textarea data-note="${e.day}" rows="2" placeholder="ひとことメモ">${esc(e.note || '')}</textarea></div>`).join('')}</div>`;
+      b.querySelectorAll('[data-note]').forEach(el => el.onchange = () => TW.setNote(+el.dataset.note, el.value.slice(0, 200)));
+    }
+  } });
+}
+// ---------- ペット ----------
+function openPet() {
+  openPanel({ title: 'ペット', icon: 'paw', color: '#d89050', render(b, t, re) {
+    const p = TW.pet();
+    if (!p) {
+      b.innerHTML = `<div class="note">${icon('paw', 16)} ペットをむかえると、いっしょにおさんぽしたり、家でくつろいだりできます。むかえるのに ${yen(3000)}（ペットフード3つつき）。ペットフードはスーパーとホームセンターで買えます。</div>
+        <div class="grid">${TW.PET_KINDS.map(([k, n]) => `<div class="item"><div class="row"><div class="ic">${icon('paw', 24)}</div><div><div class="nm">${n}</div></div></div><div class="acts"><button class="btn small primary" data-ad="${k}">むかえる</button></div></div>`).join('')}</div>
+        <label style="display:block;margin-top:10px">名前（あとからは変えられません）</label><input id="petName" maxlength="10" placeholder="例：ポチ" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:inherit;font:inherit">`;
+      bind(b, '[data-ad]', (el) => { if (S.money < 3000) { toast('お金が足りません', 'bad', 'yen'); return; } GM.addMoney(-3000, 'ペットをむかえる'); const pt = TW.adoptPet(el.dataset.ad, $('petName').value.trim()); AU.sfx('fanfare'); toast(`${pt.name}が家族になりました！`, 'gold', 'paw'); re(); });
+      return;
+    }
+    const bar = (v, c) => `<div class="mis-bar big"><i style="width:${Math.round(v)}%;background:${c}"></i></div>`;
+    b.innerHTML = `<div class="lv-card" style="background:linear-gradient(135deg,#d89050,#b8683a)"><small>${esc(TW.PET_KINDS.find(k => k[0] === p.kind)?.[1] || '')}</small><b>${esc(p.name)}</b><small>家族になって ${GM.dateOf().day - p.born}日</small></div>
+      <div class="li">${icon('food', 22)}<div class="grow"><b>おなか ${Math.round(p.hunger)}</b>${bar(p.hunger, '#ffbd6b')}</div></div>
+      <div class="li">${icon('heart', 22)}<div class="grow"><b>なかよし ${Math.round(p.love)}</b>${bar(p.love, '#ff6a8a')}<small>いっしょに歩く（1kmごと）・ごはん・なでる・おもちゃで上がります。なかよし40以上だと、近くにいるだけで気分が少しずつ上がります</small></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn primary" id="pFeed">${icon('food', 16)} ごはん（ペットフード ${S.inv.petfood || 0}こ）</button><button class="btn" id="pPet">${icon('heart', 16)} なでる</button><button class="btn" id="pToy">${icon('paw', 16)} おもちゃであそぶ（${S.inv.pettoy || 0}こ）</button></div>
+      ${p.hunger < 25 ? `<div class="note" style="margin-top:10px">${icon('warn', 16)} ${esc(p.name)}がおなかをすかせています。ごはんをあげてね</div>` : ''}`;
+    $('pFeed').onclick = () => { if (TW.feedPet()) { AU.sfx('catch'); toast(`${p.name}がおいしそうに食べた！`, 'good', 'paw'); } else toast('ペットフードがありません（スーパー・ホームセンターで買えます）', 'bad', 'paw'); re(); };
+    $('pPet').onclick = () => { if (TW.petPet()) { AU.sfx('catch'); toast(`${p.name}がうれしそう！`, 'good', 'heart'); } else toast('少したってから、またなでてね', '', 'paw'); re(); };
+    $('pToy').onclick = () => { if (!GM.take('pettoy')) { toast('おもちゃがありません（スーパー・ホームセンターで買えます）', 'bad', 'paw'); return; } p.love = Math.min(100, p.love + 12); S.stats.mood = Math.min(100, S.stats.mood + 8); AU.sfx('fanfare'); toast(`${p.name}と思いっきりあそんだ！`, 'gold', 'heart'); re(); };
   } });
 }

@@ -264,6 +264,7 @@ export const FORAGE = [
   {id:'tsukushi', n:'つくし', z:'field', s:1, r:18, sell:40, grill:4, k:'shoot', col:0xc8a07a},
   {id:'yomogi', n:'よもぎ', z:'field', s:0, r:16, sell:30, k:'leaf', col:0x6a9a4a},
 ];
+add('pet', [{id:'petfood', n:'ペットフード', ic:'paw', p:280, desc:'ペットのごはん。ペットアプリやバッグからあげられます'}, {id:'pettoy', n:'ペットのおもちゃ', ic:'paw', p:680, desc:'ペットとあそぶと、なかよし度がたくさん上がります'}]);
 add('craft', [{id:'origami', n:'折り紙', ic:'sparkle', p:300, nosell:true, desc:'何回折ってもなくならない折り紙。バッグの「折る」で遊べます'}, {id:'ori_1', n:'折り紙作品（かんたん）', ic:'sparkle', p:100, sell:60}, {id:'ori_2', n:'折り紙作品（なかなか）', ic:'sparkle', p:250, sell:150}, {id:'ori_3', n:'折り紙作品（力作）', ic:'star', p:600, sell:350}]);
 add('forage', FORAGE.map(f => ({id:'g_'+f.id, n:f.n, ic: f.k==='mush'?'leaf':f.k==='berry'||f.k==='fruit'?'apple':'sprout', p:f.sell*2, sell:f.sell, eat:f.eat, mood:f.mood, grill:f.grill, poison:f.poison, desc: f.poison ? '食べられません。昆虫ショップや直売所では売れます' : f.eat ? '生でそのまま食べられます' : f.grill ? '焼くと食べられます' : '売ることができます'})));
 
@@ -297,15 +298,15 @@ export const CHAINS = {
   conv_c: {kind:'conv', n:'こもれびストア', color:'#e0742a', sub:'できたてのお弁当', ic:'store', job:'register', wage:1140,
     buy:['onigiri_sake','onigiri_ume','gyudon_c','bento_hamburg','salad','sandwich','cupnoodle','nikuman','oden','coffee_s','tea','energy','pudding','chips','choco','water','umbrella']},
   super_a: {kind:'super', n:'やさいの森', color:'#4caf50', sub:'新鮮な野菜と食材', ic:'cart', job:'sort', wage:1100,
-    buy:['rice','egg','milk','pork','chicken','beef','salmon','cabbage','carrot','onion','potato','tomato','tofu','miso','curry_roux','noodle','natto','bread_loaf','banana','apple','yogurt','juice','croquette','tonkatsu','sushi_pack'], sellCat:['crop','forage']},
+    buy:['petfood','pettoy','rice','egg','milk','pork','chicken','beef','salmon','cabbage','carrot','onion','potato','tomato','tofu','miso','curry_roux','noodle','natto','bread_loaf','banana','apple','yogurt','juice','croquette','tonkatsu','sushi_pack'], sellCat:['crop','forage']},
   super_b: {kind:'super', n:'ドカ盛り業務スーパー', color:'#c62828', sub:'大容量でお得', ic:'cart', job:'sort', wage:1120,
-    buy:['rice','egg','pork','chicken','udon_frozen','gyoza_frozen','pasta_big','cabbage','onion','potato','tofu','curry_roux','noodle','croquette','juice','water','chips'], disc:0.88},
+    buy:['petfood','pettoy','rice','egg','pork','chicken','udon_frozen','gyoza_frozen','pasta_big','cabbage','onion','potato','tofu','curry_roux','noodle','croquette','juice','water','chips'], disc:0.88},
   super_c: {kind:'super', n:'グランマルシェ', color:'#6d4c41', sub:'こだわりの高級食材', ic:'cart', job:'register', wage:1200,
     buy:['wagyu','fruit_set','melon','cheese','eel','salmon','beef','egg','milk','tomato','sushi_pack','bread_loaf','apple','mikan','yogurt','juice','flower_bouquet','gift_sweets'], prem:1.15},
   home_a: {kind:'home', n:'ドッシリホーム', color:'#ef6c00', sub:'ホームセンター', ic:'hammer', job:'sort', wage:1120,
-    buy:['hoe','can','bugnet','bugcage','rake','bucket','shovel','fertilizer','bait','lantern','toolkit','detergent','umbrella','sleepingbag', ...Object.keys(CROPS)]},
+    buy:['petfood','pettoy','hoe','can','bugnet','bugcage','rake','bucket','shovel','fertilizer','bait','lantern','toolkit','detergent','umbrella','sleepingbag', ...Object.keys(CROPS)]},
   home_b: {kind:'home', n:'くらしのDIY館', color:'#00897b', sub:'園芸と工具の専門店', ic:'hammer', job:'sort', wage:1100,
-    buy:['hoe','can','fertilizer','rake','bucket','shovel','bugnet','toolkit','detergent','shampoo','bathsalt', 'tomato_s','cucumber_s','eggplant_s','strawberry_s','watermelon_s','pumpkin_s','edamame_s','sunflower_s','rice_s']},
+    buy:['petfood','pettoy','hoe','can','fertilizer','rake','bucket','shovel','bugnet','toolkit','detergent','shampoo','bathsalt', 'tomato_s','cucumber_s','eggplant_s','strawberry_s','watermelon_s','pumpkin_s','edamame_s','sunflower_s','rice_s']},
   tackle: {kind:'tackle', n:'つりぐのウミネコ', color:'#0277bd', sub:'釣具店', ic:'rod', job:'register', wage:1080,
     buy:['bait','lure','cooler','bucket','rake','fish_book'], sellCat:['fish']},
   fishmarket: {kind:'fishmarket', n:'みなと魚市場', color:'#01579b', sub:'魚と貝を高く買い取ります', ic:'fish', job:'sort', wage:1250,

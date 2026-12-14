@@ -14,6 +14,10 @@ export const FEATURES = [
   ['paper', '毎朝の新聞を自動で開く', 'オフでもスマートウォッチの「新聞」で読めます'],
   ['levelUp', 'レベルアップのお知らせ', 'レベルが上がったときの大きなお知らせ'],
   ['xpToast', '経験値の小さなお知らせ', '経験値がもらえるたびに小さく表示'],
+  ['requests', 'まちの人のおねがいごと', '話しかけたときに、おねがいされることがある'],
+  ['friendMail', 'なかよしの手紙', '仲良くなった人から、ときどきポストに手紙がとどく'],
+  ['birthday', '誕生日のおいわい', '自分の誕生日にケーキとプレゼントがとどく'],
+  ['pet', 'ペットを表示する', 'オフにするとペットがついてこなくなります（データは残ります）'],
 ];
 export function feat(k) { const f = S().settings.feat ||= {}; return f[k] !== false; }
 export function setFeat(k, v) { (S().settings.feat ||= {})[k] = !!v; }

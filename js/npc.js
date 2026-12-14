@@ -251,6 +251,18 @@ export function updateNPC(dt, t, focus, player, hour) {
   }
   let activeP = 0;
   for (const p of peds) {
+    // おねがいごとの相手：決まった場所で待っている
+    const pin = pins.get(p.key);
+    if (pin) {
+      const dp = Math.hypot(pin.x - focus.x, pin.z - focus.z);
+      if (dp < 220) {
+        if (!p.active) { p.active = true; p.m.visible = true; }
+        p.x = pin.x; p.z = pin.z; p.m.position.set(pin.x, 0, pin.z); p.pinned = true;
+        const pl = player[0]; if (pl) { const a = Math.atan2(pl.x - p.x, pl.z - p.z); p.h = a; p.m.rotation.y = a; }
+        p.lb.visible = dp < 30; p.ms.forEach((s, k) => s.visible = k === 2);
+        animateChar(p.m, 0, dt); continue;
+      } else if (p.pinned) { p.pinned = false; p.active = false; p.m.visible = false; continue; }
+    } else if (p.pinned) { p.pinned = false; p.active = false; p.m.visible = false; continue; }
     if (p.active) {
       activeP++;
       const dd = Math.hypot(p.x - focus.x, p.z - focus.z);
@@ -260,6 +272,9 @@ export function updateNPC(dt, t, focus, player, hour) {
     } else if (allowSpawn && spawned < 3 && activeP < pedMax) { if (spawnPed(p, focus.x, focus.z)) spawned++; }
   }
 }
+export const pins = new Map();
+export function pinPed(key, pos) { if (pos) pins.set(key, pos); else pins.delete(key); }
+export function pedByKey(key) { return peds.find(p => p.key === key); }
 export function nearestPed(x, z, r = 2.6) {
   let best = null, bd = r;
   for (const p of peds) if (p.active) { const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } }

@@ -83,6 +83,7 @@ export function tickStats(dmin, ctx) {
   if (ctx.comfort) d += Math.min(0.02, ctx.comfort * 0.001);
   if (ctx.driving) d += S.inv.earphones ? 0.015 : 0.008;
   if (ctx.event) d += 0.01;
+  if (ctx.pet && !ctx.sleeping) d += 0.006;
   s.mood = Math.max(0, Math.min(100, s.mood + d * k));
 }
 export function moodLevel(m = S.stats.mood) { return m >= 65 ? 2 : m >= 35 ? 1 : 0; }
