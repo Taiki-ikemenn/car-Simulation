@@ -250,19 +250,19 @@ export const START_POS = { x: L(CAMP.bi) + 52, z: L(CAMP.bj) + 52, rot: Math.PI 
 buildSegs();
 
 // ---- 施設 ----
-const W = (o) => { const a = []; for (const k in o) for (let i = 0; i < o[k]; i++) a.push(k); return a; };
+const W = (o) => { const a = []; for (const k in o) for (let i = 0, n = Math.round(o[k] * 10); i < n; i++) a.push(k); return a; };   // 0.1 きざみの重み
 const POOL = {
-  [Z.DOWNTOWN]: W({conv_a:6,conv_b:6,conv_c:4,cafe:5,burger:4,diner:3,ramen:3,hospital:1,post:2,bank:2,library:1,salon:2,koban:2,cinema:1,arcade:2,karaoke:2,bowling:1,famires:2,petshop:1,florist:2,sushi:2,yakiniku:2,cloth_a:3,cloth_b:3,elec:2,drug:3,book:2,hotel:2,capsule:2,super_c:2,realty:1,delivery:1,pizza:1}),
-  [Z.COMMERCIAL]: W({hospital:1,post:1,bank:1,karaoke:1,famires:2,arcade:1,salon:1,florist:1,conv_a:6,conv_b:5,conv_c:5,super_a:3,super_b:3,super_c:1,home_a:2,home_b:2,gas_a:3,gas_b:2,drug:3,diner:3,ramen:2,burger:2,cafe:2,cloth_a:2,cloth_b:1,dealer:2,recycle:2,elec:1,sento:2,delivery:2,pizza:1,realty:1,book:1,sushi:1,yakiniku:1,capsule:1}),
-  [Z.RESIDENTIAL]: W({post:1,koban:1,salon:1,florist:1,petshop:1,famires:1,conv_a:5,conv_b:4,conv_c:4,super_a:3,super_b:1,drug:2,sento:2,gas_a:1,gas_b:1,cafe:1,diner:1,ramen:1,recycle:1}),
-  [Z.SUBURB]: W({conv_a:3,conv_b:2,conv_c:2,gas_a:2,gas_b:2,home_a:2,home_b:1,farmstand:2,dealer:1,super_b:1,bugshop:1,diner:1}),
-  [Z.FARM]: W({farmstand:4,conv_c:1,gas_b:1,home_b:1}),
-  [Z.PORT]: W({tackle:3,delivery:2,gas_a:1,conv_a:1,diner:1,fishmarket:1}),
-  [Z.BEACH]: W({tackle:2,conv_b:1,park_shop:2,cafe:1}),
-  [Z.PARK]: W({park_shop:1}),
+  [Z.DOWNTOWN]: W({conv_a:6,conv_b:6,conv_c:4,cafe:5,burger:4,diner:3,ramen:3,hospital:2,post:2,bank:3,library:2,salon:3,koban:2,cinema:2,arcade:3,karaoke:3,bowling:2,famires:3,petshop:2,florist:2,sushi:3,yakiniku:3,cloth_a:3,cloth_b:3,elec:2,drug:3,book:3,hotel:2,capsule:2,super_c:2,realty:1,delivery:1,pizza:2,pool:3,aquarium:0.3,zoo:0.2,amusement:0.2}),
+  [Z.COMMERCIAL]: W({hospital:2,post:2,bank:2,karaoke:2,famires:3,arcade:2,salon:2,florist:2,conv_a:6,conv_b:5,conv_c:5,super_a:3,super_b:3,super_c:2,home_a:2,home_b:2,gas_a:3,gas_b:2,drug:3,diner:3,ramen:3,burger:2,cafe:3,cloth_a:2,cloth_b:2,dealer:2,recycle:2,elec:2,sento:2,delivery:2,pizza:2,realty:1,book:2,sushi:2,yakiniku:2,capsule:1,pool:3,cinema:1,bowling:2,library:1,petshop:2,koban:1,hotel:1,bugshop:1,tackle:1,amusement:0.2,zoo:0.15}),
+  [Z.RESIDENTIAL]: W({post:2,koban:2,salon:2,florist:2,petshop:2,famires:2,conv_a:5,conv_b:4,conv_c:4,super_a:3,super_b:2,drug:3,sento:2,gas_a:1,gas_b:1,cafe:2,diner:2,ramen:2,recycle:1,pool:3,library:1.5,hospital:1.5,bank:1,book:1,burger:1,pizza:1,karaoke:1,bowling:0.6,realty:1,sushi:1,cloth_a:1,arcade:0.6,bugshop:0.5}),
+  [Z.SUBURB]: W({conv_a:3,conv_b:2,conv_c:2,gas_a:2,gas_b:2,home_a:2,home_b:2,farmstand:2,dealer:2,super_b:2,bugshop:2,diner:2,famires:2,pool:2,bowling:1,cinema:0.6,hospital:1,post:1,recycle:1,petshop:1,yakiniku:1,ramen:1,zoo:0.3,amusement:0.3,hotel:0.5}),
+  [Z.FARM]: W({farmstand:5,conv_c:1,gas_b:1,home_b:1,bugshop:1,diner:0.6,post:0.4}),
+  [Z.PORT]: W({tackle:3,delivery:2,gas_a:1,conv_a:1,diner:1,fishmarket:1.5,sushi:1,aquarium:0.4,hotel:0.5}),
+  [Z.BEACH]: W({tackle:2,conv_b:1,park_shop:2,cafe:1,aquarium:0.5,pool:0.6,hotel:0.6,sushi:0.6,burger:0.6}),
+  [Z.PARK]: W({park_shop:1,pool:0.3,cafe:0.3,zoo:0.08,amusement:0.08,library:0.15}),
   [Z.FOREST]: W({bugshop:1,park_shop:1}),
 };
-const CHANCE = {[Z.DOWNTOWN]:0.42,[Z.COMMERCIAL]:0.36,[Z.RESIDENTIAL]:0.09,[Z.SUBURB]:0.06,[Z.FARM]:0.035,[Z.PORT]:0.12,[Z.BEACH]:0.1,[Z.PARK]:0.18,[Z.FOREST]:0.01};
+const CHANCE = {[Z.DOWNTOWN]:0.72,[Z.COMMERCIAL]:0.66,[Z.RESIDENTIAL]:0.24,[Z.SUBURB]:0.16,[Z.FARM]:0.08,[Z.PORT]:0.32,[Z.BEACH]:0.24,[Z.PARK]:0.3,[Z.FOREST]:0.03};
 export const HW_RES = new Set();   // 高速道路のランプ・ループ用の土地（建物を建てない）
 const FIXED = new Map();   // "bi,bj" -> chain
 const keyOf = (bi, bj) => bi + ',' + bj;

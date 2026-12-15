@@ -18,7 +18,7 @@ function toLocal(f, x, z) { const dx = x - f.x, dz = z - f.z, c = Math.cos(f.rot
 // 駅
 // =====================================================================
 export const STATIONS = G.STATIONS;
-export const FARE = 5;   // 1駅 5円
+export const FARE = 1;   // 1駅 1円
 export function stationOf(f) { return f.st || G.STATION_BY_KEY.get(f.bi + ',' + f.bj); }
 export function destOf(from, n, dir) { const N = STATIONS.length; return STATIONS[(((from + dir * n) % N) + N) % N]; }
 export function buyTicket(from, n, dir) {
