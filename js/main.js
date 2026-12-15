@@ -309,19 +309,42 @@ function updateLevel(v) {
   if (v.def.type === 'bicycle') { v.lvl = 'g'; v.y = 0; v.slope = 0; return; }
   const ra = G.rampAt(v.x, v.z);
   if (!v.lvl) { v.lvl = 'g'; v.y = 0; }
+  if (v.lvl === 'h' && v.run == null) v.run = G.runOf(v.x, v.z) ?? 0;
   if (v.lvl === 'h') {
-    if (ra && ra.y < G.HW_Y - 0.4) { v.lvl = 'r'; v.ramp = ra.rp; }
-    else if (!ra && !G.slabAt(v.x, v.z)) { const c = G.hwClamp(v.x, v.z); if (c) { v.x = c[0]; v.z = c[1]; v.vx *= 0.5; v.vz *= 0.5; v.impact = Math.max(v.impact || 0, 0.15); } }
-    else v.y = G.HW_Y;
+    const r = G.HW_RUNS[v.run], s = r.vert ? v.z : v.x;
+    // ジャンクションのループに入る？
+    let took = null;
+    for (const lp of G.HW_LOOPS) {
+      if (lp.a !== v.run && lp.b !== v.run) continue;
+      const pr = G.loopProject(lp, v.x, v.z);
+      if (pr.d < G.LOOP_HALF + 0.4 && Math.abs(pr.y - v.y) < 1.6 && (pr.s < lp.lead || pr.s > lp.len - lp.lead)) { const lat = r.vert ? Math.abs(v.x - r.c) : Math.abs(v.z - r.c); if (lat > G.HW_HALF - 1.6) { took = lp; break; } }
+    }
+    if (took) { v.lvl = 'p'; v.loop = took; }
+    else if (ra && ra.y < G.HW_Y - 0.4) { v.lvl = 'r'; v.ramp = ra.rp; }
+    else {
+      if (!ra && !G.slabAt(v.x, v.z)) { const c = G.hwClamp(v.x, v.z, v.run); if (c) { v.x = c[0]; v.z = c[1]; v.vx *= 0.5; v.vz *= 0.5; v.impact = Math.max(v.impact || 0, 0.15); } }
+      v.y = G.runY(v.run, r.vert ? v.z : v.x);
+    }
     // 通ったICをかぞえる（料金）
     const ic = G.nearestIC(v.x, v.z, 40); if (ic && v.icSet) v.icSet.add(ic);
+  }
+  if (v.lvl === 'p') {
+    const lp = v.loop, pr = G.loopProject(lp, v.x, v.z);
+    if (pr.ext < -0.5 || pr.ext > 0.5) {
+      // ループのはしから本線へ
+      const ri = pr.ext < 0 ? lp.a : lp.b; v.lvl = 'h'; v.run = ri; v.loop = null;
+      const r = G.HW_RUNS[ri]; v.y = G.runY(ri, r.vert ? v.z : v.x);
+    } else {
+      if (pr.d > G.LOOP_HALF - 0.6) { const k = (G.LOOP_HALF - 0.6) / pr.d; v.x = pr.px + (v.x - pr.px) * k; v.z = pr.pz + (v.z - pr.pz) * k; v.vx *= 0.6; v.vz *= 0.6; v.impact = Math.max(v.impact || 0, 0.12); }
+      v.y = pr.y;
+    }
   }
   if (v.lvl === 'r') {
     if (ra) { v.y = ra.y; v.ramp = ra.rp; }
     else {
       const rp = v.ramp, r = G.HW_RUNS[rp.run];
       if (v.y < 1.2) { v.lvl = 'g'; v.y = 0; if (rp.kind === 'out') payToll(v, rp.ic); }
-      else if (v.y > G.HW_Y - 1.2 && (G.slabAt(v.x, v.z) || !G.hwClamp(v.x, v.z))) { v.lvl = 'h'; v.y = G.HW_Y; if (rp.kind === 'in') onEnterHw(v, rp.ic); }
+      else if (v.y > G.HW_Y - 1.2 && (G.slabAt(v.x, v.z) || !G.hwClamp(v.x, v.z, rp.run))) { v.lvl = 'h'; v.run = rp.run; v.y = G.HW_Y; if (rp.kind === 'in') onEnterHw(v, rp.ic); }
       else {
         // ランプのかべ
         const c = r.c + rp.o, lim = G.RAMP.HALF - 0.9;
@@ -330,11 +353,13 @@ function updateLevel(v) {
       }
     }
   }
-  if (v.lvl === 'g') { v.y = 0; if (ra && ra.y < 0.8 && ra.rp.kind === 'in') { v.lvl = 'r'; v.ramp = ra.rp; v.y = ra.y; } }
+  if (v.lvl === 'g') { v.y = 0; v.run = null; if (ra && ra.y < 0.8 && ra.rp.kind === 'in') { v.lvl = 'r'; v.ramp = ra.rp; v.y = ra.y; } }
   v.hw = v.lvl !== 'g';
   // 坂でのかたむき
   v.slope = 0;
   if (v.lvl === 'r' && v.ramp) { const r = G.HW_RUNS[v.ramp.run], up = Math.sign(v.ramp.t - v.ramp.g), d = (r.vert ? Math.cos(v.h) : Math.sin(v.h)) * up; v.slope = -RAMP_SLOPE * d; }
+  if (v.lvl === 'p' || v.lvl === 'h') { const py = v._py ?? v.y, dd = Math.hypot(v.vx || 0, v.vz || 0) * 0.016; if (dd > 0.05) v.slope = THREE.MathUtils.clamp(-Math.atan2(v.y - py, dd) * Math.sign(v.vf || 1), -0.3, 0.3) * 0.6 + (v.slope || 0) * 0.4; }
+  v._py = v.y;
   v.model.position.y = v.y;
 }
 function onEnterHw(v, ic) {

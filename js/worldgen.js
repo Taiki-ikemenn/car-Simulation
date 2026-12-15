@@ -263,6 +263,7 @@ const POOL = {
   [Z.FOREST]: W({bugshop:1,park_shop:1}),
 };
 const CHANCE = {[Z.DOWNTOWN]:0.42,[Z.COMMERCIAL]:0.36,[Z.RESIDENTIAL]:0.09,[Z.SUBURB]:0.06,[Z.FARM]:0.035,[Z.PORT]:0.12,[Z.BEACH]:0.1,[Z.PARK]:0.18,[Z.FOREST]:0.01};
+export const HW_RES = new Set();   // 高速道路のランプ・ループ用の土地（建物を建てない）
 const FIXED = new Map();   // "bi,bj" -> chain
 const keyOf = (bi, bj) => bi + ',' + bj;
 
@@ -275,6 +276,7 @@ function faceOf(bi, bj) {
 }
 const facCache = new Map();
 export function facilityAt(bi, bj) {
+  if (HW_RES.has(keyOf(bi, bj))) return null;
   const k = keyOf(bi, bj);
   if (facCache.has(k)) return facCache.get(k);
   let chain = FIXED.get(k) || null;
@@ -504,10 +506,46 @@ for (let i = 0; i < HW_RUNS.length; i++) for (let j = 0; j < HW_RUNS.length; j++
   const A = HW_RUNS[i], B = HW_RUNS[j]; if (!A.vert || B.vert) continue;
   if (B.c > A.a - 1 && B.c < A.b + 1 && A.c > B.a - 1 && A.c < B.b + 1) HW_JCTS.push({ x: A.c, z: B.c, r1: i, r2: j });
 }
+// ジャンクション：東西の高速（よこ）は、たての高速の上を 7m 高くこえる（立体交差）
+export const HW_HUMP = 7, HUMP_FLAT = 45, HUMP_LEN = 190;
+export function runY(ri, s) {
+  const r = HW_RUNS[ri]; if (!r || r.vert) return HW_Y;
+  let y = HW_Y;
+  for (const j of r.jcts || []) { const d = Math.abs(s - j); if (d < HUMP_LEN) { const t = d < HUMP_FLAT ? 1 : 1 - (d - HUMP_FLAT) / (HUMP_LEN - HUMP_FLAT); y = Math.max(y, HW_Y + HW_HUMP * (t * t * (3 - 2 * t))); } }
+  return y;
+}
+HW_JCTS.forEach(j => { const h = HW_RUNS[j.r2]; (h.jcts ||= []).push(j.x); });
+const blockFree = (bi, bj) => { const k = keyOf(bi, bj); return !HOUSE_BLOCKS.has(k) && !FIXED.has(k) && !isWaterZone(zoneAt(bi, bj)) && zoneAt(bi, bj) !== Z.CAMP && !HW_RES.has(k); };
+// ジャンクションのループ（4すみのブロックに、トランペット型のループ）
+export const HW_LOOPS = [], LOOP_HALF = 3.4;
+const LOOP_LAT = 10.6, LOOP_R = 31;
+for (const j of HW_JCTS) {
+  const V = HW_RUNS[j.r1], Hr = HW_RUNS[j.r2], ni = Math.round((j.x + HALF) / P), nj = Math.round((j.z + HALF) / P);
+  j.loops = [];
+  for (const qx of [1, -1]) for (const qz of [1, -1]) {
+    const bi = qx > 0 ? ni : ni - 1, bj = qz > 0 ? nj : nj - 1;
+    if (!blockFree(bi, bj)) continue;
+    const c0 = LOOP_LAT + LOOP_R;   // ループの中心（交差点から）
+    if (Math.abs(j.z + qz * (c0 + LOOP_R + 8)) > HALF || V.a > j.z + qz * 60 || V.b < j.z + qz * 60 || Hr.a > j.x + qx * 60 || Hr.b < j.x + qx * 60) continue;
+    const pts = [];
+    // たての本線のよこ（低い）→ 270度まわる → よこの本線のよこ（高い）
+    for (let d = 14; d < c0; d += 8) pts.push([j.x + qx * LOOP_LAT, j.z + qz * d]);
+    const cx = j.x + qx * c0, cz = j.z + qz * c0;
+    for (let k = 0; k <= 36; k++) { const b = Math.PI - (k / 36) * Math.PI * 1.5; pts.push([cx + qx * Math.cos(b) * LOOP_R, cz + qz * Math.sin(b) * LOOP_R]); }
+    for (let d = c0 - 8; d > 15; d -= 8) pts.push([j.x + qx * d, j.z + qz * LOOP_LAT]);
+    pts.push([j.x + qx * 14, j.z + qz * LOOP_LAT]);
+    const L0 = [];
+    let acc = 0; for (let k = 0; k < pts.length; k++) { if (k) acc += Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]); L0.push(acc); }
+    const lead = c0 - 14, total = acc, yA = HW_Y, yB = runY(j.r2, j.x + qx * 14);
+    const P3 = pts.map(([x, z], k) => { const s = L0[k]; let y; if (s <= lead) y = yA; else if (s >= total - lead) y = runY(j.r2, x); else { const t = (s - lead) / (total - 2 * lead); y = yA + (runY(j.r2, j.x + qx * c0) - yA) * t; } return [x, y, z]; });
+    const lp = { j, qx, qz, a: j.r1, b: j.r2, pts: P3, len: total, lead, cum: L0 };
+    HW_LOOPS.push(lp); j.loops.push(lp); HW_RES.add(keyOf(bi, bj));
+  }
+}
 // IC：だいたい1kmごと（交差点の真上）。ジャンクションと海の近くはさける
-// ランプ：入口は交差点のすぐ先で上り、出口は交差点の手前へ下る（どちらも進む向きの左側）
+// ランプは本線のとなりのブロックの中（道路の外）。入口は交差点の先から上り、出口は手前へ下りる
 export const HW_RAMPS = [];
-const R_G = 45, R_LEN = 120, R_SLAB = 40, R_HALF = 3.3, R_OFF = 11.6;
+const R_G = 16, R_LEN = 58, R_SLAB = 22, R_HALF = 3.3, R_OFF = 30;
 export const RAMP = { G: R_G, LEN: R_LEN, SLAB: R_SLAB, HALF: R_HALF, OFF: R_OFF };
 HW_RUNS.forEach((r, ri) => {
   for (let node = Math.ceil((r.a + 260 + HALF) / 100) * 100 - HALF; node <= r.b - 260; node += 100) {
@@ -516,8 +554,16 @@ HW_RUNS.forEach((r, ri) => {
     if (HW_JCTS.some(j => Math.hypot(j.x - ix, j.z - iz) < 330)) continue;
     if (nodeDegree(Math.round((ix + HALF) / P), Math.round((iz + HALF) / P)) < 3) continue;
     let wet = false;
-    for (let d = -260; d <= 260; d += 50) for (const o of [-14, 14]) { const x = r.vert ? r.c + o : node + d, z = r.vert ? node + d : r.c + o; if (isWaterZone(zoneAtPos(x, z))) wet = true; }
+    for (let d = -110; d <= 110; d += 20) for (const o of [-34, 34]) { const x = r.vert ? r.c + o : node + d, z = r.vert ? node + d : r.c + o; if (isWaterZone(zoneAtPos(x, z))) wet = true; }
     if (wet) continue;
+    // 4つのランプのブロックが空いているか
+    const ni = Math.round((ix + HALF) / P), nj = Math.round((iz + HALF) / P), blocks = [];
+    for (const dir of [1, -1]) for (const sd of [1, -1]) {
+      const along = dir > 0 ? 0 : -1, side = sd > 0 ? 0 : -1;
+      blocks.push(r.vert ? [ni + side, nj + along] : [ni + along, nj + side]);
+    }
+    if (!blocks.every(([bi, bj]) => blockFree(bi, bj))) continue;
+    blocks.forEach(([bi, bj]) => HW_RES.add(keyOf(bi, bj)));
     const ic = { run: ri, x: ix, z: iz, n: '', ramps: [] };
     HW_ICS.push(ic);
     for (const dir of [1, -1]) {
@@ -528,13 +574,34 @@ HW_RUNS.forEach((r, ri) => {
     ic.ramps = HW_RAMPS.slice(-4);
   }
 });
+// ループの上の位置（道のりと高さ）。はみ出していたら null
+export function loopProject(lp, x, z) {
+  let bd = 1e9, bs = 0, bt = 0;
+  for (let k = 0; k < lp.pts.length - 1; k++) {
+    const a = lp.pts[k], b = lp.pts[k + 1], dx = b[0] - a[0], dz = b[2] - a[2], L2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[2]) * dz) / L2)), d = Math.hypot(x - a[0] - dx * t, z - a[2] - dz * t);
+    if (d < bd) { bd = d; bs = k; bt = t; }
+  }
+  const a = lp.pts[bs], b = lp.pts[bs + 1], dx = b[0] - a[0], dz = b[2] - a[2], L = Math.hypot(dx, dz) || 1;
+  const raw = ((x - a[0]) * dx + (z - a[2]) * dz) / L;   // はしをこえたときはマイナスや長さ以上
+  const s = lp.cum[bs] + Math.max(0, Math.min(L, raw));
+  return { d: bd, s, ext: bs === 0 && raw < 0 ? raw : bs === lp.pts.length - 2 && raw > L ? raw - L : 0, y: a[1] + (b[1] - a[1]) * bt, px: a[0] + dx * bt, pz: a[2] + dz * bt };
+}
+// その場所の高速道路の高さ（いちばん近い本線）
+export function deckYAt(x, z) { for (let ri = 0; ri < HW_RUNS.length; ri++) { const r = HW_RUNS[ri], p = r.vert ? x : z, s = r.vert ? z : x; if (Math.abs(p - r.c) < HW_HALF + 1 && s > r.a - 5 && s < r.b + 5) return runY(ri, s); } return HW_Y; }
+export function runOf(x, z, prefer) {
+  const ok = (ri) => { const r = HW_RUNS[ri], p = r.vert ? x : z, s = r.vert ? z : x; return Math.abs(p - r.c) < HW_HALF + 0.5 && s > r.a - 2 && s < r.b + 2; };
+  if (prefer != null && ok(prefer)) return prefer;
+  for (let ri = 0; ri < HW_RUNS.length; ri++) if (ok(ri)) return ri;
+  return null;
+}
 // その場所のランプ（なければ null）と高さ
 export function rampAt(x, z) {
   for (const rp of HW_RAMPS) {
     const r = HW_RUNS[rp.run], p = r.vert ? x : z, s = r.vert ? z : x;
     if (Math.abs(p - (r.c + rp.o)) > R_HALF) continue;
     const lo = Math.min(rp.g, rp.t), hi = Math.max(rp.g, rp.t); if (s < lo || s > hi) continue;
-    return { rp, y: HW_Y * Math.abs(s - rp.g) / R_LEN };
+    return { rp, y: HW_Y * Math.min(1, Math.abs(s - rp.g) / R_LEN) };
   }
   return null;
 }
@@ -550,9 +617,9 @@ export function slabAt(x, z) {
 HW_JCTS.forEach(j => { j.n = `${(areaName(j.x, j.z).split('（')[0].replace(/\d+丁目/, '').replace(/^.* /, '')) || 'まち'}JCT`; });
 HW_ICS.forEach((ic, k) => { ic.n = `${(areaName(ic.x, ic.z).split('（')[0].replace(/\d+丁目/, '')) || 'まち'}IC`; });
 // 高速の上にいられる場所か。いられないなら、いちばん近い場所を返す
-export function hwClamp(x, z) {
+export function hwClamp(x, z, only) {
   let best = null, bd = Infinity;
-  for (const r of HW_RUNS) {
+  for (const r of (only != null ? [HW_RUNS[only]] : HW_RUNS)) {
     const p = r.vert ? x : z, s = r.vert ? z : x;
     const cs = Math.max(r.a, Math.min(r.b, s)), cp = Math.max(r.c - HW_HALF + 1, Math.min(r.c + HW_HALF - 1, p));
     const d = Math.hypot(cs - s, cp - p);
@@ -571,4 +638,19 @@ export function hwPath(ic1, ic2) {
   const pts = [[ic2.x, ic2.z]]; let r = ic2.run;
   while (prev.get(r)) { const { r: pr, j } = prev.get(r); pts.unshift([j.x, j.z]); r = pr; }
   pts.unshift([ic1.x, ic1.z]); return pts;
+}
+
+// ---------- 道路と交差点の名前 ----------
+const V_NAMES = ['さくら', 'けやき', 'いちょう', 'かえで', 'まつ', 'もみじ', 'ひのき', 'すぎ', 'やなぎ', 'つばき', 'ふじ', 'うめ'];
+const H_NAMES = ['ひまわり', 'あじさい', 'すずらん', 'コスモス', 'たんぽぽ', 'なのはな', 'すみれ', 'ききょう', 'あさがお', 'れんげ', 'しおかぜ', 'そよかぜ'];
+export function streetName(vert, line, kind) { const w = vert ? V_NAMES[line % 12] : H_NAMES[(line * 5 + 3) % 12]; return w + (kind >= 3 ? '大通り' : '通り'); }
+export function crossName(i, j) { const towns = ['さくら町','みなと町','ひかり台','あおば','かえで坂','しらかば','ほたる野','つばさ','あさひ','みどり丘','はなみずき','こはる','ゆめが丘','かざぐるま','ひだまり']; const t = towns[(Math.floor(i / 12) * 7 + Math.floor(j / 12) * 3) % towns.length]; return `${t}${1 + (i + j) % 5}丁目`; }
+export function allSignTexts() {
+  const out = new Set();
+  for (const v of [true, false]) for (let l = 0; l < 12; l++) for (const k of [2, 3]) out.add(streetName(v, v ? l : ((l * 5 + 3) % 12 === 0 ? 0 : l), k));
+  for (let l = 0; l < 12; l++) for (const k of [2, 3]) { out.add(V_NAMES[l] + (k >= 3 ? '大通り' : '通り')); out.add(H_NAMES[l] + (k >= 3 ? '大通り' : '通り')); }
+  for (let a = 0; a < 15; a++) for (let c = 1; c <= 5; c++) out.add(['さくら町','みなと町','ひかり台','あおば','かえで坂','しらかば','ほたる野','つばさ','あさひ','みどり丘','はなみずき','こはる','ゆめが丘','かざぐるま','ひだまり'][a] + c + '丁目');
+  for (const ic of HW_ICS) { out.add(ic.n + ' 入口'); out.add(ic.n + ' 出口'); out.add(ic.n); }
+  for (const j of HW_JCTS) out.add(j.n);
+  return [...out];
 }

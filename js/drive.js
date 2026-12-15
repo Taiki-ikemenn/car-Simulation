@@ -185,7 +185,7 @@ export const RIDES = [
   { id: 'boat', n: '遊覧船', price: 800, ic: 'fish', col: '#1a8ad8', desc: '本島の海岸ぞいをクルーズ' },
 ];
 export const rideSpots = {};
-const MONO = { x0: 0, x1: 3000, z0: 4000, z1: 6000, y: 17 };
+const MONO = { x0: 0, x1: 3000, z0: 4000, z1: 6000, y: 25 };
 function buildMonorail() {
   const g = new THREE.Group(), bm = M(0xd8dce2, { r: 0.5 }), y = MONO.y;
   const seg = (ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), m = add(g, B(1.0, 1.5, L + 1), bm, (ax + bx) / 2, y, (az + bz) / 2, Math.atan2(bx - ax, bz - az)); m.castShadow = false; };
@@ -199,9 +199,9 @@ function buildMonorail() {
     for (let s = 45; s < L - 40; s += 60) {
       const x = ax + dx * s, z = az + dz * s;
       if (G.rampAt && (G.rampAt(x + nx * 9, z + nz * 9) || G.rampAt(x - nx * 9, z - nz * 9) || G.rampAt(x + dx * 30, z + dz * 30) || G.rampAt(x - dx * 30, z - dz * 30))) continue;
-      if (G.HW_JCTS.some(j => Math.hypot(j.x - x, j.z - z) < 40)) continue;
-      const hgt = y - 0.8 - G.HW_Y;
-      for (const sd of [-1, 1]) { mt.compose(ps.set(x + nx * 7.1 * sd, G.HW_Y + hgt / 2 + 0.6, z + nz * 7.1 * sd), q.identity(), sc.set(1, hgt, 1)); legs.setMatrixAt(nl++, mt); }
+      if (G.HW_JCTS.some(j => Math.hypot(j.x - x, j.z - z) < 90)) continue;
+      const base = G.deckYAt(x, z), hgt = y - 0.8 - base;
+      for (const sd of [-1, 1]) { mt.compose(ps.set(x + nx * 7.1 * sd, base + hgt / 2 + 0.6, z + nz * 7.1 * sd), q.identity(), sc.set(1, hgt, 1)); legs.setMatrixAt(nl++, mt); }
       mt.compose(ps.set(x, y - 1.05, z), q.setFromAxisAngle(up, Math.atan2(nx, nz) + Math.PI / 2), sc.set(1, 1, 1)); beams.setMatrixAt(nb++, mt);
     }
   }
@@ -375,7 +375,7 @@ export function updateTA(dt, v) {
   }
   const best = taRec()[c.id]?.best;
   hud(`<b>${c.n}</b><div class="big">${fmtT(T.t)}</div><div>チェックポイント ${T.i} / ${c.cps.length}　ベスト ${fmtTime(best)}</div>`);
-  for (let k = 0; k < 2; k++) { const g = gates[k], q = c.cps[T.i + k]; g.visible = !!q; if (q) { g.position.set(q.x, c.hw ? G.HW_Y + 0.2 : 0.05, q.z); g.rotation.y = q.h + Math.PI / 2; } }
+  for (let k = 0; k < 2; k++) { const g = gates[k], q = c.cps[T.i + k]; g.visible = !!q; if (q) { g.position.set(q.x, c.hw ? G.deckYAt(q.x, q.z) + 0.2 : 0.05, q.z); g.rotation.y = q.h + Math.PI / 2; } }
   if (T.t > 1800) cancelTA('時間切れ');
 }
 let onFinish = () => {};

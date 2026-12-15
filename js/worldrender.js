@@ -225,25 +225,40 @@ function addHighway(gb, mk, inst, ci, cj) {
     const B = (a0, a1, o, w, y, h, col) => { const lo = Math.min(a0, a1), hi = Math.max(a0, a1), [x, z] = W((lo + hi) / 2, o); inst.add('plain', x, y, z, r.vert ? w : hi - lo, h, r.vert ? hi - lo : w, col); };
     const lineIn = r.vert ? (r.c >= X0 && r.c < X1) : (r.c >= Z0 && r.c < Z1);
     const S0 = r.vert ? Z0 : X0, S1 = r.vert ? Z1 : X1;
-    // 本線
+    // 本線（ジャンクションでは、よこの高速がたての高速の上をこえる）
     if (lineIn) {
       const s0 = Math.max(r.a, S0), s1 = Math.min(r.b, S1);
       if (s1 > s0) {
-        Q(s0, s1, -H, H, Y, 0x55585e);
-        B(s0, s1, 0, H * 2 + 0.6, Y - 1.2, 1.1, 0xa8a6a0);
-        // 側壁（ランプがつながるところはあける）
-        for (const sd of [-1, 1]) {
-          const gaps = G.HW_RAMPS.filter(rp => rp.run === ri && rp.sd === sd).map(rp => rp.slab).sort((a, b) => a[0] - b[0]);
-          let cur = s0;
-          for (const [g0, g1] of gaps) { if (g1 < s0 || g0 > s1) continue; if (g0 > cur) B(cur, g0, sd * (H + 0.15), 0.3, Y, 1.0, 0xdcdad4); cur = Math.max(cur, g1); }
-          if (cur < s1) B(cur, s1, sd * (H + 0.15), 0.3, Y, 1.0, 0xdcdad4);
-          Q(s0, s1, sd * (H - 0.5) - 0.08, sd * (H - 0.5) + 0.08, Y + 0.02, 0xf0f0ec, mk);
+        const yAt = (s) => G.runY(ri, s);
+        const P4 = (sa, sb, oa, ob, dy) => { const a = W(sa, oa), b = W(sb, oa), c = W(sb, ob), d = W(sa, ob), ya = yAt(sa) + dy, yb = yAt(sb) + dy; return [[a[0], ya, a[1]], [b[0], yb, b[1]], [c[0], yb, c[1]], [d[0], ya, d[1]]]; };
+        const DQ = (sa, sb, o0, o1, dy, col, m = gb) => { if (Math.abs(yAt(sa) - Y) < 0.01 && Math.abs(yAt(sb) - Y) < 0.01 && Math.abs(yAt((sa + sb) / 2) - Y) < 0.01) Q(sa, sb, o0, o1, Y + dy, col, m); else m.quad4(P4(sa, sb, o0, o1, dy), col); };
+        const step = 12, cuts = [];
+        for (let q = s0; q < s1; q += step) cuts.push([q, Math.min(s1, q + step)]);
+        // つなぎ目（ランプとループ）のすきま
+        const gapsOf = (sd) => {
+          const g = G.HW_RAMPS.filter(rp => rp.run === ri && rp.sd === sd).map(rp => rp.slab);
+          for (const lp of G.HW_LOOPS) {
+            if (lp.a === ri && Math.sign(lp.qx) === sd) { const j = lp.j.z; g.push([Math.min(j + lp.qz * 13, j + lp.qz * 43), Math.max(j + lp.qz * 13, j + lp.qz * 43)]); }
+            if (lp.b === ri && Math.sign(lp.qz) === sd) { const j = lp.j.x; g.push([Math.min(j + lp.qx * 13, j + lp.qx * 43), Math.max(j + lp.qx * 13, j + lp.qx * 43)]); }
+          }
+          return g.sort((a2, b2) => a2[0] - b2[0]);
+        };
+        const gp = { '-1': gapsOf(-1), '1': gapsOf(1) };
+        const inGap = (sd, q) => gp[sd].some(([g0, g1]) => q > g0 && q < g1);
+        for (const [sa, sb] of cuts) {
+          const sm = (sa + sb) / 2, ym = yAt(sm);
+          DQ(sa, sb, -H, H, 0, 0x55585e);
+          B(sa, sb, 0, H * 2 + 0.6, ym - 1.2, 1.1, 0xa8a6a0);
+          for (const sd of [-1, 1]) {
+            if (!inGap(sd, sm)) B(sa, sb, sd * (H + 0.15), 0.3, ym, 1.0, 0xdcdad4);
+            DQ(sa, sb, sd * (H - 0.5) - 0.08, sd * (H - 0.5) + 0.08, 0.02, 0xf0f0ec, mk);
+          }
+          DQ(sa, sb, -0.12, 0.12, 0.02, 0xe8c03a, mk);
         }
-        Q(s0, s1, -0.12, 0.12, Y + 0.02, 0xe8c03a, mk);
-        for (let s = Math.ceil(s0 / 10) * 10; s < s1 - 4; s += 10) if (Math.round(s / 10) % 2 === 0) for (const o of [-3.6, 3.6]) Q(s, s + 5, o - 0.08, o + 0.08, Y + 0.02, 0xf0f0ec, mk);
-        for (let s = Math.ceil(s0 / 40) * 40 + 20; s < s1; s += 40) { const [x, z] = W(s, 0); inst.add('plain', x, 0, z, 1.4, Y - 1.2, 1.4, 0xb8b6ae); }
+        for (let q = Math.ceil(s0 / 10) * 10; q < s1 - 4; q += 10) if (Math.round(q / 10) % 2 === 0) for (const o of [-3.6, 3.6]) DQ(q, q + 5, o - 0.08, o + 0.08, 0.02, 0xf0f0ec, mk);
+        for (let q = Math.ceil(s0 / 40) * 40 + 20; q < s1; q += 40) { const [x, z] = W(q, 0); if (r.vert || !G.HW_JCTS.some(j => Math.abs(j.z - r.c) < 1 && Math.abs(j.x - q) < 11)) inst.add('plain', x, 0, z, 1.4, yAt(q) - 1.2, 1.4, 0xb8b6ae); }
         // 終点のかべ
-        for (const e of [r.a, r.b]) if (e >= s0 && e <= s1) { const [x, z] = W(e, 0); inst.add('plain', x, Y, z, r.vert ? H * 2 : 0.4, 1.2, r.vert ? 0.4 : H * 2, 0xe8a03a); }
+        for (const e of [r.a, r.b]) if (e >= s0 && e <= s1) { const [x, z] = W(e, 0); inst.add('plain', x, yAt(e), z, r.vert ? H * 2 : 0.4, 1.2, r.vert ? 0.4 : H * 2, 0xe8a03a); }
       }
     }
     // ランプ
@@ -275,13 +290,129 @@ function addHighway(gb, mk, inst, ci, cj) {
         const [rx, rz] = W(sb, o); inst.add('plain', rx, yb + 4.2, rz, r.vert ? hh * 2 + 3 : 3, 0.4, r.vert ? 3 : hh * 2 + 3, 0x1e8a4a);
         for (const side of [-1, 1]) { const [px, pz] = W(sb, o + side * (hh + 0.4)); inst.add('plain', px, yb, pz, 0.3, 4.2, 0.3, 0xdcdad4); }
         const [gx, gz] = W(sb, o - rp.sd * 0.6); inst.add('plain', gx, yb + 0.9, gz, r.vert ? hh * 1.6 : 0.12, 0.12, r.vert ? 0.12 : hh * 1.6, 0xff5a3a);
-      } else {
-        const [sx, sz] = W(rp.g, o + rp.sd * (hh + 1.5));
-        inst.add('plain', sx, 0, sz, 0.25, 4.2, 0.25, 0x8a8a8a);
-        inst.add('plain', sx, 4.2, sz, r.vert ? 0.2 : 3.2, 1.4, r.vert ? 3.2 : 0.2, 0x1e8a4a);
       }
     }
   });
+  // ジャンクションのループ
+  for (const lp of G.HW_LOOPS) {
+    if (!inChunk(lp.j.x, lp.j.z)) continue;
+    const P = lp.pts, hw = G.LOOP_HALF;
+    for (let k = 0; k < P.length - 1; k++) {
+      const a = P[k], b = P[k + 1], dx = b[0] - a[0], dz = b[2] - a[2], L0 = Math.hypot(dx, dz) || 1, nx = -dz / L0, nz = dx / L0;
+      const q = (o, y0, y1) => [[a[0] + nx * o, y0, a[2] + nz * o], [b[0] + nx * o, y1, b[2] + nz * o]];
+      const [p1, p2] = q(-hw, a[1] + 0.03, b[1] + 0.03), [p3, p4] = q(hw, a[1] + 0.03, b[1] + 0.03);
+      gb.quad4([p1, p2, p4, p3], 0x55585e);
+      const leadIn = lp.cum[k] < lp.lead - 2, leadOut = lp.cum[k + 1] > lp.len - lp.lead + 2;
+      for (const sd of [-1, 1]) {
+        // 本線がわのかべは、つなぎ目ではつけない
+        const inner = (leadIn || leadOut) && (() => { const ox = a[0] + nx * sd * hw - lp.j.x, oz = a[2] + nz * sd * hw - lp.j.z; return Math.min(Math.abs(ox), Math.abs(oz)) < 9; })();
+        if (inner) continue;
+        const [w1, w2] = q(sd * (hw + 0.15), a[1], b[1]);
+        gb.wall(w1[0], w1[2], w2[0], w2[2], Math.min(a[1], b[1]) - 0.8, Math.max(a[1], b[1]) + 1.0, 0xdcdad4);
+        gb.wall(w2[0], w2[2], w1[0], w1[2], Math.min(a[1], b[1]) - 0.8, Math.max(a[1], b[1]) + 1.0, 0xdcdad4);
+      }
+      // 下の厚み（箱）と柱
+      inst.add('plain', (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 1.0, (a[2] + b[2]) / 2, hw * 2 + 0.4, 0.9, L0 + 0.6, 0xa8a6a0, Math.atan2(dx, dz));
+      if (k % 4 === 2 && !leadIn && !leadOut) inst.add('plain', a[0], 0, a[2], 1.1, a[1] - 0.8, 1.1, 0xb8b6ae);
+    }
+  }
+}
+// ---------- 看板（道路の名前・交差点の名前・IC/JCT）----------
+const SIGN = { cv: null, tex: null, cells: new Map(), n: 0, mat: null, CW: 256, CH: 56, COLS: 8 };
+function signCell(text, bg) {
+  const key = bg + '|' + text; if (SIGN.cells.has(key)) return SIGN.cells.get(key);
+  if (!SIGN.cv) { SIGN.cv = document.createElement('canvas'); SIGN.cv.width = 2048; SIGN.cv.height = 2048; }
+  const k = SIGN.n++, cx = (k % SIGN.COLS) * SIGN.CW, cy = Math.floor(k / SIGN.COLS) * SIGN.CH, g = SIGN.cv.getContext('2d');
+  if (cy + SIGN.CH > 2048) return SIGN.cells.get([...SIGN.cells.keys()][0]);
+  g.fillStyle = bg; g.fillRect(cx, cy, SIGN.CW, SIGN.CH);
+  g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = 3; g.strokeRect(cx + 4, cy + 4, SIGN.CW - 8, SIGN.CH - 8);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let fs = 34; g.font = `bold ${fs}px sans-serif`; while (g.measureText(text).width > SIGN.CW - 24 && fs > 14) { fs -= 2; g.font = `bold ${fs}px sans-serif`; }
+  g.fillText(text, cx + SIGN.CW / 2, cy + SIGN.CH / 2 + 1);
+  const c = { u0: cx / 2048, u1: (cx + SIGN.CW) / 2048, v1: 1 - cy / 2048, v0: 1 - (cy + SIGN.CH) / 2048 };
+  SIGN.cells.set(key, c); if (SIGN.tex) SIGN.tex.needsUpdate = true; return c;
+}
+const BLUE = '#1f4fa8', GREEN = '#1e7a46';
+function signMatAtlas() {
+  if (!SIGN.mat) {
+    for (const t of G.allSignTexts()) signCell(t, /IC|JCT/.test(t) ? GREEN : BLUE);
+    SIGN.tex = new THREE.CanvasTexture(SIGN.cv); SIGN.tex.colorSpace = THREE.SRGBColorSpace; SIGN.tex.anisotropy = 4;
+    SIGN.mat = new THREE.MeshBasicMaterial({ map: SIGN.tex });
+  }
+  return SIGN.mat;
+}
+// 看板の板：中心(x,y,z)、正面の向き(fx,fz)、幅 w、高さ h
+function pushSign(ctx, text, bg, x, y, z, fx, fz, w, h) {
+  const c = signCell(text, bg), rx = fz, rz = -fx, hw = w / 2;
+  const P = ctx.signs;
+  const LB = [x - rx * hw, y - h / 2, z - rz * hw], RB = [x + rx * hw, y - h / 2, z + rz * hw], RT = [x + rx * hw, y + h / 2, z + rz * hw], LT = [x - rx * hw, y + h / 2, z - rz * hw];
+  P.pos.push(...LB, ...RB, ...RT, ...LB, ...RT, ...LT);
+  P.uv.push(c.u0, c.v0, c.u1, c.v0, c.u1, c.v1, c.u0, c.v0, c.u1, c.v1, c.u0, c.v1);
+  // うら側の板
+  const bx = x - fx * 0.06, bz = z - fz * 0.06;
+  ctx.inst.add('plain', bx, y - h / 2 - 0.05, bz, Math.abs(rx) * (w + 0.1) + Math.abs(fx) * 0.05, h + 0.1, Math.abs(rz) * (w + 0.1) + Math.abs(fz) * 0.05, 0x6a6e74);
+}
+function addSigns(ctx, ci, cj) {
+  const i0 = ci * CH, j0 = cj * CH, inst = ctx.inst;
+  for (let i = i0; i < i0 + CH; i++) for (let j = j0; j < j0 + CH; j++) {
+    const x = L(i), z = L(j);
+    // 道路の名前（ブロックの真ん中あたり、両方向から読める）
+    const kv = G.vRoad(i, j), kh = G.hRoad(j, i);
+    if (kv && !G.nearHighway(x, z + 50, 9)) {
+      const nm = G.streetName(true, i, kv), o = G.ROAD_HALF[kv] - 0.6, zz = z + 50;
+      inst.add('plain', x + o, 0, zz, 0.12, 3.2, 0.12, 0x8a8e94);
+      pushSign(ctx, nm, BLUE, x + o, 3.0, zz + 0.1, 0, 1, 1.9, 0.42); pushSign(ctx, nm, BLUE, x + o, 3.0, zz - 0.1, 0, -1, 1.9, 0.42);
+    }
+    if (kh && !G.nearHighway(x + 50, z, 9)) {
+      const nm = G.streetName(false, j, kh), o = G.ROAD_HALF[kh] - 0.6, xx = x + 50;
+      inst.add('plain', xx, 0, z + o, 0.12, 3.2, 0.12, 0x8a8e94);
+      pushSign(ctx, nm, BLUE, xx + 0.1, 3.0, z + o, 1, 0, 1.9, 0.42); pushSign(ctx, nm, BLUE, xx - 0.1, 3.0, z + o, -1, 0, 1.9, 0.42);
+    }
+    // 信号のある交差点の名前（それぞれの入ってくる道から見える）
+    if (G.nodeCtrl(i, j) === 2) {
+      const nm = G.crossName(i, j), hf = G.nodeHalf(i, j);
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = G.armK(i, j, dx, dz); if (!k) continue;
+        // 入ってくる車の左がわに柱、道路の上に看板（日本は左側通行）
+        const lx = -dz, lz = dx, edge = G.ROAD_HALF[k] - 0.5, mid = G.ROAD_HALF[k] * 0.42, bx = x + dx * (hf + 2.2), bz = z + dz * (hf + 2.2);
+        inst.add('plain', bx + lx * edge, 0, bz + lz * edge, 0.22, 6.2, 0.22, 0x8a8e94);
+        inst.add('plain', bx + lx * (edge + mid) / 2, 6.0, bz + lz * (edge + mid) / 2, Math.abs(lx) * (edge - mid) + 0.12, 0.12, Math.abs(lz) * (edge - mid) + 0.12, 0x8a8e94);
+        pushSign(ctx, nm, BLUE, bx + lx * mid + dx * 0.08, 5.6, bz + lz * mid + dz * 0.08, dx, dz, 2.6, 0.55);
+      }
+    }
+  }
+  // 高速道路：IC の入口・出口、JCT
+  const X0 = L(ci * CH), X1 = L(ci * CH + CH), Z0 = L(cj * CH), Z1 = L(cj * CH + CH), inC = (x, z) => x >= X0 && x < X1 && z >= Z0 && z < Z1, RP = G.RAMP;
+  for (const rp of G.HW_RAMPS) {
+    const r = G.HW_RUNS[rp.run], W2 = (s, p) => r.vert ? [r.c + p, s] : [s, r.c + p], dv = r.vert ? [0, rp.dir] : [rp.dir, 0];
+    if (rp.kind === 'in') {
+      const [x, z] = W2(rp.g - rp.dir * 1, rp.o); if (!inC(x, z)) continue;
+      for (const sd of [-1, 1]) { const [px, pz] = W2(rp.g - rp.dir * 1, rp.o + sd * (RP.HALF + 0.3)); inst.add('plain', px, 0, pz, 0.25, 5.6, 0.25, 0x8a8e94); }
+      const [bx, bz] = W2(rp.g - rp.dir * 1, rp.o); inst.add('plain', bx, 5.4, bz, r.vert ? RP.HALF * 2 + 0.8 : 0.25, 0.25, r.vert ? 0.25 : RP.HALF * 2 + 0.8, 0x8a8e94);
+      pushSign(ctx, rp.ic.n + ' 入口', GREEN, x, 4.9, z, -dv[0], -dv[1], 4.6, 1.0);
+    } else {
+      // 本線の上：出口の予告（出口の少し手前）
+      const sPre = rp.slab[rp.dir > 0 ? 0 : 1] - rp.dir * 120, [x, z] = W2(sPre, rp.sd * 3.6); if (inC(x, z)) {
+        const y = G.runY(rp.run, sPre) + 6.2;
+        for (const sd of [-1, 1]) { const [px, pz] = W2(sPre, sd * (G.HW_HALF + 0.3)); inst.add('plain', px, y - 6.2, pz, 0.3, 6.6, 0.3, 0x8a8e94); }
+        const [gx, gz] = W2(sPre, 0); inst.add('plain', gx, y + 0.4, gz, r.vert ? G.HW_HALF * 2 + 0.6 : 0.3, 0.3, r.vert ? 0.3 : G.HW_HALF * 2 + 0.6, 0x8a8e94);
+        pushSign(ctx, rp.ic.n + ' 出口', GREEN, x, y, z, -dv[0], -dv[1], 5.2, 1.1);
+      }
+      // 料金所の上
+      const sb = rp.g + (rp.t - rp.g) * 0.12, [tx, tz] = W2(sb, rp.o); if (inC(tx, tz)) { const yb = G.HW_Y * Math.min(1, Math.abs(sb - rp.g) / RP.LEN); pushSign(ctx, rp.ic.n, GREEN, tx, yb + 4.9, tz, dv[0], dv[1], 3.6, 0.8); }
+    }
+  }
+  for (const j of G.HW_JCTS) for (const ri of [j.r1, j.r2]) {
+    const r = G.HW_RUNS[ri], js = r.vert ? j.z : j.x;
+    for (const dir of [1, -1]) {
+      const s = js - dir * 260; if (s < r.a + 20 || s > r.b - 20) continue;
+      const sd = r.vert ? dir : -dir, [x, z] = r.vert ? [r.c + sd * 3.6, s] : [s, r.c + sd * 3.6]; if (!inC(x, z)) continue;
+      const y = G.runY(ri, s) + 6.2, dv = r.vert ? [0, dir] : [dir, 0];
+      for (const q of [-1, 1]) { const [px, pz] = r.vert ? [r.c + q * (G.HW_HALF + 0.3), s] : [s, r.c + q * (G.HW_HALF + 0.3)]; inst.add('plain', px, y - 6.2, pz, 0.3, 6.6, 0.3, 0x8a8e94); }
+      inst.add('plain', r.vert ? r.c : s, y + 0.4, r.vert ? s : r.c, r.vert ? G.HW_HALF * 2 + 0.6 : 0.3, 0.3, r.vert ? 0.3 : G.HW_HALF * 2 + 0.6, 0x8a8e94);
+      pushSign(ctx, j.n, GREEN, x, y, z, -dv[0], -dv[1], 5.2, 1.1);
+    }
+  }
 }
 let ctxMk = null;
 function addRoads(gb, mk, inst, ci, cj) {
@@ -567,6 +698,7 @@ function blockContent(ctx, bi, bj) {
     if (r(3) < 0.25) { const x = (lr.x0 + lr.x1) / 2, z = lr.z0 + 20; for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) inst.add('plain', x + dx, 0, z + dz, 0.15, 3, 0.15, 0xf4f4f0); inst.add('plain', x, 3, z, 2.6, 1.4, 2.6, 0xe84a3a); }
     return;
   }
+  if (G.HW_RES.has(hkey)) { gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.06, COL.grass); for (let k = 0; k < 6; k++) inst.add('bush', lr.x0 + 4 + r(k + 60) * (lr.x1 - lr.x0 - 8), 0, (k % 2 ? lr.z0 + 3 : lr.z1 - 3), 1.6, 1.0, 1.6, 0x4a8a3a); return; }
   if ([Z.PARK, Z.SUBURB, Z.FOREST, Z.CAMP, Z.RESIDENTIAL, Z.FARM].includes(zn)) { const n = 5, sw = (lr.x1 - lr.x0) / n, sd = (lr.z1 - lr.z0) / n; for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) gb.quad(lr.x0 + a * sw, lr.z0 + b * sd, lr.x0 + (a + 1) * sw, lr.z0 + (b + 1) * sd, 0.06, ground, 0.16); }
   else gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.06, ground);
   const fac = G.facilityAt(bi, bj);
@@ -1085,12 +1217,14 @@ const pending = [];
 export function chunkKey(ci, cj) { return ci + ',' + cj; }
 function buildChunk(ci, cj) {
   const gb = new GB(), mk = new GB(), inst = new Inst();
-  const ctx = { gb, mk, inst, col: [], facilities: [], houses: [], parked: [], wires: [], tents: [], fires: [], ponds: [] };
+  const ctx = { gb, mk, inst, col: [], facilities: [], houses: [], parked: [], wires: [], tents: [], fires: [], ponds: [], signs: { pos: [], uv: [] } };
   for (let bj = cj * CH; bj < cj * CH + CH; bj++) for (let bi = ci * CH; bi < ci * CH + CH; bi++) blockContent(ctx, bi, bj);
   ctxMk = mk; addRoads(gb, mk, inst, ci, cj);
   addHighway(gb, mk, inst, ci, cj);
+  addSigns(ctx, ci, cj);
   const group = new THREE.Group();
   const detail = new THREE.Group(); group.add(detail);
+  if (ctx.signs.pos.length) { const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(ctx.signs.pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(ctx.signs.uv, 2)); sg.computeBoundingSphere(); group.add(new THREE.Mesh(sg, signMatAtlas())); }
   const facs = new THREE.Group(); group.add(facs);
   const gm = new THREE.Mesh(gb.build(), MATS.ground); gm.receiveShadow = true; group.add(gm);
   if (mk.v) { const mm = new THREE.Mesh(mk.build(), MATS.mark); mm.receiveShadow = true; detail.add(mm); }
