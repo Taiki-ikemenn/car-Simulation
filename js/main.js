@@ -7,6 +7,7 @@ import * as H from './hobby.js';
 import * as MY from './mystery.js';
 import * as GA from './gather.js';
 import * as PL from './places.js';
+import * as SI from './shopinterior.js';
 import * as CV from './conv.js';
 import * as THREE from 'three';
 import * as G from './worldgen.js';
@@ -131,23 +132,16 @@ function toTitle() {
 }
 // ---------- お店の中（全部のお店で共通の店内） ----------
 const SHOP_ROOM = { x: 9650, z: -9650 };
-const shopRoom = { f: null, g: null, signMat: null, stripeMat: null, boxes: [], hit(x, z) { return this.boxes.some(b => x > b[0] - 0.3 && x < b[2] + 0.3 && z > b[1] - 0.3 && z < b[3] + 0.3); } };
+const shopRoom = { decorCache: {}, decorKey: '', decor: null, f: null, g: null, signMat: null, stripeMat: null, boxes: [], hit(x, z) { return this.boxes.some(b => x > b[0] - 0.3 && x < b[2] + 0.3 && z > b[1] - 0.3 && z < b[3] + 0.3); } };
 function buildShopRoom() {
   const g = new THREE.Group(), R = SHOP_ROOM; g.position.set(R.x, 0, R.z);
   const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.7, emissive: o.e ?? 0x000000, emissiveIntensity: o.ei ?? 1, side: o.side ?? THREE.FrontSide });
   const box = (w, h, d, m, x, y, z, solid) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y + h / 2, z); g.add(o); if (solid) shopRoom.boxes.push([R.x + x - w / 2, R.z + z - d / 2, R.x + x + w / 2, R.z + z + d / 2]); return o; };
-  const wall = M(0xf4f1ea, { side: THREE.BackSide });
+  const wall = M(0xf4f1ea, { side: THREE.BackSide }); shopRoom.wallMat = wall;
   const room = new THREE.Mesh(new THREE.BoxGeometry(14, 4.2, 18), wall); room.position.y = 2.1; g.add(room);
-  const fl = new THREE.Mesh(new THREE.PlaneGeometry(14, 18), M(0xe2ded6, { r: 0.35 })); fl.rotation.x = -Math.PI / 2; fl.position.y = 0.01; g.add(fl);
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(14, 18), M(0xe2ded6, { r: 0.35 })); shopRoom.floorMat = fl.material; fl.rotation.x = -Math.PI / 2; fl.position.y = 0.01; g.add(fl);
   for (let i = -6; i <= 6; i += 2) box(0.04, 0.005, 18, M(0xcfcac0), i, 0.012, 0);
   for (const z of [-6, -1, 4]) for (const x of [-3.5, 3.5]) box(4.2, 0.06, 1.2, M(0xffffff, { e: 0xffffff, ei: 0.5 }), x, 4.12, z);
-  // 棚と商品
-  const cols = [0xff6a5a, 0x3aa0ff, 0xffd23a, 0x5adfa0, 0xff9f2d, 0xb07aff, 0xf4f4f0, 0x8a5a3a];
-  for (const x of [-4.5, -1, 2.5]) {
-    box(1.1, 1.7, 7, M(0xd8d4cc), x, 0, -2, true);
-    for (const sd of [-1, 1]) for (let lv = 0; lv < 3; lv++) for (let k = 0; k < 12; k++) box(0.22, 0.28, 0.42, M(cols[(k * 3 + lv + (x | 0)) % cols.length]), x + sd * 0.42, 0.28 + lv * 0.5, -5.2 + k * 0.55);
-  }
-  for (let k = 0; k < 6; k++) box(1.2, 2.1, 0.9, M(0xffffff, { e: 0xddeeff, ei: 0.35 }), -5.2 + k * 1.3, 0, -8.4, true);
   // レジ
   shopRoom.stripeMat = M(0xff9f2d);
   box(3.4, 1.0, 1.0, M(0xe8e4dc), 3, 0, 4.2, true); box(3.4, 0.12, 1.02, shopRoom.stripeMat, 3, 0.85, 4.2);
@@ -160,13 +154,22 @@ function buildShopRoom() {
   box(3, 2.4, 0.06, new THREE.MeshStandardMaterial({ color: 0x9ad0ff, transparent: true, opacity: 0.35 }), 0, 0, 8.97);
   const l1 = new THREE.PointLight(0xffffff, 9, 26, 1.4); l1.position.set(0, 3.6, -3); g.add(l1);
   const l2 = new THREE.PointLight(0xffffff, 7, 22, 1.4); l2.position.set(0, 3.6, 5); g.add(l2);
-  g.visible = false; scene.add(g); shopRoom.g = g;
+  g.visible = false; scene.add(g); shopRoom.g = g; shopRoom.base = shopRoom.boxes.slice();
 }
 function enterShop(f) {
   if (!shopRoom.g) buildShopRoom();
   fade(() => {
     shopRoom.f = f; const c = CHAINS[f.chain];
     shopRoom.stripeMat.color.set(c.color);
+    // 種類ごとの内装
+    const dk = c.kind + '|' + (f.chain.includes('sushi') ? 'sushi' : f.chain.includes('ramen') ? 'ramen' : '') + (f.chain === 'famires' ? 'famires' : '');
+    if (shopRoom.decorKey !== dk) {
+      if (shopRoom.decor) shopRoom.g.remove(shopRoom.decor.g);
+      shopRoom.decor = shopRoom.decorCache[dk] ||= SI.buildDecor(f.chain === 'famires' ? 'famires' : c.kind, f.chain, c.color);
+      shopRoom.g.add(shopRoom.decor.g); shopRoom.decorKey = dk;
+      shopRoom.boxes = shopRoom.base.concat(shopRoom.decor.boxes.map(([x0, z0, x1, z1]) => [SHOP_ROOM.x + x0, SHOP_ROOM.z + z0, SHOP_ROOM.x + x1, SHOP_ROOM.z + z1]));
+      shopRoom.floorMat.color.set(shopRoom.decor.floor); shopRoom.wallMat.color.set(shopRoom.decor.wall);
+    }
     shopRoom.signMat.map = W.getSignTex(f.chain); shopRoom.signMat.needsUpdate = true;
     shopRoom.g.visible = true;
     P.x = SHOP_ROOM.x; P.z = SHOP_ROOM.z + 4.5; P.h = Math.PI; cam.yaw = 0;
@@ -1721,7 +1724,7 @@ const api = {
   spawnOwnedCar, removeCar: (uid) => { const v = vehicles.get(uid); if (v) { scene.remove(v.model); vehicles.delete(uid); if (curVeh === v) { exitCar(); } } },
   refreshCar: (uid) => { const v = vehicles.get(uid); if (!v) return; const pos = { x: v.x, z: v.z, h: v.h }; scene.remove(v.model); vehicles.delete(uid); const c = S.cars.find(c => c.uid === uid); c.pos = pos; const nv = spawnOwnedCar(c); if (curVeh === v) { curVeh = nv; nv.label.visible = false; } },
   placeNewCar: (uid, fac) => { const c = S.cars.find(c => c.uid === uid); const fx = Math.sin(fac.rot), fz = Math.cos(fac.rot); c.pos = { x: fac.doorX + fx * 8 + Math.cos(fac.rot) * 6, z: fac.doorZ + fz * 8 - Math.sin(fac.rot) * 6, h: fac.rot + Math.PI / 2 }; spawnOwnedCar(c); S.curCar = uid; },
-  enterHome, exitHome, sleep, fastForward, fade,
+  enterHome, exitHome, sleep, fastForward, fade, enterShop, exitShop,
   rideCustom: (fn) => { if (curVeh) exitCar(); const go = () => fade(() => { if (fn()) { sub = 'ride'; player.visible = false; rideCam.yaw = 0; AU.sfx('bell'); } }); if (shopRoom.f) { exitShop(); setTimeout(go, 800); } else go(); },
   startDelivery, cancelDelivery,
   setNav, clearNav, applyFlash, openSecCam, reqMarks,
