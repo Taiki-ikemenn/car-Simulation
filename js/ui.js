@@ -23,7 +23,7 @@ import * as CV from './conv.js';
 import * as CI from './civic.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.19.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.20.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -255,7 +255,7 @@ const APPS = [
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
   ['goals', '目標', 'target', '#e8a020'], ['town', 'まちの人', 'users', '#e84a8a'], ['pet', 'ペット', 'paw', '#d89050'], ['paper', '新聞', 'news', '#7a7064'], ['music', '音楽', 'music', '#e8476a'], ['minigame', 'おこづかいゲーム', 'gamepad', '#7a5ad8'], ['points', 'あるいてポイント', 'walk', '#2fbf7a'], ['calc', '電卓', 'grid', '#5a6a7a'], ['timer', 'タイマー', 'hourglass', '#d8a020'], ['flash', 'ライト', 'bulb', '#e8c020'],
   ['warp', 'ワープ', 'sparkle', '#7a4ad8'], ['notice', 'おしらせ', 'bell', '#d8802a'], ['guide', 'はじめてガイド', 'check', '#2fa85a'], ['minna', 'なぞとみんな', 'search', '#5a4ad8'], ['bank', '銀行', 'bank', '#2a7a5a'], ['fuku', 'ふくびき', 'ticket', '#e8a020'], ['hobby', 'しゅみ', 'palette', '#d84a8a'], ['myshop', 'マイショップ', 'store', '#e8402a'],
-  ['escape', '脱出', 'door', '#e8402a'], ['rail', '路線図', 'route', '#2a8a4a'], ['radar', 'お店レーダー', 'search', '#2a8ad8', 'radar'], ['stopwatch', 'ストップウォッチ', 'hourglass', '#e8a020', 'stopwatch'], ['steps', '歩数計', 'walk', '#2fbf7a', 'steps'], ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
+  ['recipe', 'レシピ', 'food', '#ff7a3a'], ['escape', '脱出', 'door', '#e8402a'], ['rail', '路線図', 'route', '#2a8a4a'], ['radar', 'お店レーダー', 'search', '#2a8ad8', 'radar'], ['stopwatch', 'ストップウォッチ', 'hourglass', '#e8a020', 'stopwatch'], ['steps', '歩数計', 'walk', '#2fbf7a', 'steps'], ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
   ['title', 'タイトルへ', 'title', '#c84a4a'],
 ];
 let watchTimer = null;
@@ -285,7 +285,7 @@ const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
   settings: openSettings, nav: openNav, car: openCarApp, online: openOnline,
-  warp: openWarp, escape: openEscape, rail: () => openRouteMap(null), radar: openRadar, stopwatch: openStopwatch, steps: openSteps, notice: openNotice, guide: openGuide, savemenu: openSaveMenu, minna: () => openMinna(), ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
+  warp: openWarp, escape: openEscape, recipe: openRecipes, rail: () => openRouteMap(null), radar: openRadar, stopwatch: openStopwatch, steps: openSteps, notice: openNotice, guide: openGuide, savemenu: openSaveMenu, minna: () => openMinna(), ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
   goals: () => openGoals(), town: () => openTown(), pet: openPet, paper: openPaper, music: openMusic, minigame: openMiniGames, points: openPoints, calc: openCalc, timer: openTimer, flash: openFlashlight,
 };
 
@@ -342,6 +342,7 @@ const SHOP_TABS = {
   info(b, f, c) { b.innerHTML = `<div class="note">${esc(c.sub)}</div>`; },
   buy(b, f, c, re) {
     const items = GM.shopItems(f.chain);
+    setTimeout(() => { if (!b.querySelector('#memoOpen')) { const d = document.createElement('div'); d.className = 'acts'; d.style.margin = '0 0 10px'; d.innerHTML = `<button class="btn" id="memoOpen">${icon('note', 18)} メモを見ながら買う</button>`; b.prepend(d); $('memoOpen').onclick = () => openMemoFloat(); } }, 0);
     const sale = GM.activeEvents().filter(e => e.sale || e.convSale); const ws = NT.weeklySales().find(o => o.id === f.chain);
     b.innerHTML = (ws ? `<div class="note" style="margin-bottom:10px;border-color:#ff6a5a">${icon('tag', 16)} 今週はセール！ 全部 ${Math.round((1 - ws.off) * 100)}%オフ</div>` : '') + (sale.length ? `<div class="note" style="margin-bottom:10px">${icon('tag', 16)} ${sale.map(e => e.n).join('・')} 開催中！</div>` : '') +
       `<div class="grid">${items.map(id => { const it = ITEMS[id]; const own = it.cat === 'clothes' ? (S.clothes.includes(id) ? '持っている' : '') : (S.inv[id] ? `${S.inv[id]}こ持っている` : '');
@@ -2299,4 +2300,91 @@ export function openRouteMap(f) {
     $('rmOut').onclick = () => { view.sc = Math.max(0.006, view.sc / 1.6); draw(); };
     $('rmHere').onclick = () => { [view.cx, view.cz] = pos(ST[here]); view.sc = 0.08; draw(); };
   } });
+}
+
+// =====================================================================
+// レシピアプリ
+// =====================================================================
+const RECIPE_STEPS = {
+  r_tkg: ['ごはんをお茶わんによそう', 'まんなかにくぼみを作って、たまごを割り入れる', 'しょうゆをたらして、よくまぜたらできあがり'],
+  r_miso: ['ごはんをたく', 'なべにお湯をわかして、さいの目に切ったとうふを入れる', '火を止めてからみそをとかす', 'ごはんとみそ汁をよそっていただきます'],
+  r_curry: ['じゃがいも・にんじん・たまねぎを一口大に切る', '豚肉と野菜をなべでいためる', '水を入れて20分ほどにこむ', '火を止めてカレールーをとかし、とろみがつくまでにこむ', 'ごはんにかけてできあがり'],
+  r_yasaiitame: ['キャベツはざく切り、にんじんは細切りにする', 'フライパンで豚肉をいためる', '野菜を入れて強火でさっといためる', '塩こしょうで味をととのえ、ごはんとどうぞ'],
+  r_oyakodon: ['たまねぎをうす切り、鶏肉を一口大に切る', 'だしとしょうゆ・さとうで、たまねぎと鶏肉をにる', 'といたたまごを回し入れて、ふたをして半熟にする', 'ごはんにのせてできあがり'],
+  r_gyudon: ['たまねぎをうす切りにする', 'だし・しょうゆ・さとうでたまねぎをにる', '牛肉を入れて色が変わるまでにる', 'ごはんにたっぷりのせる'],
+  r_salmon: ['鮭に塩をふって10分おく', 'グリルで両面をこんがり焼く', 'みそ汁を作る', 'ごはんといっしょに定食に'],
+  r_ramen: ['お湯をわかしてめんをゆでる', 'キャベツをさっとゆで、たまごはゆでたまごに', 'スープをどんぶりに入れて、めんと具をのせる'],
+  r_omurice: ['鶏肉とトマトを小さく切る', 'ごはんと鶏肉をいためて、トマトでチキンライスにする', 'うすく焼いたたまごでつつむ', 'ケチャップで絵をかいてできあがり'],
+  r_steak: ['お肉を室温にもどして、塩こしょうをふる', 'よく熱したフライパンで両面を焼く', 'アルミホイルにつつんで少し休ませる', '切ってごはんとどうぞ'],
+  r_natto: ['なっとうにたれを入れてよくまぜる', 'ごはんにのせてできあがり'],
+  r_udon: ['冷凍うどんをレンジかお湯であたためる', 'あたたかいだしをかける', 'ねぎをのせてどうぞ'],
+  r_gyoza: ['フライパンに油をひいてぎょうざをならべる', '水を入れてふたをして5分むし焼き', 'ふたを取って、パリッと焼き上げる', 'ごはんといっしょに'],
+  r_pasta: ['たっぷりのお湯でパスタをゆでる', 'たまねぎをいためて、トマトを入れてソースにする', 'ゆでたパスタとソースをからめる'],
+  r_toast: ['パンにチーズをのせる', 'トースターでこんがり焼いてできあがり'],
+  r_fishset: ['魚のうろこと内ぞうを取る', '塩をふって、グリルでこんがり焼く', 'ごはんといっしょに定食に'],
+};
+const ingName = (id) => id === 'anyfish' ? '釣った魚（なんでも）' : ITEMS[id] ? ITEMS[id].n : id;
+const ingHave = (id, n) => id === 'anyfish' ? Object.keys(S.inv).some(k => ITEMS[k] && ITEMS[k].cat === 'fish' && S.inv[k] > 0) : GM.has(id, n);
+function recipeMemo(r, onlyMissing) {
+  const lines = Object.entries(r.need).filter(([id, n]) => !onlyMissing || !ingHave(id, n)).map(([id, n]) => `□ ${ingName(id)}${n > 1 ? ` ×${n}` : ''}${ITEMS[id] && ITEMS[id].p ? `（${yen(ITEMS[id].p)}）` : ''}`);
+  if (!lines.length) { toast('材料はもう全部そろっています！', 'good', 'check'); return null; }
+  const n = { id: Date.now(), t: Date.now(), text: `【買い物メモ】${r.n}\n${lines.join('\n')}` };
+  (S.notes ||= []).unshift(n); return n;
+}
+function openRecipes() {
+  openPanel({ title: 'レシピ', icon: 'food', color: '#ff7a3a', render(b, t, re) {
+    b.innerHTML = `<div class="note">${icon('info', 16)} 家のキッチン（コンロ）で作れます。材料はスーパーで買えるよ。「メモに保存」すると、お店でメモを見ながら買い物できます</div>` +
+      RECIPES.map(r => { const ok = GM.canCook(r), cost = Object.entries(r.need).reduce((a, [id, n]) => a + (ITEMS[id] && ITEMS[id].p && !ingHave(id, n) ? ITEMS[id].p : 0), 0);
+        return `<button class="li" data-rc="${r.id}" style="width:100%;text-align:left">${icon('food', 26)}<div class="grow"><b>${esc(r.n)}</b><small>おなか +${r.eat}・気分 +${r.mood}・${r.min}分　${ok ? '<span style="color:#3ad86a">今すぐ作れる！</span>' : `足りない材料 ${yen(cost)}ぶん`}</small></div>${icon('next', 18)}</button>`; }).join('');
+    bind(b, '[data-rc]', (el) => openRecipe(RECIPES.find(r => r.id === el.dataset.rc)));
+  } });
+}
+function openRecipe(r) {
+  openPanel({ title: r.n, icon: 'food', color: '#ff7a3a', render(b, t, re) {
+    const steps = RECIPE_STEPS[r.id] || ['材料を用意する', '作る', 'できあがり'];
+    b.innerHTML = `<div class="grid2"><div class="stat">${icon('food', 22)}<b>+${r.eat}</b><small>おなか</small></div><div class="stat">${icon('smile', 22)}<b>+${r.mood}</b><small>気分</small></div></div>
+      <div class="sec" style="margin-top:10px">${icon('bag', 16)} 材料</div>
+      <div class="list">${Object.entries(r.need).map(([id, n]) => { const h = ingHave(id, n); return `<div class="li">${icon(h ? 'check' : 'close', 20)}<div class="grow"><b>${esc(ingName(id))}${n > 1 ? ` ×${n}` : ''}</b><small>${h ? '持っている' : ITEMS[id] && ITEMS[id].p ? `スーパーで ${yen(ITEMS[id].p)}` : '釣りでゲット'}${ITEMS[id] && ITEMS[id].uses ? `・${ITEMS[id].uses}回分使える` : ''}</small></div></div>`; }).join('')}</div>
+      <div class="grid" style="margin:10px 0"><button class="btn primary" id="rcMiss">${icon('note', 18)} 足りない材料をメモに保存</button><button class="btn" id="rcAll">${icon('note', 18)} 材料を全部メモに保存</button></div>
+      <div class="sec">${icon('food', 16)} 作り方（${r.min}分）</div>
+      <ol class="rcSteps">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+      <div class="acts"><button class="btn" id="rcNav">${icon('nav', 18)} 近くのスーパーへナビ</button><button class="btn" id="rcFloat">${icon('note', 18)} メモを横に出す</button></div>`;
+    const save = (miss) => { const n = recipeMemo(r, miss); if (!n) return; AU.sfx('coin'); toast('メモ帳に保存しました', 'good', 'note'); openMemoFloat(n.id); };
+    $('rcMiss').onclick = () => save(true); $('rcAll').onclick = () => save(false);
+    $('rcNav').onclick = () => navTo(nearestOf('super'));
+    $('rcFloat').onclick = () => openMemoFloat();
+  } });
+}
+
+// =====================================================================
+// 横に出すメモ（お店の画面を開いたまま見られる・□をタップでチェック）
+// =====================================================================
+let memoEl = null;
+export function openMemoFloat(id) {
+  S.notes ||= [];
+  if (!memoEl) {
+    memoEl = document.createElement('div'); memoEl.id = 'memoFloat'; document.body.appendChild(memoEl);
+    memoEl.innerHTML = `<div class="mfHead" id="mfHead">${icon('note', 16)}<b>メモ</b><select id="mfSel"></select><button id="mfMin" title="小さく">−</button><button id="mfX" title="とじる">×</button></div><div class="mfBody" id="mfBody"></div>`;
+    // ドラッグで動かす
+    const head = memoEl.querySelector('#mfHead'); let d = null;
+    head.onpointerdown = (e) => { if (e.target.closest('select,button')) return; const r = memoEl.getBoundingClientRect(); d = { x: e.clientX - r.left, y: e.clientY - r.top }; head.setPointerCapture(e.pointerId); };
+    head.onpointermove = (e) => { if (!d) return; memoEl.style.left = Math.max(0, Math.min(innerWidth - 120, e.clientX - d.x)) + 'px'; memoEl.style.top = Math.max(0, Math.min(innerHeight - 40, e.clientY - d.y)) + 'px'; memoEl.style.right = 'auto'; };
+    head.onpointerup = () => { d = null; };
+    memoEl.querySelector('#mfX').onclick = () => memoEl.classList.add('hidden');
+    memoEl.querySelector('#mfMin').onclick = () => memoEl.classList.toggle('min');
+    memoEl.querySelector('#mfSel').onchange = (e) => { memoEl.dataset.id = e.target.value; drawMemo(); };
+    ['pointerdown', 'touchstart', 'wheel'].forEach(ev => memoEl.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+  }
+  if (!S.notes.length) S.notes.unshift({ id: Date.now(), t: Date.now(), text: '【買い物メモ】\n□ ' });
+  memoEl.dataset.id = id || memoEl.dataset.id || S.notes[0].id;
+  if (!S.notes.find(n => n.id == memoEl.dataset.id)) memoEl.dataset.id = S.notes[0].id;
+  memoEl.classList.remove('hidden', 'min'); drawMemo();
+}
+function drawMemo() {
+  const n = S.notes.find(x => x.id == memoEl.dataset.id); if (!n) return;
+  memoEl.querySelector('#mfSel').innerHTML = S.notes.slice(0, 30).map(x => `<option value="${x.id}" ${x.id == n.id ? 'selected' : ''}>${esc((x.text.split('\n')[0] || '（空のメモ）').slice(0, 18))}</option>`).join('');
+  const lines = n.text.split('\n');
+  memoEl.querySelector('#mfBody').innerHTML = lines.map((l, i) => /^[□☑]/.test(l) ? `<button class="mfLine ${l[0] === '☑' ? 'done' : ''}" data-ml="${i}">${l[0] === '☑' ? '☑' : '□'} <span>${esc(l.slice(1).trim())}</span></button>` : `<div class="mfText">${esc(l) || '&nbsp;'}</div>`).join('') + `<button class="mfEdit" id="mfEdit">${icon('pencil', 14)} 書きなおす</button>`;
+  memoEl.querySelectorAll('[data-ml]').forEach(e => e.onclick = () => { const i = +e.dataset.ml, l = lines[i]; lines[i] = (l[0] === '☑' ? '□' : '☑') + l.slice(1); n.text = lines.join('\n'); n.t = Date.now(); AU.sfx('click'); drawMemo(); });
+  memoEl.querySelector('#mfEdit').onclick = () => { const body = memoEl.querySelector('#mfBody'); body.innerHTML = `<textarea id="mfTx" style="width:100%;height:180px;resize:vertical">${esc(n.text)}</textarea><button class="mfEdit" id="mfDone">${icon('check', 14)} できた</button>`; body.querySelector('#mfTx').oninput = (e) => { n.text = e.target.value; n.t = Date.now(); }; body.querySelector('#mfDone').onclick = () => drawMemo(); };
 }

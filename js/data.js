@@ -549,5 +549,5 @@ for (const id of ['furusato_meat', 'furusato_fruit', 'furusato_rice']) ITEMS[id]
 for (const it of Object.values(ITEMS)) {
   if (!it.p) continue;
   if (it.cat === 'food') it.p = Math.max(10, Math.round(it.p * 0.85 * 0.4 / 10) * 10);   // v3.19.0 でさらに大きく値下げ
-  else if (it.cat === 'ingredient') it.p = Math.max(10, Math.round(it.p * 0.4 / 10) * 10);
+  else if (it.cat === 'ingredient') it.p = Math.max(10, Math.round(it.p * 0.22 / 10) * 10);   // v3.20.0：自炊しやすいようにもっと安く（お米5kg 500円）
 }
