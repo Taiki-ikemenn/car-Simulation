@@ -800,7 +800,7 @@ function titleCam(dt) {
 function update(dt) {
   // ---- 時間 ----
   const d0 = GM.dateOf();
-  const dmin = dt * GM.gameMinPerSec();
+  const dmin = dt * GM.gameMinPerSec() * (job.active ? 0.25 : 1);   // 配達バイト中は時間がゆっくり
   const weather = GM.weatherOf(d0);
   const evs = GM.activeEvents(d0);
   let comfort = 0;
@@ -817,7 +817,7 @@ function update(dt) {
     const zn = G.zoneAtPos(P.x, P.z); if (zn === G.Z.PARK || zn === G.Z.BEACH || zn === G.Z.CAMP) comfort += 4;
     if (sub === 'drive' && curVeh) { const cd = curVeh.data; if (cd.ac && cd.ac.on) comfort = 6 - Math.abs((cd.ac.temp || 24) - 23) * 0.8; if (cd.win) comfort += weather === 'rain' ? -6 : 3; }
   }
-  GM.tickStats(dmin, { driving: sub === 'drive', indoor: sub === 'interior', weather, comfort, event: evs.length > 0, pet: !!TW.pet() && PR.feat('pet') && TW.pet().love >= 40 });
+  GM.tickStats(dmin, { working: !!job.active, driving: sub === 'drive', indoor: sub === 'interior', weather, comfort, event: evs.length > 0, pet: !!TW.pet() && PR.feat('pet') && TW.pet().love >= 40 });
   TW.tickPet(dmin, false, 0);
   GM.tickUtilities(dmin); advanceDevices(dmin);
   S.min += dmin; S.played += dt;
@@ -1234,7 +1234,7 @@ function updateInterior(dt) {
   const mag = Math.min(1, Math.hypot(mx, my)); let spd = 0;
   if (mag > 0.1) {
     const ang = Math.atan2(-mx, -my) + cam.yaw + Math.PI;
-    spd = 1.8 * mag;
+    spd = (input.run && S.stats.hunger >= 5 && S.stats.sleep <= 95 ? 4.2 : 1.8) * mag;
     let dh = ang - P.ih; while (dh > Math.PI) dh -= Math.PI * 2; while (dh < -Math.PI) dh += Math.PI * 2;
     P.ih += dh * Math.min(1, dt * 10);
     [P.ix, P.iz] = roomCollide(P.ix + Math.sin(ang) * spd * dt, P.iz + Math.cos(ang) * spd * dt);

@@ -20,7 +20,7 @@ import * as GA from './gather.js';
 import * as PL from './places.js';
 import * as CV from './conv.js';
 
-export const APP_VERSION = '3.16.1';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.16.2';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -372,14 +372,14 @@ const SHOP_TABS = {
     }
     const hours = 4;
     b.innerHTML = `<div class="item"><div class="row"><div class="ic">${icon(jt.ic, 24)}</div><div><div class="nm">${jt.n}のアルバイト</div><div class="pr">時給 ${yen(PR.wageOf(f.chain))}（${PR.rankOf(f.chain).n}・${hours}時間で ${yen(PR.wageOf(f.chain) * hours)}〜）</div></div></div>
-      <div class="ds">${jt.desc}。上手にできると最大 ${yen(Math.round(PR.wageOf(f.chain) * hours * 1.25))} もらえます。${PR.rankOf(f.chain).next ? `あと${PR.rankOf(f.chain).next - PR.rankOf(f.chain).count}回で昇進！` : '最高の役職です'}<br>シフトに入るとゲーム内の時間が ${hours}時間 進み、おなかがすいて眠くなります。</div>
+      <div class="ds">${jt.desc}。上手にできると最大 ${yen(Math.round(PR.wageOf(f.chain) * hours * 1.25))} もらえます。${PR.rankOf(f.chain).next ? `あと${PR.rankOf(f.chain).next - PR.rankOf(f.chain).count}回で昇進！` : '最高の役職です'}<br>シフトに入ると、${hours}時間分のお給料なのにゲーム内の時間は1時間しか進みません。気分は変わりません（おなかは少しすいて、少し眠くなります）。</div>
       <div class="acts"><button class="btn primary big" id="jobGo">${icon('play', 20)} シフトに入る</button></div></div>
       <div class="note" style="margin-top:10px">いまの状態：おなか ${Math.round(S.stats.hunger)}　眠気 ${Math.round(S.stats.sleep)}</div>`;
     $('jobGo').onclick = () => {
       if (S.stats.sleep > 90) { toast('眠すぎて働けません。先に寝よう', 'bad', 'zzz'); return; }
       runJob(b, f.chain, (pct) => {
         const pay = Math.round(PR.wageOf(f.chain) * hours * (0.75 + 0.5 * pct) / 10) * 10;
-        api.fastForward(hours * 60, { working: true });
+        api.fastForward(60, { working: true });   // 4時間分のお給料、時間は1時間だけ進む
         GM.addMoney(pay, `${c.n}のバイト`); S.jobs.shifts++; S.jobs.earned += pay; GM.emit('job', { chain: f.chain, pay });
         AU.sfx('fanfare');
         b.innerHTML = `<div class="empty">${icon('yen', 48)}<h2>おつかれさまでした！</h2><div>できばえ ${Math.round(pct * 100)}%</div><div class="pr" style="font-size:28px;color:var(--acc2)">${yen(pay)}</div><button class="btn primary big" id="jobOk">とじる</button></div>`;

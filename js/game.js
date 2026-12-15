@@ -80,7 +80,8 @@ export function tickStats(dmin, ctx) {
   if (!ctx.sleeping) s.sleep = Math.min(100, s.sleep + (100 / 1440) * k * (ctx.working ? 1.15 : 1));
   // おふろ：1日1回入れば大丈夫
   s.hyg = Math.max(0, s.hyg - 0.045 * k * (ctx.working ? 1.3 : 1));
-  // 気分：ほうっておくと少しずつ下がる。1日に1回楽しいことをすればOK
+  // 気分：ほうっておくと少しずつ下がる。1日に1回楽しいことをすればOK（バイト中は変わらない）
+  if (ctx.working) return;
   let d = ctx.sleeping ? 0 : -0.008;
   if (s.hunger < 25) d -= (25 - s.hunger) * 0.004;
   if (s.sleep > 75) d -= (s.sleep - 75) * 0.004;
