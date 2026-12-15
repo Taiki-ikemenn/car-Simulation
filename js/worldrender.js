@@ -678,6 +678,8 @@ function blockContent(ctx, bi, bj) {
   }
   if (zn === Z.BEACH) {
     gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.05, COL.sand);
+    // 海辺のお店（水族館・フェリー・釣具店・海の家など）
+    const facB = G.facilityAt(bi, bj); if (facB) ctx.facilities.push(facB);
     // 波打ちぎわ（干潟）：海に面した辺に沿って
     const sea = [[-1, 0], [1, 0], [0, -1], [0, 1]].filter(([di, dj]) => G.zoneAt(bi + di, bj + dj) === Z.SEA);
     for (const [di, dj] of sea) {
@@ -692,10 +694,11 @@ function blockContent(ctx, bi, bj) {
     for (let k = 0; k < 5; k++) if (r(k + 10) < 0.6) {
       const x = lr.x0 + 8 + r(k + 20) * (lr.x1 - lr.x0 - 16), z = lr.z0 + 8 + r(k + 30) * (lr.z1 - lr.z0 - 16);
       if (G.seaEdgeDist(x, z) < 38) continue;
+      if (facB && x > facB.box.x0 - 3 && x < facB.box.x1 + 3 && z > facB.box.z0 - 3 && z < facB.box.z1 + 3) continue;
       inst.add('cyl', x, 0, z, 0.08, 2.4, 0.08, 0xdddddd);
       inst.add('ball', x, 2.4, z, 3.2, 0.9, 3.2, pick([0xff6a5a, 0x3aa0ff, 0xffd23a, 0x5adfa0, 0xff9f2d], r(k + 50)));
     }
-    if (r(3) < 0.25) { const x = (lr.x0 + lr.x1) / 2, z = lr.z0 + 20; for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) inst.add('plain', x + dx, 0, z + dz, 0.15, 3, 0.15, 0xf4f4f0); inst.add('plain', x, 3, z, 2.6, 1.4, 2.6, 0xe84a3a); }
+    if (r(3) < 0.25 && !facB) { const x = (lr.x0 + lr.x1) / 2, z = lr.z0 + 20; for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) inst.add('plain', x + dx, 0, z + dz, 0.15, 3, 0.15, 0xf4f4f0); inst.add('plain', x, 3, z, 2.6, 1.4, 2.6, 0xe84a3a); }
     return;
   }
   if (G.HW_RES.has(hkey)) { gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.06, COL.grass); for (let k = 0; k < 6; k++) inst.add('bush', lr.x0 + 4 + r(k + 60) * (lr.x1 - lr.x0 - 8), 0, (k % 2 ? lr.z0 + 3 : lr.z1 - 3), 1.6, 1.0, 1.6, 0x4a8a3a); return; }
