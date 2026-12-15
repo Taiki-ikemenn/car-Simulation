@@ -18,7 +18,11 @@ export class Vehicle {
     this.fuelUse = 0; // このフレームで使った燃料
   }
   // 空気抵抗（その車の最高速度に合わせた強さ）＋ころがり抵抗
-  dragOf(vf, surf) { const x = vf / this.vmax; return (this.def.type === 'bicycle' ? 0.5 : 0.22) * this.a0 * x * Math.abs(x) + Math.sign(vf) * (0.25 + (1 - surf) * 1.2); }
+  // 高速の本線ではどの車も 300km/h まで出せる
+  get onHw() { return this.lvl === 'h' && this.def.type !== 'bicycle'; }
+  get vmaxNow() { return this.onHw ? Math.max(this.vmax, 335 / 3.6) : this.vmax; }
+  get a0Now() { return this.onHw ? Math.max(this.a0, 9) : this.a0; }
+  dragOf(vf, surf) { const x = Math.max(-1.6, Math.min(1.6, vf / this.vmaxNow)); return (this.def.type === 'bicycle' ? 0.5 : 0.22) * this.a0Now * x * Math.abs(x) + Math.sign(vf) * (0.25 + (1 - surf) * 1.2); }
   get speedKmh() { return Math.abs(this.vf) * 3.6; }
   update(dt, inp, state) {
     const d = this.def;
@@ -33,16 +37,16 @@ export class Vehicle {
     let acc = 0;
     this.onRoad = (this.y || 0) > 0.2 || G.roadAt(this.x, this.z) ? 1 : 0;
     const surf = this.onRoad ? 1 : (G.zoneAtPos(this.x, this.z) === G.Z.BEACH ? 0.45 : 0.62);
-    const vmax = this.vmax * (this.onRoad ? 1 : (d.type === 'suv' ? 0.75 : 0.45));
+    const a0 = this.a0Now, vmax = this.vmaxNow * (this.onRoad ? 1 : (d.type === 'suv' ? 0.75 : 0.45));
     // クルーズコントロール：抵抗の分をちょうど打ち消すアクセルを計算して速度をキープ
     if (inp.cruise > 0 && this.dir === 1 && !noFuel) {
       const err = inp.cruise - vf, need = this.dragOf(vf, surf) + err * 1.2;
-      const k = this.a0 * Math.max(0.05, 1 - Math.pow(Math.max(0, vf) / vmax, 2)) * (0.6 + 0.4 * surf);
+      const k = a0 * Math.max(0.05, 1 - Math.pow(Math.max(0, vf) / vmax, 2)) * (0.6 + 0.4 * surf);
       throttle = Math.max(0, Math.min(1, need / k));
       if (need < 0) brake = Math.min(0.4, -need / (9.5 * surf));
     }
     if (this.dir === 1) {
-      if (throttle > 0) acc += this.a0 * throttle * Math.max(0, 1 - Math.pow(Math.max(0, vf) / vmax, 2)) * (0.6 + 0.4 * surf);
+      if (throttle > 0) acc += a0 * throttle * Math.max(0, 1 - Math.pow(Math.max(0, vf) / vmax, 2)) * (0.6 + 0.4 * surf);
       if (brake > 0 && vf > 0.05) acc -= 9.5 * brake * surf;
       if (brake > 0 && vf <= 0.05 && this.brakeT <= 0.35) vf *= Math.max(0, 1 - dt * 8);
     } else {
@@ -57,6 +61,7 @@ export class Vehicle {
     acc -= drag;
     const prev = vf;
     vf += acc * dt;
+    if (this.onHw) vf = Math.min(vf, Math.max(300 / 3.6, this.vmax));
     if (Math.sign(prev) !== Math.sign(vf) && throttle === 0 && Math.abs(vf) < 0.3) vf = 0;
     if (Math.abs(vf) < 0.05 && throttle === 0 && brake === 0) vf = 0;
     // ハンドル
@@ -114,7 +119,7 @@ export class Vehicle {
     if (d.type === 'bicycle' || d.ev) { this.gear = this.dir === -1 ? 'R' : 1; this.rpm = 1000 + spd * 120; }
     else {
       const gears = [0, 0.18, 0.32, 0.5, 0.68, 0.85, 1.05];
-      let g = 1; const fr = spd / this.vmax;
+      let g = 1; const fr = spd / this.vmaxNow;
       while (g < 6 && fr > gears[g]) g++;
       this.gear = this.dir === -1 ? 'R' : g;
       const lo = gears[g - 1], hi = gears[g];

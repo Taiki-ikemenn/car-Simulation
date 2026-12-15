@@ -20,7 +20,7 @@ import * as GA from './gather.js';
 import * as PL from './places.js';
 import * as CV from './conv.js';
 
-export const APP_VERSION = '3.16.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.16.1';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

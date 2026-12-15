@@ -967,7 +967,7 @@ function updateDrive(dt) {
   else if (v.cruise) {
     if (input.brake > 0.05 || input.hand || v.dir !== 1) { v.cruise = 0; UI.toast('ブレーキでクルーズコントロールを解除しました', '', 'speed'); }
     else if (input.gas < 0.05) inp.cruise = v.cruise;
-    else if (v.vf > v.cruise + 0.5) v.cruise = Math.min(v.vf, v.vmax);   // アクセルで速くしたら、その速度をキープ
+    else if (v.vf > v.cruise + 0.5) v.cruise = Math.min(v.vf, v.vmaxNow);   // アクセルで速くしたら、その速度をキープ
   }
   if (v.def.type === 'bicycle' && S.stats.hunger < 5) inp.gas *= 0.4;
   const r = v.update(dt, inp, { fuel: cd.fuel, engineOn: true });
