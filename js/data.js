@@ -525,3 +525,10 @@ add('craft', [
 add('food', [
   {id:'popcorn', n:'ポップコーン', ic:'food', p:450, eat:10, mood:6},
 ]);
+
+// ---- 値下げ（v3.17.0）：食べ物は少し、料理の材料は大きく ----
+for (const it of Object.values(ITEMS)) {
+  if (!it.p) continue;
+  if (it.cat === 'food') it.p = Math.max(10, Math.round(it.p * 0.85 / 10) * 10);
+  else if (it.cat === 'ingredient') it.p = Math.max(10, Math.round(it.p * 0.4 / 10) * 10);
+}

@@ -1,4 +1,5 @@
 // 画面（タイトル・ポーズ・ショップ・マップ・ヘルプ・スマートウォッチのアプリ）
+import { CHANGELOG } from './changelog.js';
 import * as G from './worldgen.js';
 import * as GM from './game.js';
 import { S } from './game.js';
@@ -20,7 +21,7 @@ import * as GA from './gather.js';
 import * as PL from './places.js';
 import * as CV from './conv.js';
 
-export const APP_VERSION = '3.16.2';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.17.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1019,7 +1020,8 @@ function openNav() {
 }
 // ---------- 設定 ----------
 function openSettings() {
-  openPanel({ title: '設定', icon: 'gear', color: '#6a6a72', tabs: [['time', '時間', 'clock'], ['gfx', '画面', 'image'], ['sound', '音', 'volume'], ['ctrl', '操作', 'gamepad'], ['feat', '機能', 'layers'], ['data', 'データ', 'cloudup']], render(b, t, re) {
+  openPanel({ title: '設定', icon: 'gear', color: '#6a6a72', tabs: [['time', '時間', 'clock'], ['gfx', '画面', 'image'], ['sound', '音', 'volume'], ['ctrl', '操作', 'gamepad'], ['feat', '機能', 'layers'], ['data', 'データ', 'cloudup'], ['log', 'アップデート', 'sparkle']], render(b, t, re) {
+    if (t === 'log') { b.innerHTML = `<div class="note">${icon('sparkle', 16)} いままでのアップデートの記録です（新しい順）。いまのバージョンは v.${APP_VERSION}</div>` + CHANGELOG.map((e, i) => `<div class="li" style="align-items:flex-start"><div class="grow"><b>v.${e.v}</b>${i === 0 ? ' <span class="tag">NEW</span>' : ''} <small style="display:inline">${e.d.replace(/^\d+-/, '').replace('-', '/')}</small><div style="margin-top:4px;line-height:1.6">${esc(e.t)}</div></div></div>`).join(''); return; }
     const st = S.settings;
     const row = (label, sub, ctl) => `<div class="set-row"><label>${label}${sub ? `<small>${sub}</small>` : ''}</label>${ctl}</div>`;
     const tg = (k) => `<button class="toggle ${st[k] ? 'on' : ''}" data-tg="${k}"></button>`;

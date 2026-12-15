@@ -436,10 +436,15 @@ function resetCar(uid) {
   const v = vehicles.get(uid); if (curVeh === v) exitCar();
   let x, z, h = 0;
   if (S.home === 'tent' || !G.HOUSE_LOTS[S.home]) { x = G.TENT_POS.x + 6; z = G.TENT_POS.z + 1; }
-  else { const l = G.HOUSE_LOTS[S.home]; const o = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] }[l.face] || [0, 1]; x = l.doorX + o[0] * 3 + o[1] * 6; z = l.doorZ + o[1] * 3 + o[0] * 6; h = Math.atan2(o[1] ? 1 : 0, o[0] ? 1 : 0); }
+  else {
+    // 家の駐車場のあいている場所（5台）。いっぱいなら車の順番で決める
+    const sp = G.parkingSpots(S.home), others = [...vehicles.values()].filter(o => o !== v);
+    let pick = sp.find(q => !others.some(o => Math.hypot(o.x - q[0], o.z - q[1]) < 2.2)) || sp[Math.max(0, S.cars.indexOf(c)) % sp.length];
+    [x, z, h] = pick;
+  }
   if (summon.v === v) summon.v = null;
   (v || spawnOwnedCar(c)).place(x, z, h); c.pos = { x, z, h };
-  UI.toast('車を家のとなりにもどしました', 'good', 'house');
+  UI.toast(S.home === 'tent' ? '車をテントのとなりにもどしました' : '車を家の駐車場にもどしました', 'good', 'house');
 }
 function flashCar(uid) {
   const v = vehicles.get(uid); if (!v || !v.model.userData.head) return;
@@ -677,7 +682,7 @@ function autoRoute(v) {
     if (d < bd) { bd = d; end = p; }
   }
   const path = [[v.x, v.z], ...nodes]; if (end !== last) path.push(end);
-  return lanePath(path);
+  return path;   // 道路の中心線（車線のずらしは走りながら決める）
 }
 function canAuto(v) { return v && v.def.type !== 'bicycle' && !v.data.starter; }
 function toggleAuto(v) {
@@ -688,40 +693,78 @@ function toggleAuto(v) {
   if ((v.y || 0) > 0.5 || v.lvl !== 'g' && v.lvl) { UI.toast('高速道路の上では使えません。ふつうの道路で使ってね', '', 'nav'); return; }
   if (!G.roadAt(v.x, v.z)) { UI.toast('道路の上で使ってね', '', 'nav'); return; }
   const p = autoRoute(v); if (!p) { UI.toast('目的地までの道が見つかりません', 'bad', 'nav'); return; }
-  v.auto = { path: p, stuck: 0, re: 0 }; v.cruise = 0;
+  v.auto = { path: p, stuck: 0, re: 0, lane: 1, off: null, lc: null, lcT: 0, hold: 0 }; v.cruise = 0;
   UI.toast(`自動運転スタート：${nav.label}まで（約${(routeLength(p) / 1000).toFixed(1)}km）。ハンドル・アクセル・ブレーキをさわると手動にもどります`, 'good', 'nav');
 }
+// 車線：太い道（4車線）は 走行車線(1)＝外側・追い越し車線(0)＝中央より。左側通行なので外側が左
+const AUTO_LANES = { 1: [1.7, 1.7], 2: [2.3, 2.3], 3: [1.9, 5.0] };
 function autoDrive(v, dt, inp) {
   const A = v.auto;
-  if (Math.abs(input.mx) > 0.35 || input.gas > 0.3 || input.brake > 0.3 || input.hand) { v.auto = null; UI.toast('手動運転にもどりました', '', 'nav'); return; }
-  if (!nav.target) { v.auto = null; inp.cruise = 0; return; }
+  if (Math.abs(input.mx) > 0.35 || input.gas > 0.3 || input.brake > 0.3 || input.hand) { v.auto = null; v.blinker = ''; UI.toast('手動運転にもどりました', '', 'nav'); return; }
+  if (!nav.target) { v.auto = null; v.blinker = ''; inp.cruise = 0; return; }
   const P0 = A.path, end = P0[P0.length - 1];
+  const k = G.roadAt(v.x, v.z) || 1, LN = AUTO_LANES[k] || AUTO_LANES[1];
+  const hx = Math.sin(v.h), hz = Math.cos(v.h), lx = hz, lz = -hx;   // 前と左
+  const spdNow = Math.max(0, v.vf);
   // 目的地に着いた
   const de = Math.hypot(end[0] - v.x, end[1] - v.z);
-  if (de < 6) { inp.cruise = 0; inp.gas = 0; inp.brake = 1; if (Math.abs(v.vf) < 0.3) { v.auto = null; UI.toast('目的地に着きました（自動運転おわり）', 'gold', 'flag'); AU.sfx('bell'); } return; }
+  if (de < 6) { inp.cruise = 0; inp.gas = 0; inp.brake = 1; v.blinker = 'L'; if (Math.abs(v.vf) < 0.3) { v.auto = null; v.blinker = ''; UI.toast('目的地に着きました（自動運転おわり）', 'gold', 'flag'); AU.sfx('bell'); } return; }
   // コースからはずれたら引きなおす
   const tr = nextTurn(P0, v.x, v.z);
-  A.re -= dt; if (tr && tr.off > 14 && A.re <= 0) { A.re = 2; const np = autoRoute(v); if (np) A.path = np; }
-  // 先の点をねらう（ピュアパシュート）
-  const look = 6 + Math.abs(v.vf) * 0.7;
+  A.re -= dt; if (tr && tr.off > 16 && A.re <= 0) { A.re = 2; const np = autoRoute(v); if (np) A.path = np; }
+  const turning = tr && tr.dir !== 'まっすぐ' ? tr : null;
+  // ---- 車線えらび（4車線の道だけ） ----
+  const probe = (latShift, from, to) => { for (let d = from; d <= to; d += 4) { const px = v.x + hx * d + lx * latShift, pz = v.z + hz * d + lz * latShift; if (trafficCollide(px, pz, 1.7)) return d; } return null; };
+  const curOff = A.off ?? LN[A.lane];
+  A.hold = Math.max(0, A.hold - dt);
+  if (k === 3 && !A.lc) {
+    let want = A.lane;
+    if (turning && turning.dist < 140) want = turning.dir === '右' ? 0 : 1;          // 右折は中央より、左折は外側の車線へ
+    else if (A.hold <= 0) {
+      const ahead = probe(0, v.len * 0.5 + 4, v.len * 0.5 + 14 + spdNow * 2.2);
+      if (A.lane === 1 && ahead != null) want = 0;                                       // 前がつまっていたら追い越し車線へ
+      else if (A.lane === 0 && ahead == null) want = 1;                                  // 追い越したら走行車線にもどる
+    }
+    if (want !== A.lane) {
+      const sh = (LN[want] - curOff) * 1;   // 左がプラス
+      const clear = probe(sh, -v.len - 8, v.len * 0.5 + 10 + spdNow * 1.2) == null;
+      if (clear && (!turning || turning.dist > 25)) { A.lc = { to: want, t: 0 }; }
+    }
+  } else if (k !== 3) { A.lane = 1; A.lc = null; }
+  // ウインカーを出してから少しして車線を移る
+  let target = LN[A.lane];
+  if (A.lc) {
+    A.lc.t += dt; const toOff = LN[A.lc.to];
+    v.blinker = toOff > curOff ? 'L' : 'R';
+    if (A.lc.t > 1.3) target = toOff;
+    if (A.lc.t > 1.3 && Math.abs(curOff - toOff) < 0.25) { A.lane = A.lc.to; A.lc = null; A.hold = 4; }
+    if (A.lc && A.lc.t > 7) { A.lc = null; }
+  } else if (turning && turning.dist < Math.max(30, spdNow * 3)) v.blinker = turning.dir === '右' ? 'R' : turning.dir === '左' ? 'L' : 'R';
+  else if (v.blinker !== 'H') v.blinker = '';
+  v._bkArmed = false;
+  A.off = curOff + Math.sign(target - curOff) * Math.min(Math.abs(target - curOff), dt * (A.lc ? 1.6 : 4));
+  // ---- ハンドル：中心線の先の点を、車線のぶんだけ左にずらしてねらう ----
+  const look = 6 + spdNow * 0.7;
   let bs = 0, bd = 1e9, bt = 0;
   for (let i = 0; i < P0.length - 1; i++) { const ax = P0[i][0], az = P0[i][1], dx = P0[i + 1][0] - ax, dz = P0[i + 1][1] - az, L2 = dx * dx + dz * dz || 1; const t = Math.max(0, Math.min(1, ((v.x - ax) * dx + (v.z - az) * dz) / L2)); const d = Math.hypot(v.x - ax - dx * t, v.z - az - dz * t); if (d < bd) { bd = d; bs = i; bt = t; } }
   let rem = look, i = bs, px = P0[i][0] + (P0[i + 1][0] - P0[i][0]) * bt, pz = P0[i][1] + (P0[i + 1][1] - P0[i][1]) * bt;
   while (i < P0.length - 1) { const nx = P0[i + 1][0], nz = P0[i + 1][1], L = Math.hypot(nx - px, nz - pz); if (L >= rem) { px += (nx - px) / L * rem; pz += (nz - pz) / L * rem; break; } rem -= L; px = nx; pz = nz; i++; }
+  { const j = Math.min(i, P0.length - 2), dx = P0[j + 1][0] - P0[j][0], dz = P0[j + 1][1] - P0[j][1], L = Math.hypot(dx, dz) || 1; const kk = G.roadAt(px, pz) || k, o = kk === k ? A.off : (AUTO_LANES[kk] || LN)[kk === 3 ? 1 : 0]; px += dz / L * o; pz += -dx / L * o; }
   let e = Math.atan2(px - v.x, pz - v.z) - v.h; e = Math.atan2(Math.sin(e), Math.cos(e));
-  inp.mx = THREE.MathUtils.clamp(-e * 2.6, -1, 1);
-  // 速さ：道の太さ・曲がり角・ゴール・前の車
-  const k = G.roadAt(v.x, v.z) || 1;
-  let sp = [0, 8.5, 12.5, 16.5][k];
-  if (tr && tr.dir !== 'まっすぐ' && tr.dist < 30) sp = Math.min(sp, 4.2 + tr.dist * 0.12);
+  inp.mx = THREE.MathUtils.clamp(-e * (spdNow > 25 ? 1.6 : 2.6), -1, 1);
+  // ---- 速さ：その車の最高速度まで。曲がり角・ゴール・前の車の手前ではブレーキが間に合う速さに ----
+  const DEC = 4.5;
+  let sp = v.vmaxNow;
+  if (turning) sp = Math.min(sp, Math.sqrt(4.4 * 4.4 + 2 * DEC * Math.max(0, turning.dist - 10)));
   if (Math.abs(e) > 0.5) sp = Math.min(sp, 4);
-  sp = Math.min(sp, 2 + de * 0.35);
-  const ax = v.x + Math.sin(v.h) * (v.len * 0.5 + 6), az = v.z + Math.cos(v.h) * (v.len * 0.5 + 6);
-  if (trafficCollide(ax, az, 2.2) || trafficCollide(v.x + Math.sin(v.h) * (v.len * 0.5 + 2.5), v.z + Math.cos(v.h) * (v.len * 0.5 + 2.5), 1.6)) sp = 0;
+  sp = Math.min(sp, 1.5 + Math.sqrt(2 * DEC * Math.max(0, de - 6)));
+  const near = probe(A.lc && A.lc.t > 1.3 ? LN[A.lc.to] - A.off : 0, v.len * 0.5 + 2.5, v.len * 0.5 + 8 + spdNow * spdNow / (2 * DEC));
+  if (near != null) sp = Math.min(sp, Math.sqrt(2 * DEC * Math.max(0, near - v.len * 0.5 - 7)));
+  if (trafficCollide(v.x + hx * (v.len * 0.5 + 2.5), v.z + hz * (v.len * 0.5 + 2.5), 1.6)) sp = 0;
   inp.gas = 0; inp.brake = 0;
-  if (sp < 0.3) { inp.brake = 0.8; } else { inp.cruise = sp; if (v.vf > sp + 2) inp.brake = Math.min(0.6, (v.vf - sp) * 0.12); }
+  if (sp < 0.3) { inp.brake = 0.8; } else { inp.cruise = sp; if (v.vf > sp + 1.5) inp.brake = Math.min(1, (v.vf - sp) * 0.15); }
   // うごけなくなったら止める
-  if (sp > 1 && Math.abs(v.vf) < 0.4) { A.stuck += dt; if (A.stuck > 6) { v.auto = null; UI.toast('自動運転で進めなくなりました。手動で運転してね', 'bad', 'nav'); } } else A.stuck = 0;
+  if (sp > 1 && Math.abs(v.vf) < 0.4) { A.stuck += dt; if (A.stuck > 6) { v.auto = null; v.blinker = ''; UI.toast('自動運転で進めなくなりました。手動で運転してね', 'bad', 'nav'); } } else A.stuck = 0;
 }
 // ICのランプ（入口・出口）の位置。want に向かう向きのものをえらぶ
 function rampDir(rp) { const r = G.HW_RUNS[rp.run]; return r.vert ? [0, rp.dir] : [rp.dir, 0]; }
@@ -1735,6 +1778,7 @@ const api = {
   useDevice, saveDevices, applyState,
   setPaused: (p) => { paused = p; },
   visitFriend: (p) => visitFriend(p), warpTo,
+  setNav: (x, z, label) => setNav(x, z, label),
   navDisp: () => navDisp(),
   teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); P.x = x; P.z = z; hideAllNPC(); },
   rebuildWorld: () => W.rebuildAll(),

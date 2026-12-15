@@ -558,7 +558,7 @@ function roadside(inst, k, vertical, c, a, b, li, lj) {
   for (let s = a + 12; s < b - 6; s += k === 3 ? 30 : 36) {
     const side = (Math.floor(s / 36) % 2) ? 1 : -1, o = side * (hw - 0.6);
     const x = vertical ? c + o : s, z = vertical ? s : c + o;
-    if (k === 3 && nearRamp(x, z)) continue;
+    if (k === 3 && nearRamp(x, z) || G.nearParking(x, z)) continue;
     inst.add('lampPole', x, 0, z, 0.16, 7.5, 0.16, 0xffffff);
     const ax = vertical ? -side * 1.2 : 0, az = vertical ? 0 : -side * 1.2;
     inst.add('lampHead', x + ax, 7.3, z + az, vertical ? 1.8 : 0.4, 0.22, vertical ? 0.4 : 1.8, 0xffffff);
@@ -578,6 +578,7 @@ function roadside(inst, k, vertical, c, a, b, li, lj) {
   // 郊外の幹線はガードレール
   if (!urban && k === 3) for (const sd of [-1, 1]) {
     const o = sd * (hw - G.WALK_W[k] + 0.2), len = b - a - 8, mid = (a + b) / 2;
+    if (G.nearParking(vertical ? c + o : mid, vertical ? mid : c + o, len / 2)) continue;
     inst.add('plain', vertical ? c + o : mid, 0.55, vertical ? mid : c + o, vertical ? 0.06 : len, 0.3, vertical ? len : 0.06, 0xf0f0ec);
     for (let q = a + 6; q < b - 4; q += 8) inst.add('plain', vertical ? c + o : q, 0, vertical ? q : c + o, 0.1, 0.75, 0.1, 0xb8b8b4);
   }
@@ -1102,7 +1103,15 @@ function saleHouse(ctx, id, lr, bi, bj) {
   // 正面の道：門から玄関まで
   const PATH = (z0, w = 2.4, col = 0xcfc8b8) => GQ(-w / 2, z0, w / 2, FZ + 2, 0.12, col);
   // 門と塀（正面）
-  const FENCE = (col = 0xdedad2, h = 1.2, gap = 2.2) => { const z = HL - 1.2; BX('hbody', -(HL + gap / 2) / 2 - gap / 4, z, HL - gap / 2 - 1, h, 0.25, col, 0, true); BX('hbody', (HL + gap / 2) / 2 + gap / 4, z, HL - gap / 2 - 1, h, 0.25, col, 0, true); for (const s of [-1, 1]) BX('hbody', s * (gap / 2 + 0.3), z, 0.6, h + 0.5, 0.6, 0x8a8a84, 0, true); };
+  // 駐車場（正面の左はし・5台）
+  const PK = G.parkLocal(lot), PKX1 = PK.x0 + G.PARK_N * G.PARK_W;
+  if (id !== 'tent') {
+    GQ(PK.x0 - 0.4, PK.z0 - 0.6, PKX1 + 0.4, HL + 0.2, 0.125, 0x5a5c60);
+    for (let k = 0; k <= G.PARK_N; k++) BX('plain', PK.x0 + k * G.PARK_W, (PK.z0 + PK.z1) / 2 - 0.3, 0.12, 0.02, G.PARK_D - 0.6, 0xf4f4f0, 0.13);
+    for (let k = 0; k < G.PARK_N; k++) BX('plain', PK.x0 + (k + 0.5) * G.PARK_W, PK.z0 + 0.3, 1.4, 0.14, 0.25, 0xd8d4cc, 0.13);   // 車止め
+    BX('plain', PK.x0 - 0.3, HL - 1.4, 0.12, 2.6, 0.12, 0x8a8e94); BX('plain', PK.x0 - 0.3, HL - 1.4, 0.9, 0.9, 0.08, 0x2a5ad8, 2.6);   // P の看板
+  }
+  const FENCE = (col = 0xdedad2, h = 1.2, gap = 2.2) => { const z = HL - 1.2; { const xa = PKX1 + 0.6, xb = -gap / 2; BX('hbody', (xa + xb) / 2, z, xb - xa, h, 0.25, col, 0, true); } BX('hbody', (HL + gap / 2) / 2 + gap / 4, z, HL - gap / 2 - 1, h, 0.25, col, 0, true); for (const s of [-1, 1]) BX('hbody', s * (gap / 2 + 0.3), z, 0.6, h + 0.5, 0.6, 0x8a8a84, 0, true); };
 
   if (id === 'apt_1k') {
     // 2階建てのアパート（外廊下・階段つき）
@@ -1235,7 +1244,7 @@ function saleHouse(ctx, id, lr, bi, bj) {
     CY(12, 24, 3.2, 0.6, 0xd8d0bc); CY(12, 24, 2.8, 0.62, 0x5ab8e8, 0.02); CY(12, 24, 0.5, 2.4, 0xd8d0bc); CY(12, 24, 1.2, 0.2, 0xd8d0bc, 2.2);
     for (let k = 0; k < 10; k++) { BX('bush', -26 + k * 2.6, 34, 2.2, 1.2, 1.4, 0x3f7a35); BX('bush', 3 + k * 2.6, 34, 2.2, 1.2, 1.4, 0x3f7a35); }
     for (const [x, z] of [[-30, -18], [30, -18], [-34, 8], [34, 8], [-20, 38], [20, 38]]) TR(x, z, 1.1, 'P', 0x2f8a4a);
-    BX('plain', 0, HL - 1.2, 2 * HL - 6, 2.0, 0.5, 0xc8bea8, 0, false);
+    { const xa = PKX1 + 0.6, xb = HL - 3; BX('plain', (xa + xb) / 2, HL - 1.2, xb - xa, 2.0, 0.5, 0xc8bea8, 0, false); }
     for (const s of [-1, 1]) { BX('hbody', s * 3, HL - 1.2, 1.2, 3.2, 1.2, 0xd8d0bc, 0, true); BX('ball', s * 3, HL - 1.2, 0.6, 0.6, 0.6, 0xe8e0cc, 3.3); }
     PATH(14, 3.0, 0xd8d0bc);
   }

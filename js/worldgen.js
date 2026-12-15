@@ -356,6 +356,23 @@ function placeHouse(id, cbi, cbj, zones) {
     }
   }
 }
+// 家の駐車場（正面の左はしに5台）。家の中だけの座標：正面(道路側)が +z
+export const PARK_N = 5, PARK_W = 3.3, PARK_D = 6;
+export function parkLocal(lot) { const lr = lot.lr, HL = Math.min(lr.x1 - lr.x0, lr.z1 - lr.z0) / 2; return { HL, x0: -HL + 1.8, z0: HL - 1.6 - PARK_D, z1: HL - 1.6 }; }
+export function parkingSpots(id) {
+  const lot = HOUSE_LOTS[id]; if (!lot || !lot.lr) return [];
+  const f = { S: [0, 1], N: [0, -1], E: [1, 0], W: [-1, 0] }[lot.face] || [0, 1];
+  const a = Math.atan2(f[0], f[1]), ca = Math.cos(a), sa = Math.sin(a), pl = parkLocal(lot);
+  const out = [];
+  for (let k = 0; k < PARK_N; k++) { const lx = pl.x0 + PARK_W * (k + 0.5), lz = (pl.z0 + pl.z1) / 2 - 0.4; out.push([lot.x + lx * ca + lz * sa, lot.z - lx * sa + lz * ca, a]); }
+  return out;   // [x, z, 車の向き（道路の方を向く）]
+}
+// 駐車場の入口の前（歩道・道路わき）か：街灯やガードレールを置かない
+let PARK_RECTS = null;
+export function nearParking(x, z, m = 1) {
+  if (!PARK_RECTS) PARK_RECTS = Object.keys(HOUSE_LOTS).filter(id => HOUSE_LOTS[id].lr).map(id => { const sp = parkingSpots(id); const f = [Math.sin(sp[0][2]), Math.cos(sp[0][2])]; const xs = [], zs = []; for (const q of [sp[0], sp[sp.length - 1]]) for (const d of [-2, 14]) { xs.push(q[0] + f[0] * d); zs.push(q[1] + f[1] * d); } return { x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 2, z1: Math.max(...zs) + 2 }; });
+  return PARK_RECTS.some(r => x > r.x0 - m && x < r.x1 + m && z > r.z0 - m && z < r.z1 + m);
+}
 HOUSE_LOTS.tent = { id: 'tent', bi: CAMP.bi, bj: CAMP.bj, x: TENT_POS.x, z: TENT_POS.z, doorX: TENT_POS.x, doorZ: TENT_POS.z + 3.2, face: 'S' };
 placeHouse('apt_1k', CAMP.bi, CAMP.bj - 4, [Z.RESIDENTIAL]);
 placeHouse('kominka', CAMP.bi - 30, CAMP.bj - 20, [Z.FARM]);
@@ -387,30 +404,34 @@ export const AIRPORTS = [], FERRIES = [];
     if (fe && islandOf(L(fe[0]) + 50, L(fe[1]) + 50) === I) FERRIES.push({ bi: fe[0], bj: fe[1], isl: I.n }); else if (fe) FIXED.delete(keyOf(fe[0], fe[1]));
   }
 }
-// 駅（たくさん）：まちライフ鉄道。1.4kmごとに1つ
+// 駅（たくさん）：まちライフ鉄道。0.9kmごとに1つ＋どの家・テントの近くにも1つ
 export const STATIONS = [];
 {
-  const used = {}, raw = [];
-  for (let gj = 5; gj < N - 3; gj += 14) for (let gi = 5; gi < N - 3; gi += 14) {
-    let got = null;
-    for (let r = 0; r <= 4 && !got; r++) for (let dj = -r; dj <= r && !got; dj++) for (let di = -r; di <= r && !got; di++) {
-      if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
-      const bi = gi + di, bj = gj + dj, k = keyOf(bi, bj), zn = zoneAt(bi, bj);
-      if (FIXED.has(k) || HOUSE_BLOCKS.has(k) || isWaterZone(zn) || zn === Z.CAMP || zn === Z.FOREST) continue;
-      if (!islandOf(L(bi) + 50, L(bj) + 50) || !faceOf(bi, bj)) continue;
-      got = [bi, bj];
-    }
-    if (got) raw.push(got);
+  const raw = [], near = (bi, bj, r) => raw.some(q => Math.max(Math.abs(q[0] - bi), Math.abs(q[1] - bj)) <= r);
+  const okBlock = (bi, bj) => { const k = keyOf(bi, bj), zn = zoneAt(bi, bj); return !FIXED.has(k) && !HOUSE_BLOCKS.has(k) && !isWaterZone(zn) && zn !== Z.CAMP && zn !== Z.FOREST && !!islandOf(L(bi) + 50, L(bj) + 50) && !!faceOf(bi, bj); };
+  const search = (ci, cj, rMin, rMax) => { for (let r = rMin; r <= rMax; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) { if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue; const bi = ci + di, bj = cj + dj; if (okBlock(bi, bj)) return [bi, bj]; } return null; };
+  // 家の近くの駅（とくべつな名前）
+  const HOME_ST = { tent: 'キャンプ場前', apt_1k: 'コーポさくら前', kominka: '田園の里', cottage: '海辺のコテージ前', mansion_2ldk: 'グランシティ前', house: 'すみれ台', tower: 'スカイタワー前', villa: '丘の上' };
+  for (const [id, nm] of Object.entries(HOME_ST)) { const l = HOUSE_LOTS[id]; if (!l) continue; const g = search(l.bi, l.bj, 1, 4); if (g && !near(g[0], g[1], 0)) raw.push([g[0], g[1], nm + '駅']); }
+  for (let gj = 4; gj < N - 3; gj += 9) for (let gi = 4; gi < N - 3; gi += 9) {
+    const g = search(gi, gj, 0, 3); if (g && !near(g[0], g[1], 4)) raw.push(g);
   }
   // 島ごと・へびの形の順番で番号をつける
   const isl = (b) => { const i = islandOf(L(b[0]) + 50, L(b[1]) + 50); return i ? (i === MAIN_ISLAND ? 0 : 1 + ISLANDS.indexOf(i)) : 9; };
-  raw.sort((a, b) => isl(a) - isl(b) || a[1] - b[1] || ((Math.floor((a[1] - 5) / 14) % 2) ? b[0] - a[0] : a[0] - b[0]));
-  for (const [bi, bj] of raw) {
+  const row = (b) => Math.floor((b[1] - 4) / 9);
+  raw.sort((a, b) => isl(a) - isl(b) || row(a) - row(b) || ((row(a) % 2) ? b[0] - a[0] : a[0] - b[0]));
+  const towns = ['さくら町','みなと町','ひかり台','あおば','かえで坂','しらかば','ほたる野','つばさ','あさひ','みどり丘','はなみずき','こはる','ゆめが丘','かざぐるま','ひだまり','もみじ谷','すずらん','あじさい','ことり台','いちょう並木','なのはな','やまぶき','つきみ野','こもれび','しおかぜ','ひまわり','あけぼの','わかば','せせらぎ','ほしの里'];
+  const sfx = ['', '東', '西', '南', '北', '中央', '本町', '新町', '公園前', '口', '台', '学園前'];
+  const names = new Set();
+  for (const [bi, bj, fixedName] of raw) {
     FIXED.set(keyOf(bi, bj), 'station');
     const x = L(bi) + 50, z = L(bj) + 50, i = islandOf(x, z);
-    const towns = ['さくら町','みなと町','ひかり台','あおば','かえで坂','しらかば','ほたる野','つばさ','あさひ','みどり丘','はなみずき','こはる','ゆめが丘','かざぐるま','ひだまり'];
-    let base = towns[(Math.floor(bi / 12) * 7 + Math.floor(bj / 12) * 3) % towns.length];
-    const n0 = used[base] = (used[base] || 0) + 1, name = base + ['', '東', '西', '南', '北', '中央', '本町', '新町'][(n0 - 1) % 8] + '駅';
+    let name = fixedName;
+    if (!name || names.has(name)) {
+      let t = (Math.floor(bi / 12) * 7 + Math.floor(bj / 12) * 3) % towns.length;
+      for (let tries = 0; tries < towns.length * sfx.length && (!name || names.has(name)); tries++) name = towns[(t + Math.floor(tries / sfx.length)) % towns.length] + sfx[tries % sfx.length] + '駅';
+    }
+    names.add(name);
     STATIONS.push({ bi, bj, name, isl: i ? i.n : '', idx: STATIONS.length });
   }
 }
