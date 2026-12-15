@@ -29,6 +29,27 @@ export function buildDecor(kind, chain, color) {
   const bench = (x, z, w, c = 0x6a8ab0, ry = 0) => { const m = box(w, 0.45, 0.5, c, x, 0, z, true); m.rotation.y = ry; };
   const isChain = (s) => (chain || '').includes(s);
 
+  // あたらしい建物：似ている内装＋少しだけ専用のかざり
+  const extra = { school: 'bank', hellowork: 'bank', moving: 'bank', cleancenter: 'bank', kishodai: 'bank', firestation: 'koban', mobile: 'elec', photostudio: 'salon' }[kind];
+  if (kind === 'laundry') {
+    floor = 0xdfe8ee; wall = 0xf2f6fa;
+    for (let k = 0; k < 6; k++) { const x = -5.6 + k * 1.5; box(1.3, 1.1, 0.9, 0xf4f4f6, x, 0, -8.3, true); box(1.3, 1.0, 0.9, 0xe8eaee, x, 1.1, -8.3, true); for (const y of [0.55, 1.6]) { const d = cyl(0.36, 0.04, 0x9ad8ff, x, y, -7.84, false, { e: 0x9ad8ff, ei: 0.3 }); d.rotation.x = Math.PI / 2; } }
+    for (let k = 0; k < 3; k++) box(1.4, 1.9, 1.0, 0xd8dce2, 5.4, 0, -6 + k * 1.6, true);
+    bench(-3, 1, 4, 0x6a8ab0); table(2, 1, 2.2, 0.9, 0xe8e4dc); box(0.8, 1.6, 0.5, 0x3a9ad8, -6.4, 0, 3, true); poster(0, 2, -8.95 + 0.6, 3, 0.6, 0x3a9ad8);
+    return { g, boxes, floor, wall };
+  }
+  if (extra) {
+    const r = buildDecor(extra, chain, color);
+    if (kind === 'firestation') { box(2.2, 2.0, 5.5, 0xe02a20, 4.5, 0, -5, true); box(2.1, 1.0, 1.5, 0xe02a20, 4.5, 2.0, -2.8); for (let k = 0; k < 4; k++) { box(0.5, 1.6, 0.4, 0xd8a020, -6 + k * 0.8, 0, -8.4, true); sph(0.22, 0xd8a020, -6 + k * 0.8, 1.85, -8.4); } }
+    if (kind === 'kishodai') { tv(0, 2.2, -8.85, 5, 2.4, 0x2a6ad8); sph(0.8, 0x3a8ad8, 4.5, 1.6, -6, 1, { e: 0x1a4a8a, ei: 0.4 }); cyl(0.15, 0.8, 0x5a5a60, 4.5, 0, -6); }
+    if (kind === 'photostudio') { box(4, 2.6, 0.1, 0xf4f0e8, 3, 0, -8.6); for (let k = 0; k < 6; k++) poster(-6 + (k % 3) * 1.4, 1.4 + Math.floor(k / 3) * 1.1, -8.92, 1.1, 0.8, PAL[k]); cyl(0.05, 1.5, 0x2a2a2e, 3, 0, -4); box(0.5, 0.35, 0.3, 0x1a1a1e, 3, 1.5, -4); }
+    if (kind === 'school') { for (let k = 0; k < 4; k++) for (let q = 0; q < 2; q++) { table(-4 + k * 2, -4 + q * 2, 1.4, 0.6, 0xd8c8a8); chair(-4 + k * 2, -3.4 + q * 2, 0x3a6a4a); } tv(0, 2.2, -8.85, 4, 1.8, 0x3aaa5a); }
+    if (kind === 'hellowork') { for (let k = 0; k < 4; k++) { box(0.9, 1.3, 0.5, 0x2a2a2e, -5.6 + k * 1.3, 0, -8.4, true); box(0.7, 0.45, 0.05, M(0x3a8aff, { e: 0x3a8aff, ei: 0.6 }), -5.6 + k * 1.3, 1.0, -8.12); } for (let k = 0; k < 6; k++) poster(1 + k * 0.9, 1.6, -8.92, 0.75, 1.0, 0xf4f4e8); }
+    if (kind === 'mobile') { for (let k = 0; k < 8; k++) { box(0.18, 0.22, 0.05, M(PAL[k % PAL.length], { e: PAL[k % PAL.length], ei: 0.5 }), -3 + k * 0.6, 1.1, -1); } }
+    if (kind === 'cleancenter') { for (let k = 0; k < 4; k++) box(1.2, 1.4, 1.0, [0x3a8ad8, 0x4a9a4a, 0xf2c21d, 0xd84a3a][k], -5.5 + k * 1.5, 0, -8.2, true); }
+    if (kind === 'moving') { for (let k = 0; k < 9; k++) box(0.9, 0.7, 0.7, 0xc89a5a, -6 + (k % 3) * 1.0, Math.floor(k / 3) * 0.7, -8.2, k < 3); }
+    return { g: (g.add(r.g), g), boxes: boxes.concat(r.boxes), floor: r.floor, wall: r.wall };
+  }
   switch (kind) {
     case 'conv': case 'kiosk': {
       for (const x of [-4.5, -1.6, 1.3]) shelf(x, -2.5, 6, 1.5);

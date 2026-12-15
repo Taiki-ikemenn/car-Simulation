@@ -968,7 +968,23 @@ function buildFacility(f) {
   const { w, d, h } = f;
   const wall = f.kind === 'cityhall' ? 0xe8e4dc : 0xf2f0ea;
   const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
-  if (f.kind === 'gas') {
+  if (f.kind === 'coinpark') {
+    // コインパーキング：アスファルト・白線・車止め・精算機・P看板（建物なし。車で入れる）
+    add(new THREE.BoxGeometry(w, 0.06, d), fMat(0x4a4c52), 0, 0.03, 0);
+    for (const row of [-1, 1]) for (let k = 0; k <= 6; k++) add(new THREE.BoxGeometry(0.12, 0.02, 5.4), fMat(0xf4f4f0), -w / 2 + 3 + k * 4, 0.07, row * (d / 2 - 3.2));
+    for (const row of [-1, 1]) for (let k = 0; k < 6; k++) { add(new THREE.BoxGeometry(1.4, 0.14, 0.25), fMat(0xd8d4cc), -w / 2 + 5 + k * 4, 0.1, row * (d / 2 - 0.8)); add(new THREE.BoxGeometry(0.5, 0.08, 0.5), fMat(0x2a2a2e), -w / 2 + 5 + k * 4, 0.1, row * (d / 2 - 3.4)); }
+    add(new THREE.BoxGeometry(0.8, 1.5, 0.5), fMat(0xf2b01d), w / 2 - 1.5, 0.75, d / 2 - 0.6); add(new THREE.BoxGeometry(0.5, 0.35, 0.05), fMat(0x2a2a2e, { e: 0x88ccff, ei: 0.4 }), w / 2 - 1.5, 1.2, d / 2 - 0.34);
+    add(new THREE.BoxGeometry(0.3, 6, 0.3), fMat(0xcccccc), -w / 2 + 0.8, 3, d / 2 - 0.5);
+    const pt = add(new THREE.PlaneGeometry(4, 1), signMat(f.chain, true), -w / 2 + 0.8, 6.2, d / 2 - 0.5); pt.userData.sign = true;
+    add(new THREE.BoxGeometry(1.6, 1.6, 0.2), fMat(0x2a5ad8, { e: 0x2a5ad8, ei: 0.3 }), -w / 2 + 0.8, 4.8, d / 2 - 0.5);
+  } else if (f.kind === 'evcharge') {
+    // EV充電：屋根＋充電器4台
+    add(new THREE.BoxGeometry(w, 0.06, d), fMat(0x50525a), 0, 0.03, 0);
+    add(new THREE.BoxGeometry(w - 1, 0.5, d - 2), fMat(0xf4f4f4), 0, 4.6, 0); add(new THREE.BoxGeometry(w - 0.9, 0.3, d - 1.9), fMat(col.getHex(), { e: col.getHex(), ei: 0.25 }), 0, 4.25, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.BoxGeometry(0.3, 4.4, 0.3), fMat(0xdddddd), sx * (w / 2 - 1.5), 2.2, sz * (d / 2 - 1.5));
+    for (let k = 0; k < 4; k++) { const x = -w / 2 + 3 + k * (w - 6) / 3; add(new THREE.BoxGeometry(0.8, 1.7, 0.5), fMat(0xf4f4f4), x, 0.85, -d / 2 + 2); add(new THREE.BoxGeometry(0.6, 0.4, 0.05), fMat(0x1a1a1a, { e: 0x3affc8, ei: 0.6 }), x, 1.3, -d / 2 + 2.27); add(new THREE.BoxGeometry(0.82, 0.25, 0.52), fMat(col.getHex()), x, 1.6, -d / 2 + 2); }
+    const sign = add(new THREE.PlaneGeometry(w - 2, 1.0), signMat(f.chain), 0, 4.6, d / 2 - 0.98); sign.userData.sign = true;
+  } else if (f.kind === 'gas') {
     // キャノピー＋給油機＋小さな売店
     add(new THREE.BoxGeometry(w + 6, 0.9, d + 4), fMat(0xf4f4f4), 0, 5.4, 2);
     add(new THREE.BoxGeometry(w + 6.1, 0.5, d + 4.1), fMat(col.getHex(), { e: col.getHex(), ei: 0.2 }), 0, 5.0, 2);
@@ -994,7 +1010,7 @@ function buildFacility(f) {
     const gh = Math.min(3.2, h * 0.55);
     add(new THREE.BoxGeometry(w * 0.86, gh, 0.2), shopGlass, 0, gh / 2 + 0.2, d / 2 + 0.05);
     add(new THREE.PlaneGeometry(w * 0.84, gh * 0.95), MATS.shopLight, 0, gh / 2 + 0.2, d / 2 - 2.4);
-    if (!['dealer', 'cityhall', 'hotel', 'realty'].includes(f.kind)) {
+    if (!['dealer', 'cityhall', 'hotel', 'realty', 'firestation', 'kishodai', 'cleancenter', 'moving', 'school', 'hellowork'].includes(f.kind)) {
       const nS = Math.max(2, Math.floor(w * 0.84 / 2.4));
       for (let k = 0; k < nS; k++) { const sx = -w * 0.42 + (k + 0.5) * w * 0.84 / nS; if (Math.abs(sx) < 1.4) continue;
         add(new THREE.BoxGeometry(1.6, 1.5, 0.45), fMat(0xe8e8e4), sx, 0.75, d / 2 - 1.3);
@@ -1032,6 +1048,32 @@ function buildFacility(f) {
     }
     if (f.kind === 'cityhall') { for (let k = -3; k <= 3; k++) add(new THREE.CylinderGeometry(0.6, 0.6, 10, 10), fMat(0xf4f0e8), k * 6, 5, d / 2 + 3); add(new THREE.BoxGeometry(w * 0.9, 1, 6), fMat(0xe8e4dc), 0, 10.5, d / 2 + 3); add(new THREE.BoxGeometry(10, 10, 10), fMat(0xe8e4dc), 0, h + 5, 0); add(new THREE.CylinderGeometry(3, 3, 0.4, 20), fMat(0xffffff, { e: 0xffffff, ei: 0.2 }), 0, h + 7, 5.05).rotation.x = Math.PI / 2; }
     if (f.kind === 'dealer') { add(new THREE.BoxGeometry(w * 0.9, h * 0.8, 0.3), shopGlass, 0, h * 0.4, d / 2 + 0.1); }
+    if (f.kind === 'firestation') {
+      // 赤い車庫のシャッター・消防車・見はりの塔
+      for (const sx of [-1, 1]) { add(new THREE.BoxGeometry(5, 4.2, 0.2), fMat(0xd8302a), sx * (w / 2 - 4), 2.1, d / 2 + 0.06); for (let y = 0.5; y < 4; y += 0.5) add(new THREE.BoxGeometry(4.8, 0.05, 0.05), fMat(0xa82018), sx * (w / 2 - 4), y, d / 2 + 0.18); }
+      const tr = (x) => { add(new THREE.BoxGeometry(2.4, 2.2, 6.5), fMat(0xe02a20), x, 1.5, d / 2 + 4.5); add(new THREE.BoxGeometry(2.3, 1.2, 1.8), fMat(0xe02a20), x, 3.0, d / 2 + 6.6); add(new THREE.BoxGeometry(2.2, 0.8, 0.05), shopGlass, x, 3.1, d / 2 + 7.52); add(new THREE.BoxGeometry(0.4, 0.3, 4.5), fMat(0xd8d8d8), x, 2.8, d / 2 + 3.6); for (const wz of [2.5, 6.5]) for (const wx of [-1.25, 1.25]) { const t = add(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 10), fMat(0x1a1a1a), x + wx, 0.5, d / 2 + wz); t.rotation.z = Math.PI / 2; } add(new THREE.BoxGeometry(1.4, 0.2, 0.3), fMat(0x2a6aff, { e: 0x2a6aff, ei: 1 }), x, 3.7, d / 2 + 6.8); };
+      tr(-(w / 2 - 4));
+      add(new THREE.BoxGeometry(3, h + 8, 3), fMat(0xe8e4dc), w / 2 - 2, (h + 8) / 2, -d / 2 + 2); add(new THREE.BoxGeometry(3.6, 0.4, 3.6), fMat(0xd8302a), w / 2 - 2, h + 8, -d / 2 + 2);
+    }
+    if (f.kind === 'kishodai') {
+      // 白いドームとアンテナ・風向計
+      const dm = add(new THREE.SphereGeometry(4, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), fMat(0xf4f6f8), -w / 4, h + 0.5, -d / 4);
+      add(new THREE.CylinderGeometry(0.08, 0.08, 8, 6), fMat(0xb8bcc2, { m: 0.6 }), w / 4, h + 4, -d / 4); add(new THREE.BoxGeometry(1.6, 0.08, 0.08), fMat(0xb8bcc2), w / 4, h + 7, -d / 4); add(new THREE.ConeGeometry(0.25, 0.8, 8), fMat(0xd84a3a), w / 4 + 0.8, h + 7.2, -d / 4).rotation.z = -Math.PI / 2;
+      for (let k = 0; k < 3; k++) { const cup = add(new THREE.SphereGeometry(0.22, 8, 6), fMat(0xf4f4f4), w / 4 + Math.cos(k * 2.1) * 0.7, h + 6.2, -d / 4 + Math.sin(k * 2.1) * 0.7); }
+      add(new THREE.BoxGeometry(1.4, 1.2, 1.0), fMat(0xffffff), -w / 2 + 2, 1.6, d / 2 + 3); add(new THREE.BoxGeometry(0.1, 1.0, 0.1), fMat(0xffffff), -w / 2 + 2, 0.5, d / 2 + 3);   // 百葉箱
+    }
+    if (f.kind === 'cleancenter') {
+      add(new THREE.CylinderGeometry(1.4, 1.8, h + 22, 12), fMat(0xe8e4dc), w / 2 - 4, (h + 22) / 2, -d / 2 + 4); add(new THREE.CylinderGeometry(1.5, 1.5, 1.2, 12), fMat(0xd84a3a), w / 2 - 4, h + 20, -d / 2 + 4);
+      for (let k = 0; k < 3; k++) add(new THREE.BoxGeometry(2.2, 1.6, 1.6), fMat([0x3a8ad8, 0x4a9a4a, 0xf2c21d][k]), -w / 2 + 3 + k * 2.6, 0.8, d / 2 + 2.5);
+    }
+    if (f.kind === 'moving') {
+      for (const sx of [-1, 1]) { const x = sx * (w / 2 - 5); add(new THREE.BoxGeometry(2.4, 3, 6), fMat(0xf4f4f0), x, 1.9, d / 2 + 5); add(new THREE.BoxGeometry(2.4, 0.5, 6.05), fMat(col.getHex()), x, 2.2, d / 2 + 5); add(new THREE.BoxGeometry(2.3, 2.2, 1.8), fMat(col.getHex()), x, 1.5, d / 2 + 8.9); for (const wz of [3, 8.4]) for (const wx of [-1.2, 1.2]) { const t = add(new THREE.CylinderGeometry(0.45, 0.45, 0.3, 10), fMat(0x1a1a1a), x + wx, 0.45, d / 2 + wz); t.rotation.z = Math.PI / 2; } }
+    }
+    if (f.kind === 'school') {
+      // 教習コースの信号と坂道・ポール
+      for (let k = 0; k < 6; k++) add(new THREE.CylinderGeometry(0.15, 0.15, 1, 8), fMat(k % 2 ? 0xffffff : 0xe8402a), -w / 2 + 3 + k * 2, 0.5, d / 2 + 6);
+      add(new THREE.BoxGeometry(0.2, 4, 0.2), fMat(0x5a5d62), w / 2 - 2, 2, d / 2 + 5); add(new THREE.BoxGeometry(1.4, 0.5, 0.4), fMat(0x2a2a2e), w / 2 - 2, 4, d / 2 + 5); add(new THREE.SphereGeometry(0.15, 8, 6), fMat(0x3aff6a, { e: 0x3aff6a, ei: 1 }), w / 2 - 2.45, 4, d / 2 + 5.22);
+    }
     if (f.kind === 'hotel') for (let y = 6; y < h - 2; y += 3.2) add(new THREE.BoxGeometry(w * 0.9, 1.4, 0.15), fMat(0x7a9ab4, { e: 0xffe8b0, ei: 0.02 }), 0, y, d / 2 + 0.05);
     if (f.kind === 'super' || f.kind === 'home') for (let k = 0; k < 6; k++) add(new THREE.BoxGeometry(0.8, 1.0, 1.4), fMat(0x9a9aa0, { m: 0.6, r: 0.4 }), -w / 2 - 2 + (k % 2) * 1.0, 0.5, d / 2 + 2 + Math.floor(k / 2) * 1.6);
     if (f.kind === 'conv' || f.kind === 'drug') { add(new THREE.BoxGeometry(1, 1.85, 0.75), MATS.vend, w / 2 - 1, 0.93, d / 2 + 0.6); add(new THREE.BoxGeometry(0.6, 0.9, 0.6), fMat(0x4a8a4a), -w / 2 + 1, 0.45, d / 2 + 0.6); }
@@ -1274,7 +1316,7 @@ function buildChunk(ci, cj) {
   // 小物は遠いと隠す
   group.children.forEach(o => { const k = o.userData.key; if (['lampPole', 'lampHead', 'vend', 'ball', 'trunk', 'cyl', 'plain', 'bush', 'pool', 'tri', 'disk', 'diskV'].includes(k) || (k && k.startsWith('s'))) { group.remove(o); detail.add(o); } });
   if (ctx.wires.length) { const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(ctx.wires, 3)); detail.add(new THREE.LineSegments(lg, MATS.wire)); }
-  for (const f of ctx.facilities) { const m = buildFacility(f); facs.add(m); ctx.col.push({ x0: f.box.x0, z0: f.box.z0, x1: f.box.x1, z1: f.box.z1, h: f.h, fac: f.id }); }
+  for (const f of ctx.facilities) { const m = buildFacility(f); facs.add(m); if (f.kind !== 'coinpark' && f.kind !== 'evcharge') ctx.col.push({ x0: f.box.x0, z0: f.box.z0, x1: f.box.x1, z1: f.box.z1, h: f.h, fac: f.id }); }
   if (facs.children.length) mergeFlat(facs);
   for (const [x, z, c, rot] of ctx.tents) { const t = buildTent(c); t.position.set(x, 0, z); t.rotation.y = rot; t.scale.setScalar(0.9); detail.add(t); ctx.col.push({ x0: x - 1.6, z0: z - 1.6, x1: x + 1.6, z1: z + 1.6, h: 2 }); }
   for (const [x, z] of ctx.fires) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.4, 0.9, 6), new THREE.MeshBasicMaterial({ color: 0xff8a2a })); f.position.set(x, 0.6, z); f.userData.fire = true; detail.add(f); }

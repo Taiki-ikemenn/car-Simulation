@@ -368,6 +368,18 @@ export const CHAINS = {
   station: {kind:'station', n:'駅', color:'#2a6a3a', sub:'まちライフ鉄道', ic:'route', buy:[]},
   airport: {kind:'airport', n:'まちライフ空港', color:'#3a6ad8', sub:'ほかの島への飛行機', ic:'wind', job:'register', wage:1400, buy:['onigiri_sake','juice']},
   ferry: {kind:'ferry', n:'フェリーターミナル', color:'#1a6ad8', sub:'車ごと島へ', ic:'boat', buy:[]},
+  // くらしに役立つ建物（v3.18.0）
+  school: {kind:'school', n:'まちライフ自動車教習所', color:'#2a8a5a', sub:'免許のランクアップ・教習コース', ic:'car', buy:[]},
+  coinpark: {kind:'coinpark', n:'まちパーク', color:'#f2b01d', sub:'コインパーキング（車をあずける）', ic:'parking', buy:[]},
+  evcharge: {kind:'evcharge', n:'ヒカリEVチャージ', color:'#1aa89a', sub:'電気自動車の急速充電', ic:'bolt', buy:[]},
+  laundry: {kind:'laundry', n:'コインランドリー ふわふわ', color:'#3a9ad8', sub:'洗濯・乾燥', ic:'washer', job:'sort', wage:1050, buy:['detergent']},
+  hellowork: {kind:'hellowork', n:'まちライフ ハローワーク', color:'#2a6ab8', sub:'お仕事の紹介', ic:'briefcase', buy:[]},
+  moving: {kind:'moving', n:'まちライフ引越センター', color:'#e8742a', sub:'家具をまとめて運ぶ', ic:'truck', job:'sort', wage:1300, buy:[]},
+  cleancenter: {kind:'cleancenter', n:'まちのクリーンセンター', color:'#4a9a4a', sub:'ゴミ処理・リサイクル（エコポイント）', ic:'trash', buy:[]},
+  mobile: {kind:'mobile', n:'ウォッチショップ ピピッ', color:'#6a4ad8', sub:'スマートウォッチのアップグレード', ic:'phone', job:'register', wage:1150, buy:[]},
+  photostudio: {kind:'photostudio', n:'写真館 えがお', color:'#c8783a', sub:'写真のプリント・額', ic:'camera', buy:[]},
+  firestation: {kind:'firestation', n:'まちライフ消防署', color:'#d8302a', sub:'見学・火事のお知らせ', ic:'flame', buy:[]},
+  kishodai: {kind:'kishodai', n:'まちライフ気象台', color:'#3a8ac8', sub:'天気とイベントの予報', ic:'cloud', buy:[]},
   park_shop: {kind:'kiosk', n:'こうえん売店', color:'#9e9d24', sub:'売店', ic:'store', job:'register', wage:1050, buy:['icecream','water','tea','dorayaki','bugnet']},
 };
 // バイトの時給（2.5倍に）
@@ -389,6 +401,8 @@ export const CARS = [
   {id:'altis', n:'アルティス', maker:'ソラ自動車', p:64000, spd:200, acc:8.5, fuel:50, eff:16, type:'sedan', seats:5, desc:'上品なセダン'},
   {id:'famiel', n:'ファミール', maker:'カエデモーターズ', p:69600, spd:175, acc:10.5, fuel:55, eff:14, type:'minivan', seats:7, desc:'家族みんなで乗れるミニバン'},
   {id:'landhawk', n:'ランドホーク', maker:'カエデモーターズ', p:85600, spd:190, acc:9, fuel:60, eff:12, type:'suv', seats:5, desc:'力強いSUV'},
+  {id:'pico_ev', n:'ピコEV（電気自動車）', maker:'ヒカリEV', p:42000, spd:130, acc:9.5, fuel:32, eff:8, type:'compact', seats:4, ev:1, desc:'小さくて安い電気自動車。EVチャージで急速充電'},
+  {id:'thunder_ev', n:'サンダーGT（電気自動車）', maker:'ヒカリEV', p:168000, spd:260, acc:3.4, fuel:90, eff:6, type:'sports', seats:2, ev:1, desc:'電気で走るスポーツカー。加速がすごい'},
   {id:'volte', n:'ボルテ（電気自動車）', maker:'ヒカリEV', p:96000, spd:180, acc:6.5, fuel:60, eff:7, type:'ev', seats:5, ev:1, desc:'静かで速い電気自動車。家で充電できます'},
   {id:'strada', n:'ストラーダ GT', maker:'ハヤブサ', p:136000, spd:260, acc:4.8, fuel:65, eff:10, type:'sports', seats:2, desc:'低くて速いスポーツカー'},
   {id:'van', n:'ハコバン', maker:'ミナト自動車', p:52000, spd:150, acc:13, fuel:55, eff:11, type:'van', seats:2, desc:'配達バイトにぴったりのバン'},
@@ -518,6 +532,10 @@ add('craft', [
   {id:'plush_cat', n:'ねこのぬいぐるみ', ic:'heart', p:0, sell:400, desc:'クレーンゲームの景品'},
   {id:'plush_car', n:'ミニカー', ic:'car', p:0, sell:500, desc:'クレーンゲームの景品'},
   {id:'plush_big', n:'おおきなぬいぐるみ', ic:'heart', p:0, sell:1500, desc:'クレーンゲームのレアな景品'},
+  {id:'bousai', n:'防災セット', ic:'box', p:0, nosell:1, desc:'市役所でもらえる。雨や台風の日に気分が下がりにくくなる'},
+  {id:'furusato_meat', n:'ふるさとの黒毛和牛', ic:'food', p:0, eat:45, mood:18, desc:'ふるさと納税のお礼の品'},
+  {id:'furusato_fruit', n:'ふるさとのメロン', ic:'apple', p:0, eat:20, mood:15, desc:'ふるさと納税のお礼の品'},
+  {id:'furusato_rice', n:'ふるさとの新米おにぎり', ic:'onigiri', p:0, eat:30, mood:8, desc:'ふるさと納税のお礼の品'},
   {id:'lost_wallet', n:'落とし物のさいふ', ic:'wallet', p:0, nosell:1, desc:'交番にとどけよう'},
   {id:'kippu', n:'きっぷ', ic:'ticket', p:0, nosell:1, desc:'駅の改札に入れると電車に乗れる'},
   {id:'lib_book', n:'図書館の本', ic:'book', p:0, nosell:1, desc:'もちもので「読む」と気分が上がる'},
@@ -526,6 +544,7 @@ add('food', [
   {id:'popcorn', n:'ポップコーン', ic:'food', p:450, eat:10, mood:6},
 ]);
 
+for (const id of ['furusato_meat', 'furusato_fruit', 'furusato_rice']) ITEMS[id].cat = 'food';
 // ---- 値下げ（v3.17.0）：食べ物は少し、料理の材料は大きく ----
 for (const it of Object.values(ITEMS)) {
   if (!it.p) continue;

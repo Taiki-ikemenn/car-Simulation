@@ -50,6 +50,14 @@ for (const sp of [
   { id: 'sp_cooler', n: 'クーラーボックス（冷蔵庫）', cat: 'special', act: 'fridge', w: 0.6, d: 0.4, h: 0.4, col: 0x3a9ad8 },
 ]) { sp.style = STYLES[3]; FURNITURE.push(sp); FURN_BY_ID[sp.id] = sp; }
 export const CAT_NAMES = Object.fromEntries(CATS.map(c => [c[0], c[1]]));
+CAT_NAMES.photo = '写真の額';
+// 写真館のプリント（S.prints）を家具として登録する
+const FRAME_COLS = [0x6b4a32, 0xf4f4f2, 0x26262a, 0xd4b056];
+export function registerPrint(p) {
+  if (!p || FURN_BY_ID[p.id]) return;
+  const big = p.size === 'L', f = { id: p.id, n: `写真の額（${p.title || '写真'}）`, cat: 'photo', cn: '写真の額', si: 3, pi: 0, col: FRAME_COLS[p.frame || 0], style: STYLES[3], act: 'view', w: big ? 1.1 : 0.72, d: 0.05, h: big ? 0.68 : 0.46, src: p.src };
+  FURNITURE.push(f); FURN_BY_ID[p.id] = f;
+}
 export const CAT_GROUPS = [
   ['リビング', ['sofa1', 'sofa2', 'sofa3', 'couch', 'ottoman', 'armchair', 'rocker', 'beanbag', 'zaisu', 'lowtable', 'sidetable', 'tvstand', 'rugc', 'rugs', 'kotatsu']],
   ['収納・かざり', ['bookshelf', 'cabinet', 'display', 'wardrobe', 'chest', 'clock', 'painting', 'mirror', 'plantL', 'plantS']],
@@ -59,6 +67,7 @@ export const CAT_GROUPS = [
   ['家電', ['tv', 'fridge', 'kitchen', 'micro', 'ac', 'washer', 'fan', 'heater', 'speaker', 'desk']],
   ['水まわり', ['bath', 'toilet', 'sink']],
   ['しゅみ', ['piano', 'aquarium']],
+  ['写真', ['photo']],
 ];
 // 使ったときの電力（kW）
 export const POWER = { light: 0.04, tv: 0.12, ac: 0.6, washer: 0.4, fan: 0.03, heater: 0.8, fridge: 0.05, pc: 0.15, music: 0.02, kotatsu: 0.3, aquarium: 0.02, micro: 1.0 };
@@ -231,6 +240,13 @@ export function buildFurniture(def) {
         return cv; })());
       art.colorSpace = THREE.SRGBColorSpace;
       const p = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.08, h - 0.08), new THREE.MeshStandardMaterial({ map: art, roughness: 0.8 })); p.position.set(0, 1.5, 0.021); g.add(p);
+      break;
+    }
+    case 'photo': {
+      // 写真館でプリントした写真の額（かべかけ）
+      B(w, h, 0.05, c, 0, 1.5, 0); B(w - 0.08, h - 0.08, 0.01, 0xf4f2ec, 0, 1.5, 0.026);
+      const tex = new THREE.TextureLoader().load(def.src); tex.colorSpace = THREE.SRGBColorSpace;
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.16, h - 0.16), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 })); p.position.set(0, 1.5, 0.033); g.add(p);
       break;
     }
     case 'mirror': {

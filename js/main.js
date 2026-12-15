@@ -7,6 +7,8 @@ import * as H from './hobby.js';
 import * as MY from './mystery.js';
 import * as GA from './gather.js';
 import * as PL from './places.js';
+import * as CI from './civic.js';
+import { registerPrint } from './furniture.js';
 import * as SI from './shopinterior.js';
 import * as CV from './conv.js';
 import * as THREE from 'three';
@@ -187,6 +189,7 @@ function exitShop() {
 const inSea = (x, z) => G.zoneAtPos(x, z) === G.Z.SEA && !G.roadAt(x, z);
 async function startGame(state) {
   GM.setState(state);
+  (S.prints || []).forEach(registerPrint);
   if (S.pos && inSea(S.pos.x, S.pos.z)) { S.pos = { ...S.pos, x: G.START_POS.x, z: G.START_POS.z, h: G.START_POS.rot, mode: 'walk' }; setTimeout(() => UI.toast('まちが島になったので、テントの前にもどりました', 'gold', 'map'), 2500); }
   (S.cars || []).forEach((c, k) => { if (c.pos && inSea(c.pos.x, c.pos.z)) c.pos = { x: G.TENT_POS.x + 6 + k * 3, z: G.TENT_POS.z + 1, h: 0 }; });
   document.getElementById('title').classList.add('hidden');
@@ -301,6 +304,7 @@ function updateMailFlags() { const up = GM.unreadPost() > 0; for (const f of mai
 
 // ---------- 車の乗り降り ----------
 function enterCar(v, silent) {
+  if (S.parked && S.parked[v.uid]) { const fee = CI.parkFee(S.parked[v.uid]); delete S.parked[v.uid]; GM.addMoney(-fee, 'コインパーキング'); UI.toast(`パーキング料金 ${GM.yen(fee)} を払いました`, '', 'parking'); }
   curVeh = v; S.curCar = v.uid; sub = 'drive';
   player.visible = false; v.label.visible = false;
   cam.yawOff = 0; cam.dist = v.def.type === 'bicycle' ? 5 : 7.5;
@@ -374,9 +378,9 @@ function onEnterHw(v, ic) {
 }
 function payToll(v, ic) {
   const set = v.icSet || new Set(); set.add(ic);
-  const fee = 10 * set.size; v.icSet = null;
+  const fee = CI.hwPassToday() ? 0 : Math.round(10 * set.size * (1 - CI.licDisc())); v.icSet = null;
   GM.addMoney(-fee, `高速道路 ${ic.n}`); AU.sfx('coin');
-  UI.toast(`${ic.n} 料金所：${GM.yen(fee)}（${set.size}IC）`, '', 'yen');
+  UI.toast(CI.hwPassToday() ? `${ic.n} 料金所：1日パスで無料` : `${ic.n} 料金所：${GM.yen(fee)}（${set.size}IC${CI.licDisc() ? `・免許割引${Math.round(CI.licDisc() * 100)}%` : ''}）`, '', 'yen');
   if (nav.hw) { const f = nav.hw.final; nav.hw = null; nav.route = findRoute(v.x, v.z, f[0], f[1]); }
 }
 function exitCar() {
@@ -394,6 +398,7 @@ function exitCar() {
   AU.engine(false); AU.sfx('door'); headL.intensity = 0;
 }
 function callCar(uid) {
+  settlePark(uid);
   const c = S.cars.find(c => c.uid === uid); if (!c) return;
   // 近くの道路にもってくる
   let best = null;
@@ -408,6 +413,7 @@ function callCar(uid) {
 // ---------- 自動運転で迎えに来る ----------
 const summon = { v: null, route: null, i: 0 };
 function startSummon(uid) {
+  settlePark(uid);
   const v = vehicles.get(uid); if (!v) return false;
   if (curVeh === v) { UI.toast('いま運転しています', '', 'car'); return false; }
   const r = findRoute(v.x, v.z, P.x, P.z);
@@ -434,6 +440,7 @@ function updateSummon(dt) {
   if (v.def.fuel) v.data.fuel = Math.max(0, v.data.fuel - sp * dt / (v.def.eff * 1000));
 }
 function resetCar(uid) {
+  settlePark(uid);
   const c = S.cars.find(x => x.uid === uid); if (!c) return;
   const v = vehicles.get(uid); if (curVeh === v) exitCar();
   let x, z, h = 0;
@@ -658,6 +665,72 @@ function setNav(x, z, label = '目的地', useHw) {
   } else nav.route = findRoute(from[0], from[1], x, z);
   beam.visible = true; beam.position.set(x, 80, z);
 }
+// ---------- コインパーキング ----------
+function settlePark(uid) { const p = S.parked && S.parked[uid]; if (!p) return; const fee = CI.parkFee(p); delete S.parked[uid]; GM.addMoney(-fee, 'コインパーキング'); UI.toast(`パーキング料金 ${GM.yen(fee)} を払いました`, '', 'parking'); }
+function parkCar(v, f) {
+  const st = CI.parkStalls(f), others = [...vehicles.values()].filter(o => o !== v);
+  const spot = st.find(q => !others.some(o => Math.hypot(o.x - q[0], o.z - q[1]) < 2.5));
+  if (!spot) { UI.toast('満車です。ほかのパーキングをさがしてね', 'bad', 'parking'); return; }
+  fade(() => {
+    exitCar(); v.vx = v.vz = v.vf = 0; v.place(spot[0], spot[1], spot[2]); v.data.pos = { x: spot[0], z: spot[1], h: spot[2] };
+    (S.parked ||= {})[v.uid] = { since: S.min, name: f.name, x: spot[0], z: spot[1] };
+    P.x = f.doorX; P.z = f.doorZ; player.position.set(P.x, 0, P.z);
+    UI.toast(`${f.name} に車をあずけました（1時間${CI.PARK_RATE}円・1日最大${CI.PARK_MAX}円）。マイカーアプリからすぐよべます`, 'good', 'parking'); AU.sfx('beep');
+  });
+}
+// ---------- 自動車教習所：まわりのブロックを走る教習 ----------
+function startLesson(f) {
+  const rank = CI.licRank(), L = CI.LESSONS[rank]; if (!L) return false;
+  let v = curVeh && curVeh.def.type !== 'bicycle' ? curVeh : null;
+  if (!v) { let bd = 60; for (const o of vehicles.values()) { if (o.def.type === 'bicycle') continue; const d = Math.hypot(o.x - f.doorX, o.z - f.doorZ); if (d < bd) { bd = d; v = o; } } }
+  if (!v) { UI.toast('教習所の近く（60m以内）に自分の車をとめてから来てね', 'bad', 'car'); return false; }
+  const bi = G.blockOf(f.x), bj = G.blockOf(f.z), s = L.size, X = (i) => -G.HALF + i * 100, i0 = bi - Math.floor((s - 1) / 2), j0 = bj - Math.floor((s - 1) / 2);
+  const cs = [[X(i0), X(j0)], [X(i0 + s), X(j0)], [X(i0 + s), X(j0 + s)], [X(i0), X(j0 + s)]];
+  const wp = []; for (let k = 0; k < L.laps; k++) wp.push(...cs); wp.push(cs[0]);
+  const pts = []; for (let k = 1; k < wp.length; k++) { const r = findRoute(wp[k - 1][0], wp[k - 1][1], wp[k][0], wp[k][1]); if (r) pts.push(...(pts.length ? r.slice(1) : r)); }
+  if (pts.length < 3) { UI.toast('このまわりでは教習コースが作れませんでした', 'bad', 'warn'); return false; }
+  const len = routeLength(pts), tlim = Math.round(len / (L.limit / 3.6 * 0.45));
+  fade(() => {
+    if (curVeh !== v) { if (curVeh) exitCar(); enterCar(v, true); }
+    const h = Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]); v.vx = v.vz = v.vf = 0; v.lvl = 'g'; v.y = 0; v.place(pts[0][0], pts[0][1], h); v.auto = null; v.cruise = 0;
+    D.startLesson(pts, { n: L.n, limit: L.limit, tlim,
+      onDone: (t) => { S.lic = rank + 1; GM.addMoney(500, '教習のごほうび'); AU.sfx('fanfare'); UI.dialog('教習所', `合格！（${Math.floor(t / 60)}分${Math.round(t % 60)}秒）\n「${CI.LIC[S.lic]}」になりました。高速道路・ガソリン・充電が ${Math.round(CI.licDisc() * 100)}% 引きになります`, [['やった！', null]]); PR.addXp && PR.addXp(30, '教習'); },
+      onFail: (why) => { UI.dialog('教習所', `ざんねん…${why}。また受けてね`, [['もう一回がんばる', null]]); } });
+    UI.toast(`${L.n}：制限速度 ${L.limit}km/h・制限時間 ${Math.floor(tlim / 60)}分。ゲートを順番に通ってね`, 'good', 'car');
+  });
+  return true;
+}
+// ---------- 火事イベント ----------
+const fire = { on: null, g: null, check: 0 };
+function fireVisual() {
+  const g = new THREE.Group(), fl = new THREE.MeshBasicMaterial({ color: 0xff7a1a }), fl2 = new THREE.MeshBasicMaterial({ color: 0xffd23a }), sm = new THREE.MeshBasicMaterial({ color: 0x4a4a4e, transparent: true, opacity: 0.55, depthWrite: false });
+  for (let k = 0; k < 9; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry(1.2 + (k % 3) * 0.5, 4 + (k % 4), 7), k % 2 ? fl : fl2); c.position.set((k % 3 - 1) * 3, 2, (Math.floor(k / 3) - 1) * 3); c.userData.ph = k; g.add(c); }
+  for (let k = 0; k < 10; k++) { const s = new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 6), sm); s.userData.smoke = k; g.add(s); }
+  const lt = new THREE.PointLight(0xff8a2a, 3, 60); lt.position.y = 6; g.add(lt);
+  return g;
+}
+function startFire(force) {
+  if (fire.on) return false;
+  const cands = W.loadedFacilities().filter(f => !['station', 'firestation', 'coinpark', 'evcharge', 'gas', 'camp', 'airport', 'ferry'].includes(f.kind)).map(f => [f, Math.hypot(f.doorX - P.x, f.doorZ - P.z)]).filter(([, d]) => d > (force ? 20 : 120) && d < 650);
+  if (!cands.length) return false;
+  const [f, dist] = cands[Math.floor(Math.random() * cands.length)];
+  fire.g ||= fireVisual(); fire.g.position.set(f.x, f.h, f.z); scene.add(fire.g);
+  fire.on = { f, until: S.min + 180 };
+  UI.toast(`火事です！${f.name}（${Math.round(dist)}m先）。行って「消火を手伝う」とお礼がもらえます`, 'bad', 'flame'); AU.sfx('bell');
+  UI.dialog('火事のお知らせ', `${f.name} で火事が起きています。消防車も向かっています。\n手伝いに行きますか？`, [['ナビで行く', () => setNav(f.doorX, f.doorZ, `火事：${f.name}`)], ['あとで', null]]);
+  return true;
+}
+function endFire(ok) {
+  if (!fire.on) return; const f = fire.on.f; fire.on = null; if (fire.g) scene.remove(fire.g);
+  if (ok) { GM.addMoney(5000, '消火のお礼'); S.stats.mood = Math.min(100, S.stats.mood + 15); GM.emit('fire'); UI.dialog('消防署', `ありがとう！${f.name} の火が消えたよ。\nお礼に 5,000円 どうぞ`, [['よかった！', null]]); AU.sfx('fanfare'); }
+  else UI.toast(`${f.name} の火事は消防車が消しました`, '', 'flame');
+  if (nav.label && nav.label.startsWith('火事')) clearNav();
+}
+function updateFire(dt) {
+  fire.check -= dt;
+  if (fire.check <= 0) { fire.check = 20; if (!fire.on && sub !== 'interior' && !shopRoom.f && PR.feat('events') !== false && Math.random() < 0.012) startFire(); if (fire.on && S.min > fire.on.until) endFire(false); }
+  if (fire.on && fire.g) { const t = gameT; fire.g.children.forEach(c => { if (c.userData.ph != null) c.scale.set(1, 0.8 + Math.sin(t * 7 + c.userData.ph) * 0.25, 1); else if (c.userData.smoke != null) { const k = c.userData.smoke, q = ((t * 0.25 + k / 10) % 1); c.position.set(Math.sin(k * 2.3) * 3 + q * 4, 5 + q * 26, Math.cos(k * 1.7) * 3); c.scale.setScalar(0.8 + q * 2.2); } }); }
+}
 // ---------- 自動運転（ナビの目的地まで、ふつうの道路だけを走る） ----------
 function lanePath(r) {
   // 道路の中心線を左側通行の車線にずらす
@@ -866,7 +939,7 @@ function update(dt) {
   TW.tickPet(dmin, false, 0);
   GM.tickUtilities(dmin); advanceDevices(dmin);
   S.min += dmin; S.played += dt;
-  checkCalendar();
+  checkCalendar(); updateFire(dt);
   const d = GM.dateOf();
 
   // ---- サブモード ----
@@ -1062,6 +1135,8 @@ function updateDrive(dt) {
   // 給油などのプロンプト
   const near = nearbyFacility(v.x, v.z, 20);
   if (near && near.kind === 'gas' && v.speedKmh < 5) showPrompt('給油・洗車する', () => UI.openShop(near), null);
+  else if (near && near.kind === 'evcharge' && v.speedKmh < 5) showPrompt(v.def.ev ? '急速充電する' : 'EV充電（電気自動車用）', () => UI.openShop(near), null);
+  else if (near && near.kind === 'coinpark' && v.speedKmh < 5 && v.def.type !== 'bicycle') showPrompt('パーキングに車をあずける', () => parkCar(v, near), null);
   else if (near && v.speedKmh < 3) showPrompt(`${near.name} に入る（降ります）`, () => { exitCar(); UI.openShop(near); }, null);
   else showPrompt(null);
   showPrompt2(v.speedKmh < 8 ? '降りる' : null, () => exitCar());
@@ -1219,9 +1294,11 @@ function walkPrompts() {
   if (nearCar) p2 = nearCar.data.locked ? [`ロックを解除して乗る`, () => { nearCar.data.locked = false; AU.sfx('beep'); enterCar(nearCar); }] : [`${nearCar.def.n.replace(/（.*）/, '')} に乗る`, () => enterCar(nearCar)];
   // 駅の券売機と改札
   { const sp = PL.walkPrompt(P.x, P.z, { ticket: (f) => UI.openTicket(f), noTicket: () => UI.toast('きっぷがありません。券売機で買ってね', '', 'ticket') }); if (sp) { showPrompt(sp[0], sp[1]); showPrompt2(p2 && p2[0], p2 && p2[1]); return; } }
+  // 火事の現場
+  if (fire.on && Math.hypot(fire.on.f.doorX - P.x, fire.on.f.doorZ - P.z) < 18) { showPrompt('消火を手伝う', () => UI.fireGame((ok) => endFire(ok))); showPrompt2(p2 && p2[0], p2 && p2[1]); return; }
   // 施設の入口
   const f = nearbyFacility(P.x, P.z, 4.5);
-  if (f && f.kind !== 'station') { p1 = [`${f.name} に入る`, () => { AU.sfx('door'); if (['gas', 'camp', 'field', 'house', 'hotel', 'airport', 'ferry', 'amusement'].includes(CHAINS[f.chain].kind) || f.chain === 'camp') UI.openShop(f); else enterShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
+  if (f && f.kind !== 'station') { p1 = [`${f.name} に入る`, () => { AU.sfx('door'); if (['gas', 'camp', 'field', 'house', 'hotel', 'airport', 'ferry', 'amusement', 'coinpark', 'evcharge'].includes(CHAINS[f.chain].kind) || f.chain === 'camp') UI.openShop(f); else enterShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
   // 家
   for (const hid of HOUSES.map(h => h.id)) {
     const lot = G.HOUSE_LOTS[hid]; if (!lot) continue;
@@ -1780,6 +1857,11 @@ const api = {
   useDevice, saveDevices, applyState,
   setPaused: (p) => { paused = p; },
   visitFriend: (p) => visitFriend(p), warpTo,
+  parkedCall: (uid) => { const p = S.parked && S.parked[uid]; if (!p) return; const fee = CI.parkFee(p); if (S.money < fee) { UI.toast('お金が足りません', 'bad', 'warn'); return false; } delete S.parked[uid]; GM.addMoney(-fee, 'コインパーキング'); callCar(uid); UI.toast(`パーキングから車をよびました（${GM.yen(fee)}）`, 'good', 'parking'); return true; },
+  startLesson: (f) => startLesson(f),
+  parkNear: (f) => { let v = null, bd = 45; for (const o of vehicles.values()) { if (o.def.type === 'bicycle' || (S.parked && S.parked[o.uid])) continue; const d = Math.hypot(o.x - f.doorX, o.z - f.doorZ); if (d < bd) { bd = d; v = o; } } if (!v) { UI.toast('近く（45m以内）にあずけられる車がありません', 'bad', 'parking'); return false; } parkCar(v, f); return true; },
+  fireInfo: () => fire.on && { name: fire.on.f.name, x: fire.on.f.doorX, z: fire.on.f.doorZ, dist: Math.round(Math.hypot(fire.on.f.doorX - P.x, fire.on.f.doorZ - P.z)) },
+  startFire: (force) => startFire(force),
   // 脱出アプリ：何かの中にいたら外に出る。出たら場所の名前を返す
   escapeInside: () => {
     if (shopRoom.f) { const n = shopRoom.f.name; exitShop(); return n || 'お店'; }

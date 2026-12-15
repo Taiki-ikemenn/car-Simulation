@@ -86,7 +86,7 @@ export function tickStats(dmin, ctx) {
   if (s.hunger < 25) d -= (25 - s.hunger) * 0.004;
   if (s.sleep > 75) d -= (s.sleep - 75) * 0.004;
   if (s.hyg < 25) d -= (25 - s.hyg) * 0.003;
-  if ((ctx.weather === 'rain' || ctx.weather === 'snow') && !ctx.indoor && !ctx.driving && S.hands?.L !== 'umbrella' && S.hands?.R !== 'umbrella') d -= 0.02;
+  if ((ctx.weather === 'rain' || ctx.weather === 'snow') && !ctx.indoor && !ctx.driving && S.hands?.L !== 'umbrella' && S.hands?.R !== 'umbrella') d -= S.inv?.bousai ? 0.008 : 0.02;   // 防災セットがあると下がりにくい
   if (ctx.comfort) d += Math.min(0.02, ctx.comfort * 0.001);
   if (ctx.driving) d += S.inv.earphones ? 0.015 : 0.008;
   if (ctx.event) d += 0.01;

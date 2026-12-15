@@ -252,13 +252,13 @@ buildSegs();
 // ---- 施設 ----
 const W = (o) => { const a = []; for (const k in o) for (let i = 0, n = Math.round(o[k] * 10); i < n; i++) a.push(k); return a; };   // 0.1 きざみの重み
 const POOL = {
-  [Z.DOWNTOWN]: W({conv_a:6,conv_b:6,conv_c:4,cafe:5,burger:4,diner:3,ramen:3,hospital:2,post:2,bank:3,library:2,salon:3,koban:2,cinema:2,arcade:3,karaoke:3,bowling:2,famires:3,petshop:2,florist:2,sushi:3,yakiniku:3,cloth_a:3,cloth_b:3,elec:2,drug:3,book:3,hotel:2,capsule:2,super_c:2,realty:1,delivery:1,pizza:2,pool:3,aquarium:0.3,zoo:0.2,amusement:0.2}),
-  [Z.COMMERCIAL]: W({hospital:2,post:2,bank:2,karaoke:2,famires:3,arcade:2,salon:2,florist:2,conv_a:6,conv_b:5,conv_c:5,super_a:3,super_b:3,super_c:2,home_a:2,home_b:2,gas_a:3,gas_b:2,drug:3,diner:3,ramen:3,burger:2,cafe:3,cloth_a:2,cloth_b:2,dealer:2,recycle:2,elec:2,sento:2,delivery:2,pizza:2,realty:1,book:2,sushi:2,yakiniku:2,capsule:1,pool:3,cinema:1,bowling:2,library:1,petshop:2,koban:1,hotel:1,bugshop:1,tackle:1,amusement:0.2,zoo:0.15}),
-  [Z.RESIDENTIAL]: W({post:2,koban:2,salon:2,florist:2,petshop:2,famires:2,conv_a:5,conv_b:4,conv_c:4,super_a:3,super_b:2,drug:3,sento:2,gas_a:1,gas_b:1,cafe:2,diner:2,ramen:2,recycle:1,pool:3,library:1.5,hospital:1.5,bank:1,book:1,burger:1,pizza:1,karaoke:1,bowling:0.6,realty:1,sushi:1,cloth_a:1,arcade:0.6,bugshop:0.5}),
-  [Z.SUBURB]: W({conv_a:3,conv_b:2,conv_c:2,gas_a:2,gas_b:2,home_a:2,home_b:2,farmstand:2,dealer:2,super_b:2,bugshop:2,diner:2,famires:2,pool:2,bowling:1,cinema:0.6,hospital:1,post:1,recycle:1,petshop:1,yakiniku:1,ramen:1,zoo:0.3,amusement:0.3,hotel:0.5}),
-  [Z.FARM]: W({farmstand:5,conv_c:1,gas_b:1,home_b:1,bugshop:1,diner:0.6,post:0.4}),
-  [Z.PORT]: W({tackle:3,delivery:2,gas_a:1,conv_a:1,diner:1,fishmarket:1.5,sushi:1,aquarium:0.4,hotel:0.5}),
-  [Z.BEACH]: W({tackle:2,conv_b:1,park_shop:2,cafe:1,aquarium:0.5,pool:0.6,hotel:0.6,sushi:0.6,burger:0.6}),
+  [Z.DOWNTOWN]: W({conv_a:6,conv_b:6,conv_c:4,cafe:5,burger:4,diner:3,ramen:3,hospital:2,post:2,bank:3,library:2,salon:3,koban:2,cinema:2,arcade:3,karaoke:3,bowling:2,famires:3,petshop:2,florist:2,sushi:3,yakiniku:3,cloth_a:3,cloth_b:3,elec:2,drug:3,book:3,hotel:2,capsule:2,super_c:2,realty:1,delivery:1,pizza:2,pool:3,aquarium:0.3,zoo:0.2,amusement:0.2,coinpark:3,evcharge:1.5,laundry:1.5,hellowork:1.6,mobile:2,photostudio:1,firestation:0.78,kishodai:0.75,school:0.66,moving:0.64}),
+  [Z.COMMERCIAL]: W({hospital:2,post:2,bank:2,karaoke:2,famires:3,arcade:2,salon:2,florist:2,conv_a:6,conv_b:5,conv_c:5,super_a:3,super_b:3,super_c:2,home_a:2,home_b:2,gas_a:3,gas_b:2,drug:3,diner:3,ramen:3,burger:2,cafe:3,cloth_a:2,cloth_b:2,dealer:2,recycle:2,elec:2,sento:2,delivery:2,pizza:2,realty:1,book:2,sushi:2,yakiniku:2,capsule:1,pool:3,cinema:1,bowling:2,library:1,petshop:2,koban:1,hotel:1,bugshop:1,tackle:1,amusement:0.2,zoo:0.15,coinpark:3,evcharge:2,laundry:2,hellowork:1.6,moving:1.6,mobile:1.5,photostudio:1,firestation:1.04,school:1.76,cleancenter:1.25,kishodai:0.75}),
+  [Z.RESIDENTIAL]: W({post:2,koban:2,salon:2,florist:2,petshop:2,famires:2,conv_a:5,conv_b:4,conv_c:4,super_a:3,super_b:2,drug:3,sento:2,gas_a:1,gas_b:1,cafe:2,diner:2,ramen:2,recycle:1,pool:3,library:1.5,hospital:1.5,bank:1,book:1,burger:1,pizza:1,karaoke:1,bowling:0.6,realty:1,sushi:1,cloth_a:1,arcade:0.6,bugshop:0.5,coinpark:2,laundry:2.5,evcharge:1,firestation:1.04,photostudio:0.8,mobile:0.6,hellowork:0.8,moving:0.64}),
+  [Z.SUBURB]: W({conv_a:3,conv_b:2,conv_c:2,gas_a:2,gas_b:2,home_a:2,home_b:2,farmstand:2,dealer:2,super_b:2,bugshop:2,diner:2,famires:2,pool:2,bowling:1,cinema:0.6,hospital:1,post:1,recycle:1,petshop:1,yakiniku:1,ramen:1,zoo:0.3,amusement:0.3,hotel:0.5,school:3.3,cleancenter:3.0,evcharge:1.2,moving:1.6,coinpark:1,firestation:0.78,kishodai:1.0,laundry:1}),
+  [Z.FARM]: W({farmstand:5,conv_c:1,gas_b:1,home_b:1,bugshop:1,diner:0.6,post:0.4,cleancenter:1.25,kishodai:0.75}),
+  [Z.PORT]: W({tackle:3,delivery:2,gas_a:1,conv_a:1,diner:1,fishmarket:1.5,sushi:1,aquarium:0.4,hotel:0.5,moving:0.8,coinpark:0.6,cleancenter:1.0}),
+  [Z.BEACH]: W({tackle:2,conv_b:1,park_shop:2,cafe:1,aquarium:0.5,pool:0.6,hotel:0.6,sushi:0.6,burger:0.6,coinpark:0.6}),
   [Z.PARK]: W({park_shop:1,pool:0.3,cafe:0.3,zoo:0.08,amusement:0.08,library:0.15}),
   [Z.FOREST]: W({bugshop:1,park_shop:1}),
 };
@@ -295,7 +295,7 @@ export function facilityAt(bi, bj) {
   facCache.set(k, f);
   return f;
 }
-const SIZE = { conv:[18,14,6.2], super:[42,30,8], home:[54,38,9], tackle:[16,12,6], fishmarket:[56,26,10], farmstand:[22,14,6], bugshop:[16,12,6], recycle:[30,22,7], cloth:[24,18,8], elec:[44,32,12], drug:[26,20,6], book:[22,16,6], cafe:[14,12,6], burger:[18,14,6], diner:[16,13,6], gas:[16,10,5], dealer:[34,22,8], realty:[14,11,6], cityhall:[60,40,32], hospital:[40,28,22], post:[18,14,7], bank:[20,16,12], library:[30,22,10], salon:[12,10,6], koban:[9,8,6], cinema:[36,26,14], arcade:[24,18,8], karaoke:[18,14,10], bowling:[34,26,9], aquarium:[46,32,14], zoo:[30,16,7], amusement:[26,18,8], pool:[38,26,10], petshop:[16,12,6], florist:[12,10,5], station:[30,14,10], airport:[66,36,14], ferry:[34,20,9], delivery:[36,24,9], sento:[20,16,7], hotel:[22,20,34], camp:[12,9,4], kiosk:[8,6,3.6] };
+const SIZE = { conv:[18,14,6.2], super:[42,30,8], home:[54,38,9], tackle:[16,12,6], fishmarket:[56,26,10], farmstand:[22,14,6], bugshop:[16,12,6], recycle:[30,22,7], cloth:[24,18,8], elec:[44,32,12], drug:[26,20,6], book:[22,16,6], cafe:[14,12,6], burger:[18,14,6], diner:[16,13,6], gas:[16,10,5], dealer:[34,22,8], realty:[14,11,6], cityhall:[60,40,32], hospital:[40,28,22], post:[18,14,7], bank:[20,16,12], library:[30,22,10], salon:[12,10,6], koban:[9,8,6], cinema:[36,26,14], arcade:[24,18,8], karaoke:[18,14,10], bowling:[34,26,9], aquarium:[46,32,14], zoo:[30,16,7], amusement:[26,18,8], pool:[38,26,10], petshop:[16,12,6], florist:[12,10,5], station:[30,14,10], airport:[66,36,14], ferry:[34,20,9], delivery:[36,24,9], sento:[20,16,7], hotel:[22,20,34], camp:[12,9,4], kiosk:[8,6,3.6], school:[40,26,9], coinpark:[30,22,2.5], evcharge:[20,12,5], laundry:[14,11,5], hellowork:[24,18,10], moving:[32,20,9], cleancenter:[44,30,12], mobile:[14,11,5], photostudio:[14,12,6], firestation:[30,22,11], kishodai:[24,18,10] };
 function makeFacility(chain, bi, bj, face) {
   const c = CHAINS[chain];
   const lr = lotRect(bi, bj);
@@ -388,7 +388,7 @@ for (const [ch, zs] of [['conv_a'], ['tackle'], ['home_a'], ['super_a'], ['deale
   placeNear(ch, CAMP.bi, CAMP.bj, zs || null, 2);
 }
 // あたらしい建物（キャンプ場のまわりに1つずつ）
-for (const [ch, zs] of [['hospital'], ['post'], ['bank'], ['library'], ['salon'], ['koban'], ['cinema'], ['arcade'], ['karaoke'], ['bowling'], ['aquarium', [Z.PORT, Z.BEACH]], ['zoo', [Z.PARK, Z.SUBURB, Z.FARM]], ['amusement', [Z.SUBURB, Z.FARM, Z.PARK]], ['pool'], ['famires'], ['petshop'], ['florist']])
+for (const [ch, zs] of [['hospital'], ['post'], ['bank'], ['library'], ['salon'], ['koban'], ['cinema'], ['arcade'], ['karaoke'], ['bowling'], ['aquarium', [Z.PORT, Z.BEACH]], ['zoo', [Z.PARK, Z.SUBURB, Z.FARM]], ['amusement', [Z.SUBURB, Z.FARM, Z.PARK]], ['pool'], ['famires'], ['petshop'], ['florist'], ['school', [Z.SUBURB, Z.COMMERCIAL, Z.RESIDENTIAL]], ['coinpark'], ['evcharge'], ['laundry'], ['hellowork'], ['moving'], ['cleancenter', [Z.SUBURB, Z.COMMERCIAL, Z.RESIDENTIAL]], ['mobile'], ['photostudio'], ['firestation'], ['kishodai']])
   placeNear(ch, CAMP.bi, CAMP.bj, zs || null, 3);
 // 空港とフェリー（本島と島）
 export const AIRPORTS = [], FERRIES = [];

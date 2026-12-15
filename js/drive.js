@@ -355,6 +355,14 @@ export function startTA(id, v) {
   gates ||= [mkGate(0xffd21a), mkGate(0x3ad8ff)];
   return true;
 }
+// 教習所のコース（チェックポイントは120mごと）
+export function startLesson(pts, o) {
+  const len = routeLength(pts), cps = []; let acc = 0, last = 0;
+  for (let i = 1; i < pts.length; i++) { acc += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (acc - last >= 120 || i === pts.length - 1) { last = acc; const j = Math.max(0, i - 1); cps.push({ x: pts[i][0], z: pts[i][1], h: Math.atan2(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) }); } }
+  ta.on = { c: { id: 'lesson', n: o.n, pts, len, cps, lesson: o }, i: 0, t: 0, cd: 3.2, lastBeep: 4, over: 0 };
+  gates ||= [mkGate(0xffd21a), mkGate(0x3ad8ff)];
+  return true;
+}
 export function cancelTA(msg) { if (!ta.on) return; ta.on = null; hud(''); if (gates) gates.forEach(g => g.visible = false); if (msg) notify(msg, '', 'warn'); }
 export function updateTA(dt, v) {
   const T = ta.on; if (!T) return;
@@ -367,6 +375,12 @@ export function updateTA(dt, v) {
     if (T.cd > 0) return;
   }
   T.t += dt;
+  if (c.lesson) {
+    const L = c.lesson, kmh = v.speedKmh;
+    if (kmh > L.limit + 3) T.over += dt; else T.over = Math.max(0, T.over - dt * 0.5);
+    if (T.over > 2.5) { cancelTA(); L.onFail('スピードオーバーです（制限 ' + L.limit + 'km/h）'); return; }
+    if (T.t > L.tlim) { cancelTA(); L.onFail('時間切れです'); return; }
+  }
   const cp = c.cps[T.i];
   const level = c.hw ? (v.y || 0) > 5 : true;
   if (Math.hypot(v.x - cp.x, v.z - cp.z) < (c.hw ? 18 : 15) && level) {
@@ -374,13 +388,15 @@ export function updateTA(dt, v) {
     if (T.i >= c.cps.length) return finishTA();
   }
   const best = taRec()[c.id]?.best;
-  hud(`<b>${c.n}</b><div class="big">${fmtT(T.t)}</div><div>チェックポイント ${T.i} / ${c.cps.length}　ベスト ${fmtTime(best)}</div>`);
+  if (c.lesson) hud(`<b>${c.n}</b><div class="big" style="${v.speedKmh > c.lesson.limit ? 'color:#ff5a4a' : ''}">${Math.round(v.speedKmh)}<small> / ${c.lesson.limit}km/h</small></div><div>ゲート ${T.i} / ${c.cps.length}　のこり ${fmtT(Math.max(0, c.lesson.tlim - T.t))}${T.over > 0.3 ? '　<b style="color:#ff5a4a">スピードを落として！</b>' : ''}</div>`);
+  else hud(`<b>${c.n}</b><div class="big">${fmtT(T.t)}</div><div>チェックポイント ${T.i} / ${c.cps.length}　ベスト ${fmtTime(best)}</div>`);
   for (let k = 0; k < 2; k++) { const g = gates[k], q = c.cps[T.i + k]; g.visible = !!q; if (q) { g.position.set(q.x, c.hw ? G.deckYAt(q.x, q.z) + 0.2 : 0.05, q.z); g.rotation.y = q.h + Math.PI / 2; } }
   if (T.t > 1800) cancelTA('時間切れ');
 }
 let onFinish = () => {};
 export function setOnFinish(f) { onFinish = f; }
 function finishTA() {
+  if (ta.on.c.lesson) { const L = ta.on.c.lesson, t = ta.on.t; cancelTA(); sfx('fanfare'); L.onDone(t); return; }
   const T = ta.on, c = T.c, rec = taRec()[c.id] ||= { best: null, runs: 0, medal: 3 };
   const t = T.t, medal = t <= c.medal[0] ? 0 : t <= c.medal[1] ? 1 : t <= c.medal[2] ? 2 : 3;
   let prize = rec.runs ? 300 : 1000; const newBest = rec.best == null || t < rec.best;

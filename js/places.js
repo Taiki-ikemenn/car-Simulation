@@ -154,7 +154,7 @@ export function flights(f) { return G.AIRPORTS.filter(a => !(a.bi === f.bi && a.
 export function ferries(f) { return G.FERRIES.filter(a => !(a.bi === f.bi && a.bj === f.bj)).map(a => ({ ...a, f: G.facilityAt(a.bi, a.bj) })).filter(a => a.f); }
 export const FLIGHT_FEE = 3000, FERRY_FEE = 1500;
 export function fly(f, to) {
-  if (S().money < FLIGHT_FEE) return false; GM.addMoney(-FLIGHT_FEE, `飛行機（${to.isl}）`);
+  const fee = S().city && S().city.passport ? FLIGHT_FEE / 2 : FLIGHT_FEE; if (S().money < fee) return false; GM.addMoney(-fee, `飛行機（${to.isl}）`);
   const [ax, az] = toWorld(f, f.w / 2 + 12, -40), [ax2, az2] = toWorld(f, f.w / 2 + 12, 30);
   const t = to.f, [bx, bz] = toWorld(t, t.w / 2 + 12, 30), [bx2, bz2] = toWorld(t, t.w / 2 + 12, -40);
   const L = Math.hypot(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2;
