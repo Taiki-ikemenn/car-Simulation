@@ -341,6 +341,29 @@ function signMatAtlas() {
   }
   return SIGN.mat;
 }
+// ジャンクションの大きな方面看板（左・まっすぐ・右）
+const boardCache = new Map(); let boardBack = null;
+function boardTex(spec) {
+  const key = JSON.stringify(spec); if (boardCache.has(key)) { const e = boardCache.get(key); e.n++; return e.t; }
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 308; const g = c.getContext('2d');
+  g.fillStyle = '#1e7a46'; g.fillRect(0, 0, 1024, 308); g.strokeStyle = '#fff'; g.lineWidth = 6; g.strokeRect(8, 8, 1008, 292);
+  const cols = [[0, 330, spec.L, -0.6], [330, 364, spec.C, 0], [694, 330, spec.R, 0.6]];
+  g.lineWidth = 4; for (const x of [330, 694]) { g.beginPath(); g.moveTo(x, 14); g.lineTo(x, 294); g.stroke(); }
+  for (const [x0, w, [route, dest], ang] of cols) {
+    // 路線名
+    g.font = 'bold 26px sans-serif'; const rw = Math.min(w - 40, g.measureText(route).width + 24);
+    g.fillStyle = '#fff'; g.fillRect(x0 + (w - rw) / 2, 26, rw, 40); g.fillStyle = '#1e7a46'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    let fs = 26; while (g.measureText(route).width > rw - 12 && fs > 14) { fs -= 2; g.font = `bold ${fs}px sans-serif`; } g.fillText(route, x0 + w / 2, 47);
+    // 矢印
+    g.save(); g.translate(x0 + 70, 190); g.rotate(ang); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(0, -78); g.lineTo(34, -30); g.lineTo(12, -30); g.lineTo(12, 70); g.lineTo(-12, 70); g.lineTo(-12, -30); g.lineTo(-34, -30); g.closePath(); g.fill(); g.restore();
+    // 行き先
+    g.fillStyle = '#fff'; g.textAlign = 'left'; fs = 60; g.font = `bold ${fs}px sans-serif`; while (g.measureText(dest).width > w - 150 && fs > 26) { fs -= 4; g.font = `bold ${fs}px sans-serif`; }
+    g.fillText(dest, x0 + 130, 175); g.font = 'bold 22px sans-serif'; g.fillStyle = '#d8f0e0'; g.fillText(dest === '終点' ? '' : '方面', x0 + 132, 232);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  boardCache.set(key, { t, n: 1 }); return t;
+}
+function releaseBoard(spec) { const key = JSON.stringify(spec), e = boardCache.get(key); if (e && --e.n <= 0) { e.t.dispose(); boardCache.delete(key); } }
 // 看板の板：中心(x,y,z)、正面の向き(fx,fz)、幅 w、高さ h
 function pushSign(ctx, text, bg, x, y, z, fx, fz, w, h) {
   const c = signCell(text, bg), rx = fz, rz = -fx, hw = w / 2;
@@ -403,14 +426,20 @@ function addSigns(ctx, ci, cj) {
     }
   }
   for (const j of G.HW_JCTS) for (const ri of [j.r1, j.r2]) {
-    const r = G.HW_RUNS[ri], js = r.vert ? j.z : j.x;
+    const r = G.HW_RUNS[ri], js = r.vert ? j.z : j.x, oi = ri === j.r1 ? j.r2 : j.r1, o = G.HW_RUNS[oi], os = o.vert ? j.z : j.x;
     for (const dir of [1, -1]) {
-      const s = js - dir * 260; if (s < r.a + 20 || s > r.b - 20) continue;
-      const sd = r.vert ? dir : -dir, [x, z] = r.vert ? [r.c + sd * 3.6, s] : [s, r.c + sd * 3.6]; if (!inC(x, z)) continue;
-      const y = G.runY(ri, s) + 6.2, dv = r.vert ? [0, dir] : [dir, 0];
-      for (const q of [-1, 1]) { const [px, pz] = r.vert ? [r.c + q * (G.HW_HALF + 0.3), s] : [s, r.c + q * (G.HW_HALF + 0.3)]; inst.add('plain', px, y - 6.2, pz, 0.3, 6.6, 0.3, 0x8a8e94); }
-      inst.add('plain', r.vert ? r.c : s, y + 0.4, r.vert ? s : r.c, r.vert ? G.HW_HALF * 2 + 0.6 : 0.3, 0.3, r.vert ? 0.3 : G.HW_HALF * 2 + 0.6, 0x8a8e94);
-      pushSign(ctx, j.n, GREEN, x, y, z, -dv[0], -dv[1], 5.2, 1.1);
+      const s = js - dir * 320; if (s < r.a + 20 || s > r.b - 20) continue;
+      const [x, z] = r.vert ? [r.c, s] : [s, r.c]; if (!inC(x, z)) continue;
+      const y = G.runY(ri, s) + 6.6, f = r.vert ? [0, dir] : [dir, 0], left = [f[1], -f[0]];
+      // 左のループ → ほかの高速を「左と反対」へ、右のループ → 「左」へ
+      const oDir = (v) => o.vert ? Math.sign(v[1]) : Math.sign(v[0]);
+      const dL = oDir([-left[0], -left[1]]), dR = oDir(left);
+      const nm = (ic) => ic ? ic.n.replace(/IC$/, '') : '終点';
+      const spec = { L: [G.hwName(oi), nm(G.nextIC(oi, os, dL)), dL], C: [G.hwName(ri), nm(G.nextIC(ri, js, dir)), 0], R: [G.hwName(oi), nm(G.nextIC(oi, os, dR)), dR], j: j.n };
+      for (const q of [-1, 1]) { const [px, pz] = r.vert ? [r.c + q * (G.HW_HALF + 0.3), s] : [s, r.c + q * (G.HW_HALF + 0.3)]; inst.add('plain', px, y - 6.6, pz, 0.35, 8.6, 0.35, 0x8a8e94); }
+      inst.add('plain', x, y + 1.9, z, r.vert ? G.HW_HALF * 2 + 0.8 : 0.35, 0.35, r.vert ? 0.35 : G.HW_HALF * 2 + 0.8, 0x8a8e94);
+      ctx.boards.push({ spec, x: x - f[0] * 0.25, y, z: z - f[1] * 0.25, fx: -f[0], fz: -f[1], w: 13, h: 3.9 });
+      pushSign(ctx, j.n, GREEN, x - f[0] * 0.3, y + 2.55, z - f[1] * 0.3, -f[0], -f[1], 3.2, 0.7);
     }
   }
 }
@@ -1220,7 +1249,7 @@ const pending = [];
 export function chunkKey(ci, cj) { return ci + ',' + cj; }
 function buildChunk(ci, cj) {
   const gb = new GB(), mk = new GB(), inst = new Inst();
-  const ctx = { gb, mk, inst, col: [], facilities: [], houses: [], parked: [], wires: [], tents: [], fires: [], ponds: [], signs: { pos: [], uv: [] } };
+  const ctx = { gb, mk, inst, col: [], facilities: [], houses: [], parked: [], wires: [], tents: [], fires: [], ponds: [], signs: { pos: [], uv: [] }, boards: [] };
   for (let bj = cj * CH; bj < cj * CH + CH; bj++) for (let bi = ci * CH; bi < ci * CH + CH; bi++) blockContent(ctx, bi, bj);
   ctxMk = mk; addRoads(gb, mk, inst, ci, cj);
   addHighway(gb, mk, inst, ci, cj);
@@ -1228,6 +1257,7 @@ function buildChunk(ci, cj) {
   const group = new THREE.Group();
   const detail = new THREE.Group(); group.add(detail);
   if (ctx.signs.pos.length) { const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(ctx.signs.pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(ctx.signs.uv, 2)); sg.computeBoundingSphere(); group.add(new THREE.Mesh(sg, signMatAtlas())); }
+  for (const bd of ctx.boards) { const m = new THREE.Mesh(new THREE.PlaneGeometry(bd.w, bd.h), new THREE.MeshBasicMaterial({ map: boardTex(bd.spec) })); m.position.set(bd.x, bd.y, bd.z); m.rotation.y = Math.atan2(bd.fx, bd.fz); m.userData.board = bd.spec; group.add(m); const back = new THREE.Mesh(new THREE.BoxGeometry(bd.w + 0.2, bd.h + 0.2, 0.1), (boardBack ||= new THREE.MeshStandardMaterial({ color: 0x6a6e74 }))); back.position.set(bd.x - bd.fx * 0.08, bd.y, bd.z - bd.fz * 0.08); back.rotation.y = m.rotation.y; group.add(back); }
   const facs = new THREE.Group(); group.add(facs);
   const gm = new THREE.Mesh(gb.build(), MATS.ground); gm.receiveShadow = true; group.add(gm);
   if (mk.v) { const mm = new THREE.Mesh(mk.build(), MATS.mark); mm.receiveShadow = true; detail.add(mm); }
@@ -1258,6 +1288,7 @@ function buildChunk(ci, cj) {
 }
 function disposeChunk(c) {
   root.remove(c.group);
+  c.group.children.forEach(o => { if (o.userData.board) { releaseBoard(o.userData.board); o.material.dispose(); } });
   c.group.traverse(o => { if (o.isMesh || o.isLineSegments || o.isInstancedMesh) { if (o.geometry && !Object.values(GEO).includes(o.geometry) && !o.geometry.userData.shared) o.geometry.dispose(); } });
 }
 export function initWorld(sc) {

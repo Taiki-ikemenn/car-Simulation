@@ -320,7 +320,7 @@ function updateLevel(v) {
     for (const lp of G.HW_LOOPS) {
       if (lp.a !== v.run && lp.b !== v.run) continue;
       const pr = G.loopProject(lp, v.x, v.z);
-      if (pr.d < G.LOOP_HALF + 0.4 && Math.abs(pr.y - v.y) < 1.6 && (pr.s < lp.lead || pr.s > lp.len - lp.lead)) { const lat = r.vert ? Math.abs(v.x - r.c) : Math.abs(v.z - r.c); if (lat > G.HW_HALF - 1.6) { took = lp; break; } }
+      if (pr.d < G.LOOP_HALF + 1.6 && Math.abs(pr.y - v.y) < 1.8 && (pr.s < lp.lead + 2 || pr.s > lp.len - lp.lead - 2)) { const lat = r.vert ? Math.abs(v.x - r.c) : Math.abs(v.z - r.c); if (lat > G.HW_HALF - 2.2) { took = lp; break; } }
     }
     if (took) { v.lvl = 'p'; v.loop = took; }
     else if (ra && ra.y < G.HW_Y - 0.4) { v.lvl = 'r'; v.ramp = ra.rp; }

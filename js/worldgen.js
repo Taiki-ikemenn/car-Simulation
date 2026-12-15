@@ -654,3 +654,9 @@ export function allSignTexts() {
   for (const j of HW_JCTS) out.add(j.n);
   return [...out];
 }
+
+// 高速道路の路線名と、つぎのIC
+const HW_V_NAMES = ['みどり縦貫道', 'あおば縦貫道', 'ひかり縦貫道', 'まちライフ中央道', 'しおさい縦貫道', 'ほしぞら縦貫道'];
+const HW_H_NAMES = ['うみかぜ横断道', 'さくら横断道', 'かえで横断道', 'まちライフ環状線', 'つばさ横断道', 'ゆめが丘横断道', 'しらかば横断道'];
+export function hwName(ri) { const r = HW_RUNS[ri]; const k = HW_LINES.findIndex(([v, l]) => v === r.vert && l === r.line); return r.vert ? HW_V_NAMES[k % HW_V_NAMES.length] : HW_H_NAMES[(k - HW_LINES.filter(q => q[0]).length + 70) % HW_H_NAMES.length]; }
+export function nextIC(ri, s, dir) { const r = HW_RUNS[ri]; let best = null, bd = 1e9; for (const ic of HW_ICS) { if (ic.run !== ri) continue; const d = ((r.vert ? ic.z : ic.x) - s) * dir; if (d > 60 && d < bd) { bd = d; best = ic; } } return best; }
