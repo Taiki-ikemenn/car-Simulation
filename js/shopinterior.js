@@ -7,7 +7,7 @@ const BOX = new THREE.BoxGeometry(1, 1, 1), CYL = new THREE.CylinderGeometry(0.5
 const PAL = [0xff6a5a, 0x3aa0ff, 0xffd23a, 0x5adfa0, 0xff9f2d, 0xb07aff, 0xf4f4f0, 0x8a5a3a, 0xff8ab8, 0x4ac0c0];
 
 export function buildDecor(kind, chain, color) {
-  const g = new THREE.Group(), boxes = [];
+  const g = new THREE.Group(), boxes = [], seats = [];   // seats: すわれる場所 [x, z, 向き]
   let floor = 0xe2ded6, wall = 0xf4f1ea;
   const box = (w, h, d, c, x, y, z, solid, o) => { const m = new THREE.Mesh(BOX, typeof c === 'number' ? M(c, o) : c); m.scale.set(w, h, d); m.position.set(x, y + h / 2, z); g.add(m); if (solid) boxes.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]); return m; };
   const cyl = (r, h, c, x, y, z, solid, o) => { const m = new THREE.Mesh(CYL, M(c, o)); m.scale.set(r * 2, h, r * 2); m.position.set(x, y + h / 2, z); g.add(m); if (solid) boxes.push([x - r, z - r, x + r, z + r]); return m; };
@@ -21,7 +21,7 @@ export function buildDecor(kind, chain, color) {
   };
   const fridges = (x0, z, n, w = 1.2) => { for (let k = 0; k < n; k++) { box(w, 2.1, 0.9, M(0xffffff, { e: 0xddeeff, ei: 0.35 }), x0 + k * (w + 0.1), 0, z, true); for (let l = 0; l < 4; l++) box(w - 0.2, 0.25, 0.05, PAL[(k + l) % PAL.length], x0 + k * (w + 0.1), 0.3 + l * 0.45, z + 0.46); } };
   const table = (x, z, w = 1.2, d = 0.8, c = 0x9a6a3a) => { box(w, 0.06, d, c, x, 0.72, z, true); cyl(0.05, 0.72, 0x4a4a4e, x, 0, z); };
-  const chair = (x, z, c = 0x5a3a2a, ry = 0) => { const m = box(0.45, 0.45, 0.45, c, x, 0, z); m.rotation.y = ry; const b = box(0.45, 0.5, 0.06, c, x - Math.sin(ry) * 0.2, 0.45, z - Math.cos(ry) * 0.2); b.rotation.y = ry; };
+  const chair = (x, z, c = 0x5a3a2a, ry = 0) => { seats.push([x, z, ry]); const m = box(0.45, 0.45, 0.45, c, x, 0, z); m.rotation.y = ry; const b = box(0.45, 0.5, 0.06, c, x - Math.sin(ry) * 0.2, 0.45, z - Math.cos(ry) * 0.2); b.rotation.y = ry; };
   const counter = (x, z, w, c = 0xe8e4dc, d = 0.9, top = 0x8a6a4a) => { box(w, 1.0, d, c, x, 0, z, true); box(w + 0.05, 0.06, d + 0.05, top, x, 1.0, z); };
   const plant = (x, z, s = 1) => { cyl(0.28 * s, 0.5 * s, 0xb0603a, x, 0, z, true); sph(0.55 * s, 0x3a9a4a, x, 0.5 * s + 0.45 * s, z, 1.2, { f: true }); };
   const poster = (x, y, z, w, h, c, face = 1) => { const m = box(w, h, 0.04, M(c, { e: c, ei: 0.25 }), x, y, z); if (face === 'x') m.rotation.y = Math.PI / 2; return m; };
@@ -31,12 +31,30 @@ export function buildDecor(kind, chain, color) {
 
   // あたらしい建物：似ている内装＋少しだけ専用のかざり
   const extra = { school: 'bank', hellowork: 'bank', moving: 'bank', cleancenter: 'bank', kishodai: 'bank', firestation: 'koban', mobile: 'elec', photostudio: 'salon' }[kind];
+  if (kind === 'station') {
+    // 駅の中：左に券売機、右に路線図、奥に改札、その先にホームへの階段
+    floor = 0xd8d4cc; wall = 0xf2f0ea;
+    for (let k = 0; k < 3; k++) { const z = -0.6 + k * 1.5; box(0.7, 1.9, 1.2, 0x2a6a3a, -6.6, 0, z, true); box(0.05, 0.6, 0.9, M(0x9ad8ff, { e: 0x3a8ad8, ei: 0.5 }), -6.24, 1.25, z); box(0.06, 0.18, 0.9, 0xf2c21d, -6.24, 0.8, z); }
+    poster(-6.9, 2.5, 1.0, 4.2, 0.5, 0x2a6a3a, 'x');                                   // 「きっぷうりば」
+    // 路線図（右のかべ）
+    const rm = box(0.05, 1.8, 4.2, M(0xffffff, { e: 0xffffff, ei: 0.15 }), 6.92, 1.0, 1.0);
+    for (let k = 0; k < 14; k++) { box(0.06, 0.05, 0.28, 0x2a8a4a, 6.88, 1.9 - Math.sin(k * 0.7) * 0.4, -0.8 + k * 0.28); sph(0.05, k % 4 ? 0xffffff : 0xe84a3a, 6.86, 1.9 - Math.sin(k * 0.7) * 0.4, -0.8 + k * 0.28); }
+    poster(6.9, 3.0, 1.0, 2.4, 0.45, 0x2a8a4a, 'x');
+    // 改札（5台、4つの通路）
+    for (let k = -2; k <= 2; k++) { const x = k * 1.7; box(0.34, 1.0, 1.6, M(0xe8ecf0, { r: 0.3 }), x, 0, -2.3, true); box(0.36, 0.06, 1.62, 0x2a8a4a, x, 1.0, -2.3); box(0.2, 0.08, 0.3, M(0x2a2a2e, { e: 0x3aff8a, ei: 0.5 }), x, 1.04, -1.8); if (k < 2) for (const sd of [0.25, 1.45]) box(0.5, 0.45, 0.05, M(0xd8402a, { op: 0.9 }), x + sd, 0.55, -2.3); }
+    for (const x of [-5.3, 5.3]) box(2.6, 1.0, 0.3, 0xc8ccd2, x, 0, -2.3, true);   // 改札の両はしのさく
+    // ホームへの階段と電車の案内
+    for (let k = 0; k < 6; k++) box(8, 0.2, 0.5, 0xb8b4ac, 0, k * 0.2, -5.5 - k * 0.5);
+    tv(0, 2.8, -3.6, 3.2, 0.5, 0x1a1a1a); for (let k = 0; k < 6; k++) box(0.3, 0.12, 0.02, M(0xffa83a, { e: 0xffa83a, ei: 1 }), -1.2 + k * 0.45, 2.85, -3.55);
+    bench(0, 5.5, 3, 0x3a6aa8); plant(-6.2, 6.8); plant(6.2, 6.8);
+    return { g, boxes, floor, wall, seats };
+  }
   if (kind === 'laundry') {
     floor = 0xdfe8ee; wall = 0xf2f6fa;
     for (let k = 0; k < 6; k++) { const x = -5.6 + k * 1.5; box(1.3, 1.1, 0.9, 0xf4f4f6, x, 0, -8.3, true); box(1.3, 1.0, 0.9, 0xe8eaee, x, 1.1, -8.3, true); for (const y of [0.55, 1.6]) { const d = cyl(0.36, 0.04, 0x9ad8ff, x, y, -7.84, false, { e: 0x9ad8ff, ei: 0.3 }); d.rotation.x = Math.PI / 2; } }
     for (let k = 0; k < 3; k++) box(1.4, 1.9, 1.0, 0xd8dce2, 5.4, 0, -6 + k * 1.6, true);
     bench(-3, 1, 4, 0x6a8ab0); table(2, 1, 2.2, 0.9, 0xe8e4dc); box(0.8, 1.6, 0.5, 0x3a9ad8, -6.4, 0, 3, true); poster(0, 2, -8.95 + 0.6, 3, 0.6, 0x3a9ad8);
-    return { g, boxes, floor, wall };
+    return { g, boxes, floor, wall, seats };
   }
   if (extra) {
     const r = buildDecor(extra, chain, color);
@@ -48,7 +66,7 @@ export function buildDecor(kind, chain, color) {
     if (kind === 'mobile') { for (let k = 0; k < 8; k++) { box(0.18, 0.22, 0.05, M(PAL[k % PAL.length], { e: PAL[k % PAL.length], ei: 0.5 }), -3 + k * 0.6, 1.1, -1); } }
     if (kind === 'cleancenter') { for (let k = 0; k < 4; k++) box(1.2, 1.4, 1.0, [0x3a8ad8, 0x4a9a4a, 0xf2c21d, 0xd84a3a][k], -5.5 + k * 1.5, 0, -8.2, true); }
     if (kind === 'moving') { for (let k = 0; k < 9; k++) box(0.9, 0.7, 0.7, 0xc89a5a, -6 + (k % 3) * 1.0, Math.floor(k / 3) * 0.7, -8.2, k < 3); }
-    return { g: (g.add(r.g), g), boxes: boxes.concat(r.boxes), floor: r.floor, wall: r.wall };
+    return { g: (g.add(r.g), g), boxes: boxes.concat(r.boxes), floor: r.floor, wall: r.wall, seats: seats.concat(r.seats || []) };
   }
   switch (kind) {
     case 'conv': case 'kiosk': {
@@ -101,8 +119,8 @@ export function buildDecor(kind, chain, color) {
     }
     case 'cafe': case 'diner': case 'burger': case 'famires': {
       const warm = kind === 'cafe'; floor = warm ? 0x9a6a4a : 0xd8c8a8; wall = warm ? 0xf2e4cc : 0xf6f0e4;
-      if (isChain('sushi')) { counter(-2, -3, 8, 0x8a6a4a, 1.6); for (let k = 0; k < 14; k++) { box(0.3, 0.04, 0.3, M(0xffffff), -5.6 + k * 0.55, 1.08, -3.45); sph(0.1, [0xff6a5a, 0xf2a020, 0xf4f4f0][k % 3], -5.6 + k * 0.55, 1.18, -3.45, 0.6); } for (let k = 0; k < 10; k++) cyl(0.2, 0.7, 0x8a5a3a, -5.8 + k * 0.85, 0, -1.6); }
-      else if (isChain('ramen')) { counter(-2, -4, 8, 0x5a3a2a, 1.0, 0xd8b080); for (let k = 0; k < 9; k++) { cyl(0.2, 0.75, 0xd83a2a, -5.6 + k * 0.9, 0, -3.1); cyl(0.2, 0.15, 0xf4f4f0, -5.6 + k * 0.9, 1.05, -4); } box(8, 1.0, 0.4, 0xc8c8cc, -2, 0.9, -6.8); box(1, 0.3, 0.6, 0x9a9a9e, -4, 1.0, -7.5); }
+      if (isChain('sushi')) { counter(-2, -3, 8, 0x8a6a4a, 1.6); for (let k = 0; k < 14; k++) { box(0.3, 0.04, 0.3, M(0xffffff), -5.6 + k * 0.55, 1.08, -3.45); sph(0.1, [0xff6a5a, 0xf2a020, 0xf4f4f0][k % 3], -5.6 + k * 0.55, 1.18, -3.45, 0.6); } for (let k = 0; k < 10; k++) { cyl(0.2, 0.7, 0x8a5a3a, -5.8 + k * 0.85, 0, -1.6); seats.push([-5.8 + k * 0.85, -1.6, Math.PI, 0.7]); } }
+      else if (isChain('ramen')) { counter(-2, -4, 8, 0x5a3a2a, 1.0, 0xd8b080); for (let k = 0; k < 9; k++) { cyl(0.2, 0.75, 0xd83a2a, -5.6 + k * 0.9, 0, -3.1); seats.push([-5.6 + k * 0.9, -3.1, Math.PI, 0.75]); cyl(0.2, 0.15, 0xf4f4f0, -5.6 + k * 0.9, 1.05, -4); } box(8, 1.0, 0.4, 0xc8c8cc, -2, 0.9, -6.8); box(1, 0.3, 0.6, 0x9a9a9e, -4, 1.0, -7.5); }
       else { counter(-2.5, -6.5, 6, warm ? 0x6a4a3a : 0xe8e4dc); for (let k = 0; k < 4; k++) tv(-5 + k * 1.7, 2.5, -8.9, 1.5, 0.8, [0xf2a020, 0xe84a3a, 0x4ac05a, 0xf2d040][k]); }
       for (const [x, z] of [[-5, 0.2], [-2.2, 0.2], [-5, 3], [-2.2, 3], [-5, 6], [-2.2, 6]]) { table(x, z, 1.0, 1.0, warm ? 0x6a4a3a : 0xe8e4dc); chair(x, z - 0.8, warm ? 0x9a6a4a : 0xd84a3a, 0); chair(x, z + 0.8, warm ? 0x9a6a4a : 0xd84a3a, Math.PI); }
       if (kind === 'famires' || isChain('famires') || kind === 'diner') { box(0.6, 0.9, 6, 0xb84a3a, 6.4, 0, -4.5, true); for (let k = 0; k < 3; k++) table(5.4, -6.5 + k * 2, 1.0, 1.2); }
@@ -215,7 +233,7 @@ export function buildDecor(kind, chain, color) {
       floor = 0xdcecf2; wall = 0xeaf6fa;
       box(9, 0.1, 9, M(0x3ab0e8, { op: 0.85, e: 0x1a8ad8, ei: 0.3 }), -2, 0.02, -3.5); for (let k = 1; k < 4; k++) box(0.06, 0.08, 9, 0xf2c21d, -6.5 + k * 2.25, 0.1, -3.5);
       boxes.push([-6.6, -8.1, 2.6, 1.1]);
-      for (let k = 0; k < 3; k++) { box(0.8, 0.9, 1.8, 0x2a2a2e, 5, 0, -6.5 + k * 2.2, true); box(0.6, 0.08, 1.4, 0x5a5a60, 5, 0.25, -6.5 + k * 2.2); }
+      for (let k = 0; k < 3; k++) { const z = -6.5 + k * 2.2; box(0.9, 0.2, 1.9, 0x2a2a2e, 5, 0, z, true); box(0.62, 0.03, 1.6, 0x4a4a50, 5, 0.2, z); for (const sx of [-0.4, 0.4]) box(0.06, 1.2, 0.06, 0x8a8e94, 5 + sx, 0.2, z - 0.85); box(0.86, 0.06, 0.06, 0x8a8e94, 5, 1.0, z - 0.85); box(0.6, 0.3, 0.12, 0x1a1a1e, 5, 1.3, z - 0.85); box(0.4, 0.18, 0.02, M(0x3aff8a, { e: 0x3aff8a, ei: 0.8 }), 5, 1.36, z - 0.78); }   // ランニングマシン
       bench(-3, 3.5, 4, 0x3a8ad8);
       break;
     }
@@ -242,5 +260,5 @@ export function buildDecor(kind, chain, color) {
       plant(-6.2, 7.4);
     }
   }
-  return { g, boxes, floor, wall };
+  return { g, boxes, floor, wall, seats };
 }

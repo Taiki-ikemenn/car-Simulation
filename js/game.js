@@ -116,8 +116,11 @@ export function useOnce(id, per = { bait: 10, detergent: 20 }) {
   if (S.uses[id] <= 0) { take(id); if (has(id)) S.uses[id] = max; else delete S.uses[id]; }
   return true;
 }
+// 所得税の対象にしないお金（銀行・ローン・返金など自分のお金の移動）
+const NOT_INCOME = /銀行から引き出|ローン|借り|返金|給付金|おつり/;
 export function addMoney(v, why = '') {
   S.money += v; if (v > 0) S.totalEarned += v;
+  if (v > 0 && S.bills && !NOT_INCOME.test(why)) S.bills.income = (S.bills.income || 0) + v;
   S.log.unshift({ t: S.min, v, why }); if (S.log.length > 80) S.log.length = 80;
 }
 
@@ -275,8 +278,16 @@ export function tickUtilities(dmin) {
   }
   S.bills.kwh += kw * dmin / 60;
 }
+// 所得税：1か月の収入から基礎控除 2万円を引いて、5% / 10% / 20% の3段階
+export const INCOME_DED = 20000;
+export function incomeTaxOf(inc) {
+  const t = Math.max(0, inc - INCOME_DED); let tax = 0;
+  tax += Math.min(t, 50000) * 0.05; tax += Math.max(0, Math.min(t, 200000) - 50000) * 0.10; tax += Math.max(0, t - 200000) * 0.20;
+  return Math.round(tax / 10) * 10;
+}
 export function monthlyBills() {
   const b = S.bills;
+  const itax = incomeTaxOf(b.income || 0);
   const elec = BILLS.elecBase + Math.round(b.kwh * BILLS.elecPerKwh);
   const water = BILLS.waterBase + Math.round(b.water * BILLS.waterPerUse);
   const gas = BILLS.gasBase + Math.round(b.gas * BILLS.gasPerUse);
@@ -288,13 +299,13 @@ export function monthlyBills() {
   const field = S.field && !S.field.own ? BILLS.fieldRent : 0;
   const onlyTent = S.houses.length === 1 && S.home === 'tent';
   const sol = S.built && S.built.solar ? 0.5 : 1;
-  const lines = [['電気代', onlyTent ? 0 : Math.round(elec * sol)], ['水道代', onlyTent ? 0 : Math.round(water * sol)], ['ガス代', onlyTent ? 0 : Math.round(gas * sol)], ['住民税', tax], ['固定資産税', prop], ['家賃', rent], ['自動車税', car], ['キャンプ場利用料', camp], ['畑のレンタル料', field]].filter(l => l[1] > 0);
-  return { lines, total: lines.reduce((a, l) => a + l[1], 0), kwh: b.kwh };
+  const lines = [['電気代', onlyTent ? 0 : Math.round(elec * sol)], ['水道代', onlyTent ? 0 : Math.round(water * sol)], ['ガス代', onlyTent ? 0 : Math.round(gas * sol)], ['住民税', tax], ['所得税', itax], ['固定資産税', prop], ['家賃', rent], ['自動車税', car], ['キャンプ場利用料', camp], ['畑のレンタル料', field]].filter(l => l[1] > 0);
+  return { lines, total: lines.reduce((a, l) => a + l[1], 0), kwh: b.kwh, income: b.income || 0 };
 }
 // 請求書をポストに届ける（払うのはポストから）
 export function issueBill(mo) {
   const r = monthlyBills();
-  S.bills.kwh = 0; S.bills.water = 0; S.bills.gas = 0;
+  S.bills.kwh = 0; S.bills.water = 0; S.bills.gas = 0; S.bills.income = 0;
   if (r.total <= 0) return null;
   const day = dateOf().day;
   const bill = { id: 'b' + Date.now(), kind: 'bill', mo, from: 'まちの役所・電力ガス水道', title: `${mo}月分の生活費の請求書`, lines: r.lines, amount: r.total, kwh: +r.kwh.toFixed(1), due: day + 10, paid: false, read: false, at: Date.now() };
@@ -323,7 +334,7 @@ export function payMonthly(mo) {
   addMoney(-r.total, `${mo}月の生活費（光熱費・税金など）`);
   S.bills.history.unshift({ mo, total: r.total, lines: r.lines, kwh: +S.bills.kwh.toFixed(1) });
   if (S.bills.history.length > 24) S.bills.history.length = 24;
-  S.bills.kwh = 0; S.bills.water = 0; S.bills.gas = 0;
+  S.bills.kwh = 0; S.bills.water = 0; S.bills.gas = 0; S.bills.income = 0;
   return r;
 }
 

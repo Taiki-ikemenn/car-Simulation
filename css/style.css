@@ -549,3 +549,31 @@ body.pedals-left #joy { left: auto; right: calc(var(--right) + 20px); }
 .li.tkRow { width: 100%; text-align: left; background: rgba(255,255,255,.05); border: 2px solid transparent; color: inherit; font: inherit; cursor: pointer; }
 .li.tkRow.on { border-color: #6ad8a8; background: rgba(106,216,168,.15); }
 .tag { display: inline-block; background: var(--acc, #ff9f2d); color: #fff; border-radius: 6px; padding: 1px 6px; font-size: 11px; font-weight: 800; vertical-align: middle; }
+/* レジの電卓 */
+.calc { background: #20232a; border-radius: 18px; padding: 12px; max-width: 360px; margin: 8px auto 0; }
+.calc-memo { color: #aab; font-size: 13px; margin-bottom: 6px; text-align: center; }
+.calc-disp { background: #c8d8b8; color: #1a2a1a; font: 700 34px/1.2 ui-monospace, monospace; text-align: right; padding: 8px 12px; border-radius: 10px; margin-bottom: 8px; min-height: 48px; }
+.calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.calc-k { height: 54px; font-size: 22px; font-weight: 800; }
+.calc-k.op { background: #ff9f2d; color: #fff; }
+/* お店の中で遊ぶ（ボウリング・プール・ランニングマシン） */
+#playHud { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 40; width: min(760px, 94vw); background: rgba(20, 24, 32, 0.86); color: #fff; border-radius: 20px; padding: 10px 12px; backdrop-filter: blur(10px); }
+#playHud.hidden { display: none; }
+body.playing #bottomBar, body.playing #prompt, body.playing #prompt2, body.playing #misHud { display: none !important; }
+.phTip { text-align: center; font-weight: 700; margin: 6px 0; }
+.phBtns { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.phBtns .btn { min-width: 64px; }
+.phBar { height: 14px; background: rgba(255,255,255,0.15); border-radius: 7px; overflow: hidden; margin: 6px auto; max-width: 420px; }
+.phBar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #3ad86a, #ffd23a, #ff4a3a); }
+.bwBoard { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; }
+.bwBoard div { background: rgba(255,255,255,0.08); border-radius: 8px; text-align: center; padding: 3px 0; display: flex; flex-direction: column; }
+.bwBoard div.on { background: rgba(255,159,45,0.45); }
+.bwBoard small { font-size: 10px; opacity: 0.7; } .bwBoard b { font-size: 13px; min-height: 17px; } .bwBoard i { font-style: normal; font-size: 13px; font-weight: 800; color: #ffd23a; min-height: 16px; }
+/* 路線図の一覧 */
+.rmStrip { position: relative; max-height: 56vh; overflow-y: auto; padding-left: 8px; }
+.rmRow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 0; color: inherit; padding: 8px 6px; position: relative; font: inherit; cursor: pointer; }
+.rmRow::before { content: ''; position: absolute; left: 13px; top: 0; bottom: 0; width: 5px; background: #2a8a4a; }
+.rmRow .rmDot { position: relative; z-index: 1; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #2a8a4a; flex: none; }
+.rmRow.here .rmDot { background: #e8402a; width: 20px; height: 20px; margin-left: -2px; }
+.rmRow b { font-size: 15px; } .rmRow small { margin-left: auto; opacity: 0.7; }
+.rmRow.here b { color: #e8402a; }

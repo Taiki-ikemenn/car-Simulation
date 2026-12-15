@@ -34,17 +34,7 @@ function stationFacility(st) { return G.facilityAt(st.bi, st.bj); }
 function buildStationExtras(f) {
   const g = new THREE.Group(); g.position.set(f.x, 0, f.z); g.rotation.y = f.rot;
   const zf = f.d / 2 + 3.4, gates = [];
-  box(g, 14, 0.06, 4, MS(0xb8b4ac), 0, 0.03, zf);
-  for (let k = -2; k <= 2; k++) {   // 改札機（5台、4つの通路）
-    const x = k * 1.6;
-    box(g, 0.34, 1.0, 1.6, MS(0xe8ecf0, { r: 0.3 }), x, 0.5, zf); box(g, 0.36, 0.06, 1.62, MS(0x2a8a4a), x, 1.02, zf);
-    box(g, 0.2, 0.1, 0.3, MS(0x2a2a2e, { e: 0x3aff8a, ei: 0.4 }), x, 1.06, zf + 0.4);
-    if (k < 2) for (const sd of [-1, 1]) { const flap = new THREE.Group(); flap.position.set(x + (sd < 0 ? 0.17 : 1.43), 0.75, zf); g.add(flap); box(flap, 0.6, 0.5, 0.05, MS(0xd8402a, { op: 0.9 }), sd < 0 ? 0.3 : -0.3, 0, 0); flap.userData.sd = sd; gates.push(flap); }
-  }
-  for (const sx of [-5.6, 5.6]) {   // 券売機
-    box(g, 1.3, 1.9, 0.7, MS(0x2a6a3a), sx, 0.95, f.d / 2 + 1.6); box(g, 1.0, 0.7, 0.05, MS(0x9ad8ff, { e: 0x3a8ad8, ei: 0.5 }), sx, 1.35, f.d / 2 + 1.97);
-    box(g, 1.0, 0.2, 0.08, MS(0xf2c21d), sx, 0.75, f.d / 2 + 1.97);
-  }
+  // 券売機と改札は駅の中にあります（中に入って使う）
   // ホームの屋根と線路（建物の横）
   const pl = new THREE.Group(); pl.position.set(f.w / 2 + 6, 0, 0); g.add(pl);
   box(pl, 6, 1, f.d + 10, MS(0xc8c4bc), 0, 0.5, 0); box(pl, 7, 0.2, f.d + 8, MS(0x2a8a4a), 0, 4.2, 0);

@@ -36,11 +36,25 @@ function register(body, sub, sc, c, finish) {
       const t = items.reduce((a, id) => a + price(id), 0);
       const bill = [1000, 2000, 5000, 10000].find(b => b > t) || 10000;
       const change = bill - t;
-      const opts = shuffle([change, change + 100, Math.max(0, change - 10), change + 50].filter((v, i, a) => a.indexOf(v) === i)).slice(0, 3);
-      if (!opts.includes(change)) opts[0] = change;
-      sub.textContent = `合計 ¥${t.toLocaleString()}。お客さんが ¥${bill.toLocaleString()} 出しました。おつりは？`;
-      body.innerHTML = `<div class="reg"><div class="reg-cust">${icon('wallet', 40)}<div class="bubble">¥${bill.toLocaleString()} でお願いします</div></div><div class="mg-choices">${shuffle(opts).map(v => `<button class="btn big" data-v="${v}">¥${v.toLocaleString()}</button>`).join('')}</div></div>`;
-      body.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { const good = +b.dataset.v === change; if (good) { ok++; sfx('coin'); } else sfx('error'); flash(body, good); setTimeout(next, 650); });
+      sub.textContent = `合計 ¥${t.toLocaleString()}。お客さんが ¥${bill.toLocaleString()} 出しました。電卓で計算して、おつりをわたそう`;
+      // 電卓：表示されている数字を「おつりをわたす」で答えにする
+      let cur = '0', acc = null, op = null, fresh = true;
+      const calc = (a, b, o) => o === '+' ? a + b : o === '-' ? a - b : o === '×' ? a * b : o === '÷' ? (b ? Math.floor(a / b) : 0) : b;
+      const keys = ['7', '8', '9', '÷', '4', '5', '6', '×', '1', '2', '3', '-', 'C', '0', '=', '+'];
+      body.innerHTML = `<div class="reg"><div class="reg-cust">${icon('wallet', 40)}<div class="bubble">¥${bill.toLocaleString()} でお願いします</div></div>
+        <div class="calc"><div class="calc-memo">合計 ¥${t.toLocaleString()}　／　あずかり ¥${bill.toLocaleString()}</div><div class="calc-disp" id="calcD">0</div>
+        <div class="calc-keys">${keys.map(k => `<button class="btn calc-k ${/[0-9]/.test(k) ? '' : 'op'}" data-k="${k}">${k}</button>`).join('')}</div>
+        <button class="btn primary big" id="calcPay" style="width:100%;margin-top:8px">${icon('yen', 18)} この金額をおつりでわたす</button></div></div>`;
+      const disp = body.querySelector('#calcD'), show = () => disp.textContent = Number(cur).toLocaleString();
+      body.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+        const k = b.dataset.k; sfx('click');
+        if (/[0-9]/.test(k)) { cur = fresh || cur === '0' ? k : (cur.length < 9 ? cur + k : cur); fresh = false; }
+        else if (k === 'C') { cur = '0'; acc = null; op = null; fresh = true; }
+        else if (k === '=') { if (op != null && acc != null) { cur = String(calc(acc, +cur, op)); acc = null; op = null; fresh = true; } }
+        else { if (op != null && acc != null && !fresh) cur = String(calc(acc, +cur, op)); acc = +cur; op = k; fresh = true; }
+        show();
+      });
+      body.querySelector('#calcPay').onclick = () => { if (op != null && acc != null && !fresh) cur = String(calc(acc, +cur, op)); const good = +cur === change; if (good) { ok++; sfx('coin'); } else sfx('error'); body.querySelector('.bubble').textContent = good ? 'ありがとう！' : `おつりは ¥${change.toLocaleString()} だよ`; flash(body, good); setTimeout(next, good ? 650 : 1300); };
     };
     draw();
   };

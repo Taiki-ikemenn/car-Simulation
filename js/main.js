@@ -8,6 +8,7 @@ import * as MY from './mystery.js';
 import * as GA from './gather.js';
 import * as PL from './places.js';
 import * as CI from './civic.js';
+import * as P3 from './play3d.js';
 import { registerPrint } from './furniture.js';
 import * as SI from './shopinterior.js';
 import * as CV from './conv.js';
@@ -168,7 +169,7 @@ function enterShop(f) {
     if (shopRoom.decorKey !== dk) {
       if (shopRoom.decor) shopRoom.g.remove(shopRoom.decor.g);
       shopRoom.decor = shopRoom.decorCache[dk] ||= SI.buildDecor(f.chain === 'famires' ? 'famires' : c.kind, f.chain, c.color);
-      shopRoom.g.add(shopRoom.decor.g); shopRoom.decorKey = dk;
+      shopRoom.g.add(shopRoom.decor.g); shopRoom.decorKey = dk; shopRoom.seats = shopRoom.decor.seats || [];
       shopRoom.boxes = shopRoom.base.concat(shopRoom.decor.boxes.map(([x0, z0, x1, z1]) => [SHOP_ROOM.x + x0, SHOP_ROOM.z + z0, SHOP_ROOM.x + x1, SHOP_ROOM.z + z1]));
       shopRoom.floorMat.color.set(shopRoom.decor.floor); shopRoom.wallMat.color.set(shopRoom.decor.wall);
     }
@@ -181,6 +182,7 @@ function enterShop(f) {
   });
 }
 function exitShop() {
+  P3.quit();
   const f = shopRoom.f; if (!f) return;
   AU.sfx('door');
   fade(() => { shopRoom.f = null; shopRoom.g.visible = false; P.x = f.doorX; P.z = f.doorZ; P.h = Math.atan2(f.doorX - f.x, f.doorZ - f.z); });
@@ -200,6 +202,7 @@ async function startGame(state) {
   if (player && player.parent) player.parent.remove(player);
   if (!S.starterClothes) { S.starterClothes = true; for (const [slot, style, col] of STARTER_CLOTHES) { const id = clothId(slot, style, col); if (id && !S.clothes.includes(id)) S.clothes.push(id); } setTimeout(() => UI.toast('服を15着もらいました（ウォッチの「コーデ」で着がえられます）', 'gold', 'shirt'), 2600); }
   player = buildPlayer(S.outfit); scene.add(player); attachHands(true);
+  P3.init({ scene, camera, get player() { return player; }, P, R: SHOP_ROOM, shopRoom, UI, input, consume, statUp: (o) => { for (const [k, v] of Object.entries(o)) S.stats[k] = Math.max(0, Math.min(100, (S.stats[k] ?? 0) + v)); }, emit: (e) => GM.emit(e), animate: animateChar });
   cam.fp = false; document.body.classList.remove('fp');
   P.x = S.pos.x; P.z = S.pos.z; P.h = S.pos.h;
   // 車
@@ -1188,6 +1191,7 @@ function nearbyFacility(x, z, r) {
 
 // ---------- 歩き ----------
 function updateWalk(dt) {
+  if (P3.update(dt)) { showPrompt(null); showPrompt2(null); return; }   // ボウリング・プール・ランニングマシン中
   const busy = ACT.act.mode;
   let mx = input.mx, my = input.my;
   if (busy) { mx = 0; my = 0; }
@@ -1281,7 +1285,19 @@ function walkPrompts() {
   doorRing.visible = false;
   if (shopRoom.f) {
     const f = shopRoom.f, R = SHOP_ROOM, c = CHAINS[f.chain];
-    if (Math.hypot(P.x - (R.x + 3), P.z - (R.z + 5.2)) < 2.4) p1 = ['レジで買い物・売り物', () => UI.openShop(f, 'buy')];
+    const lx = P.x - R.x, lz = P.z - R.z;
+    if (c.kind === 'station') {
+      const st = PL.stationOf(f);
+      if (lx < -4.6 && lz > -1.5 && lz < 3.5) p1 = ['券売機できっぷを買う', () => UI.openTicket(f)];
+      else if (lx > 4.6 && lz > -1.5 && lz < 3.5) p1 = ['路線図を見る・駅をさがす', () => UI.openRouteMap(f)];
+      else if (lz < -0.6 && lz > -3.6 && Math.abs(lx) < 4.2) p1 = GM.has('kippu') && S.ticket ? [`改札にきっぷを入れる（${PL.STATIONS[S.ticket.to].name}まで）`, () => { const r = PL.useGate(f); if (r === 'noticket') UI.toast('きっぷがありません。券売機で買ってね', '', 'ticket'); }] : ['改札（先に券売機できっぷを買ってね）', () => UI.openTicket(f)];
+      else if (P.z > R.z + 7.4) p1 = ['外に出る', () => exitShop()];
+      showPrompt(p1 && p1[0], p1 && p1[1]); showPrompt2(null); return;
+    }
+    if (c.kind === 'bowling' && P3.laneAt(lx, lz) >= 0) { const ln = P3.laneAt(lx, lz); p1 = [`ボウリングをする（${ln + 1}番レーン・${GM.yen(500)}）`, () => P3.startBowling(ln, 500)]; }
+    else if (c.kind === 'pool' && P3.nearPool(lx, lz)) p1 = [S.poolPaid === GM.dateOf().day ? 'プールで泳ぐ（今日は入りほうだい）' : `プールで泳ぐ（${GM.yen(CI.cardDisc(600))}・今日は何回でも）`, () => P3.startSwim(CI.cardDisc(600))];
+    else if (c.kind === 'pool' && P3.millAt(lx, lz) >= 0) { const k = P3.millAt(lx, lz); p1 = [S.gymPaid === GM.dateOf().day ? 'ランニングマシンで走る' : `ランニングマシンで走る（${GM.yen(CI.cardDisc(800))}・今日は何回でも）`, () => P3.startMill(k, CI.cardDisc(800))]; }
+    else if (Math.hypot(P.x - (R.x + 3), P.z - (R.z + 5.2)) < 2.4) p1 = ['レジで買い物・売り物', () => UI.openShop(f, 'buy')];
     else if (Math.hypot(P.x - (R.x + 5.2), P.z - (R.z - 8.2)) < 2) p1 = [c.job ? 'バイトする（従業員用ドア）' : '従業員用ドア', () => { if (c.job) UI.openShop(f, 'job'); else UI.toast('このお店は今バイトをぼしゅうしていません', '', 'briefcase'); }];
     else if (P.z > R.z + 7.4) p1 = ['外に出る', () => exitShop()];
     showPrompt(p1 && p1[0], p1 && p1[1]); showPrompt2(null); return;
@@ -1293,12 +1309,11 @@ function walkPrompts() {
   for (const v of vehicles.values()) { const d = Math.hypot(v.x - P.x, v.z - P.z); if (d < ncd) { ncd = d; nearCar = v; } }
   if (nearCar) p2 = nearCar.data.locked ? [`ロックを解除して乗る`, () => { nearCar.data.locked = false; AU.sfx('beep'); enterCar(nearCar); }] : [`${nearCar.def.n.replace(/（.*）/, '')} に乗る`, () => enterCar(nearCar)];
   // 駅の券売機と改札
-  { const sp = PL.walkPrompt(P.x, P.z, { ticket: (f) => UI.openTicket(f), noTicket: () => UI.toast('きっぷがありません。券売機で買ってね', '', 'ticket') }); if (sp) { showPrompt(sp[0], sp[1]); showPrompt2(p2 && p2[0], p2 && p2[1]); return; } }
   // 火事の現場
   if (fire.on && Math.hypot(fire.on.f.doorX - P.x, fire.on.f.doorZ - P.z) < 18) { showPrompt('消火を手伝う', () => UI.fireGame((ok) => endFire(ok))); showPrompt2(p2 && p2[0], p2 && p2[1]); return; }
   // 施設の入口
   const f = nearbyFacility(P.x, P.z, 4.5);
-  if (f && f.kind !== 'station') { p1 = [`${f.name} に入る`, () => { AU.sfx('door'); if (['gas', 'camp', 'field', 'house', 'hotel', 'airport', 'ferry', 'amusement', 'coinpark', 'evcharge'].includes(CHAINS[f.chain].kind) || f.chain === 'camp') UI.openShop(f); else enterShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
+  if (f) { p1 = [f.kind === 'station' ? `${f.name} に入る（きっぷ・改札）` : `${f.name} に入る`, () => { AU.sfx('door'); if (['gas', 'camp', 'field', 'house', 'hotel', 'airport', 'ferry', 'amusement', 'coinpark', 'evcharge'].includes(CHAINS[f.chain].kind) || f.chain === 'camp') UI.openShop(f); else enterShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
   // 家
   for (const hid of HOUSES.map(h => h.id)) {
     const lot = G.HOUSE_LOTS[hid]; if (!lot) continue;
@@ -1859,6 +1874,14 @@ const api = {
   visitFriend: (p) => visitFriend(p), warpTo,
   parkedCall: (uid) => { const p = S.parked && S.parked[uid]; if (!p) return; const fee = CI.parkFee(p); if (S.money < fee) { UI.toast('お金が足りません', 'bad', 'warn'); return false; } delete S.parked[uid]; GM.addMoney(-fee, 'コインパーキング'); callCar(uid); UI.toast(`パーキングから車をよびました（${GM.yen(fee)}）`, 'good', 'parking'); return true; },
   startLesson: (f) => startLesson(f),
+  // 食堂・カフェ：席にすわって食べる（空いている近くの席）
+  eatIn: (id) => {
+    if (!shopRoom.f || !shopRoom.seats || !shopRoom.seats.length) return false;
+    const R = SHOP_ROOM, seats = shopRoom.seats.slice().sort((a, b) => Math.hypot(R.x + a[0] - P.x, R.z + a[1] - P.z) - Math.hypot(R.x + b[0] - P.x, R.z + b[1] - P.z));
+    const seat = seats[Math.floor(Math.random() * Math.min(3, seats.length))], it = ITEMS[id];
+    UI.closeAll();
+    return P3.startEat(it.n, seat, () => { GM.eat(id); AU.sfx('eat'); UI.toast(`${it.n} ごちそうさまでした！`, 'good', 'food'); });
+  },
   parkNear: (f) => { let v = null, bd = 45; for (const o of vehicles.values()) { if (o.def.type === 'bicycle' || (S.parked && S.parked[o.uid])) continue; const d = Math.hypot(o.x - f.doorX, o.z - f.doorZ); if (d < bd) { bd = d; v = o; } } if (!v) { UI.toast('近く（45m以内）にあずけられる車がありません', 'bad', 'parking'); return false; } parkCar(v, f); return true; },
   fireInfo: () => fire.on && { name: fire.on.f.name, x: fire.on.f.doorX, z: fire.on.f.doorZ, dist: Math.round(Math.hypot(fire.on.f.doorX - P.x, fire.on.f.doorZ - P.z)) },
   startFire: (force) => startFire(force),
@@ -1880,7 +1903,7 @@ const api = {
   },
   setNav: (x, z, label) => setNav(x, z, label),
   navDisp: () => navDisp(),
-  teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); P.x = x; P.z = z; hideAllNPC(); },
+  teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); if (shopRoom.f) { P3.quit(); shopRoom.f = null; shopRoom.g.visible = false; } P.x = x; P.z = z; hideAllNPC(); },
   rebuildWorld: () => W.rebuildAll(),
   summonCar: startSummon, resetCar, flashCar, reload: reloadGame, checkUpdate,
   sendMsg: (t) => { myMsg = t; myMsgT = Date.now(); SV.room.lastW = 0; },

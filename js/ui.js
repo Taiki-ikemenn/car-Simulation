@@ -23,7 +23,7 @@ import * as CV from './conv.js';
 import * as CI from './civic.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.18.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.19.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -255,7 +255,7 @@ const APPS = [
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
   ['goals', '目標', 'target', '#e8a020'], ['town', 'まちの人', 'users', '#e84a8a'], ['pet', 'ペット', 'paw', '#d89050'], ['paper', '新聞', 'news', '#7a7064'], ['music', '音楽', 'music', '#e8476a'], ['minigame', 'おこづかいゲーム', 'gamepad', '#7a5ad8'], ['points', 'あるいてポイント', 'walk', '#2fbf7a'], ['calc', '電卓', 'grid', '#5a6a7a'], ['timer', 'タイマー', 'hourglass', '#d8a020'], ['flash', 'ライト', 'bulb', '#e8c020'],
   ['warp', 'ワープ', 'sparkle', '#7a4ad8'], ['notice', 'おしらせ', 'bell', '#d8802a'], ['guide', 'はじめてガイド', 'check', '#2fa85a'], ['minna', 'なぞとみんな', 'search', '#5a4ad8'], ['bank', '銀行', 'bank', '#2a7a5a'], ['fuku', 'ふくびき', 'ticket', '#e8a020'], ['hobby', 'しゅみ', 'palette', '#d84a8a'], ['myshop', 'マイショップ', 'store', '#e8402a'],
-  ['escape', '脱出', 'door', '#e8402a'], ['radar', 'お店レーダー', 'search', '#2a8ad8', 'radar'], ['stopwatch', 'ストップウォッチ', 'hourglass', '#e8a020', 'stopwatch'], ['steps', '歩数計', 'walk', '#2fbf7a', 'steps'], ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
+  ['escape', '脱出', 'door', '#e8402a'], ['rail', '路線図', 'route', '#2a8a4a'], ['radar', 'お店レーダー', 'search', '#2a8ad8', 'radar'], ['stopwatch', 'ストップウォッチ', 'hourglass', '#e8a020', 'stopwatch'], ['steps', '歩数計', 'walk', '#2fbf7a', 'steps'], ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
   ['title', 'タイトルへ', 'title', '#c84a4a'],
 ];
 let watchTimer = null;
@@ -285,7 +285,7 @@ const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
   settings: openSettings, nav: openNav, car: openCarApp, online: openOnline,
-  warp: openWarp, escape: openEscape, radar: openRadar, stopwatch: openStopwatch, steps: openSteps, notice: openNotice, guide: openGuide, savemenu: openSaveMenu, minna: () => openMinna(), ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
+  warp: openWarp, escape: openEscape, rail: () => openRouteMap(null), radar: openRadar, stopwatch: openStopwatch, steps: openSteps, notice: openNotice, guide: openGuide, savemenu: openSaveMenu, minna: () => openMinna(), ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
   goals: () => openGoals(), town: () => openTown(), pet: openPet, paper: openPaper, music: openMusic, minigame: openMiniGames, points: openPoints, calc: openCalc, timer: openTimer, flash: openFlashlight,
 };
 
@@ -346,12 +346,15 @@ const SHOP_TABS = {
     b.innerHTML = (ws ? `<div class="note" style="margin-bottom:10px;border-color:#ff6a5a">${icon('tag', 16)} 今週はセール！ 全部 ${Math.round((1 - ws.off) * 100)}%オフ</div>` : '') + (sale.length ? `<div class="note" style="margin-bottom:10px">${icon('tag', 16)} ${sale.map(e => e.n).join('・')} 開催中！</div>` : '') +
       `<div class="grid">${items.map(id => { const it = ITEMS[id]; const own = it.cat === 'clothes' ? (S.clothes.includes(id) ? '持っている' : '') : (S.inv[id] ? `${S.inv[id]}こ持っている` : '');
         const sw = it.cat === 'clothes' ? `background:#${it.col.toString(16).padStart(6, '0')};color:${it.col > 0xaaaaaa ? '#222' : '#fff'}` : '';
-        return itemCard({ name: it.n, ic: it.ic, icStyle: sw, price: yen(GM.priceOf(f.chain, id)), desc: effectText(it), own, acts: `<button class="btn small primary" data-b="${id}" data-n="1">買う</button>${['food', 'ingredient', 'seed', 'tool'].includes(it.cat) && it.cat !== 'clothes' && !['hoe', 'can', 'bugnet', 'rake', 'shovel', 'lure', 'cooler', 'lantern', 'game_console', 'earphones', 'camera_lens', 'sleepingbag', 'bugcage', 'bucket', 'fish_book', 'bug_book'].includes(id) ? `<button class="btn small" data-b="${id}" data-n="5">5こ</button>` : ''}` }); }).join('')}</div>`;
+        return itemCard({ name: it.n, ic: it.ic, icStyle: sw, price: yen(GM.priceOf(f.chain, id)), desc: effectText(it), own, acts: `<button class="btn small primary" data-b="${id}" data-n="1">${it.cat === 'food' && ['diner', 'cafe', 'burger'].includes(c.kind) ? '注文して店で食べる' : '買う'}</button>${['food', 'ingredient', 'seed', 'tool'].includes(it.cat) && it.cat !== 'clothes' && !['hoe', 'can', 'bugnet', 'rake', 'shovel', 'lure', 'cooler', 'lantern', 'game_console', 'earphones', 'camera_lens', 'sleepingbag', 'bugcage', 'bucket', 'fish_book', 'bug_book'].includes(id) ? `<button class="btn small" data-b="${id}" data-n="5">5こ</button>` : ''}` }); }).join('')}</div>`;
     bind(b, '[data-b]', (el) => {
       const id = el.dataset.b, n = +el.dataset.n, it = ITEMS[id];
       if (['hoe', 'can', 'bugnet', 'rake', 'shovel', 'lure', 'cooler', 'lantern', 'game_console', 'earphones', 'camera_lens', 'sleepingbag', 'bugcage', 'fish_book', 'bug_book'].includes(id) && GM.has(id)) { toast('もう持っています', '', 'info'); return; }
       if (it.cat === 'clothes' && S.clothes.includes(id)) { toast('もう持っています', '', 'info'); return; }
       const r = GM.buy(f.chain, id, n); toast(r.msg, r.ok ? 'good' : 'bad', r.ok ? 'bag' : 'warn'); AU.sfx(r.ok ? 'buy' : 'error');
+      const eatIn = ['diner', 'cafe', 'burger'].includes(c.kind), takeHome = ['conv', 'super'].includes(c.kind) || c.kind === 'farmstand' || c.kind === 'fishmarket';
+      if (r.ok && it.cat === 'food' && eatIn && n === 1) { if (api.eatIn(id)) return; }
+      if (r.ok && it.cat === 'food' && takeHome) { toast(`${it.n} をレジ袋に入れました。家に持って帰って食べよう`, 'good', 'bag'); re(); return; }
       if (r.ok && it.cat === 'food' && n === 1 && !['coffee_s'].includes(id)) setTimeout(() => dialog('レジ', `${it.n} を今すぐ食べますか？`, [['食べる', () => { GM.eat(id); AU.sfx('eat'); toast(`${it.n} を食べました`, 'good', 'food'); }], ['あとで', null]]), 150);
       re();
     });
@@ -433,6 +436,8 @@ const SHOP_TABS = {
   tax(b, f, c, re) {
     const m = GM.monthlyBills();
     b.innerHTML = `<div class="note">この街の税金と光熱費はとても安く設定されています。毎月1日に家のポストへ請求書がとどくので、10日以内にポストから払ってね（すぎると延滞金10%つきで自動引き落とし）。</div>
+      <div class="li">${icon('yen', 24)}<div class="grow"><b>所得税</b><small>1か月にかせいだお金（バイト・売ったお金・ごほうびなど）から ${yen(GM.INCOME_DED)} を引いて、5万円までは5%・20万円までは10%・それより上は20%</small></div></div>
+      <div class="li"><div class="grow">今月の収入<small>あとでかかる所得税 ${yen(GM.incomeTaxOf(m.income))}</small></div><b>${yen(m.income)}</b></div>
       <div class="sec">${icon('receipt', 16)} 今月の見こみ（${GM.dateOf().mo}月）</div>
       <div class="list">${m.lines.map(([n, v]) => `<div class="li"><div class="grow">${n}</div><b>${yen(v)}</b></div>`).join('') || '<div class="note">今のところ0円です</div>'}<div class="li"><div class="grow"><b>合計</b><small>使った電気 ${m.kwh.toFixed(1)}kWh</small></div><b style="color:var(--acc2)">${yen(m.total)}</b></div></div>
       <div class="sec">${icon('house', 16)} 住所（帰る家）</div>
@@ -1832,9 +1837,20 @@ Object.assign(SHOP_TABS, {
   },
 });
 // ---------- 駅：券売機 ----------
-export function openTicket(f) {
+// 2つの駅のあいだの近いほうの向きと駅の数
+function stationHop(from, to) { const N = PL.STATIONS.length, fw = ((to - from) % N + N) % N; return fw <= N - fw ? { n: fw, dir: 1 } : { n: N - fw, dir: -1 }; }
+// 駅名でさがす（ひらがな・カタカナどちらでも）
+const kanaNorm = (s) => (s || '').replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/駅$/, '').toLowerCase();
+function searchStations(q, limit = 12) { const k = kanaNorm(q.trim()); if (!k) return []; return PL.STATIONS.filter(s => kanaNorm(s.name).includes(k) || kanaNorm(s.isl).includes(k)).slice(0, limit); }
+function stationSearchHtml(id) { return `<div class="set-row" style="margin:6px 0"><input id="${id}" type="search" placeholder="駅名でさがす（例：さくら・みなと・丘の上）" style="width:100%"></div><div class="list" id="${id}Res"></div>`; }
+function bindStationSearch(id, from, onPick) {
+  const inp = $(id), res = $(id + 'Res'); if (!inp) return;
+  inp.oninput = () => { const r = searchStations(inp.value); res.innerHTML = r.length ? r.map(s => { const h = stationHop(from, s.idx); return `<button class="li" data-ss="${s.idx}" ${s.idx === from ? 'disabled' : ''}>${icon('ticket', 22)}<div class="grow"><b>${esc(s.name)}</b><small>${esc(s.isl)}・${s.idx === from ? 'いまいる駅' : `${h.dir > 0 ? '下り' : '上り'}で ${h.n}駅・${yen(PL.FARE * h.n)}`}</small></div></button>`; }).join('') : (inp.value.trim() ? '<div class="note">見つかりませんでした</div>' : ''); bind(res, '[data-ss]', (el) => onPick(+el.dataset.ss)); };
+}
+export function openTicket(f, preTo) {
   const st = PL.stationOf(f); if (!st) return;
   const N = PL.STATIONS.length, sel = { n: 1, dir: 1 };
+  if (preTo != null && preTo !== st.idx) Object.assign(sel, stationHop(st.idx, preTo));
   openPanel({ title: `${st.name}　券売機`, icon: 'ticket', color: '#2a6a3a', render(b, t, re) {
     const to = PL.destOf(st.idx, sel.n, sel.dir), price = PL.FARE * sel.n;
     const list = []; for (let k = 1; k <= 8; k++) { const d = PL.destOf(st.idx, k, sel.dir); list.push(`<button class="li tkRow ${k === sel.n ? 'on' : ''}" data-k="${k}"><b class="rk">${k}</b><div class="grow"><b>${esc(d.name)}</b><small>${esc(d.isl)}</small></div><b>${yen(PL.FARE * k)}</b></button>`); }
@@ -1842,6 +1858,8 @@ export function openTicket(f) {
       <div class="tkRow2"><button class="btn ${sel.dir > 0 ? 'primary' : ''}" data-dir="1">下り</button><button class="btn ${sel.dir < 0 ? 'primary' : ''}" data-dir="-1">上り</button></div>
       <div class="tkRow2"><button class="btn big" data-n="-10">-10</button><button class="btn big" data-n="-1">-1</button><input id="tkN" type="number" min="1" max="${N - 1}" value="${sel.n}"><span>駅</span><button class="btn big" data-n="1">+1</button><button class="btn big" data-n="10">+10</button></div>
       <button class="btn big primary" id="tkBuy" style="width:100%">${icon('ticket', 18)} きっぷを買う（${yen(price)}）</button></div>
+      <div class="sec">${icon('search', 16)} 駅をさがす</div>${stationSearchHtml('tkQ')}
+      <div class="acts" style="margin:6px 0"><button class="btn" id="tkMap">${icon('route', 18)} 路線図を見る</button></div>
       <div class="sec">${icon('route', 16)} ${sel.dir > 0 ? '下り' : '上り'}の駅（タップでえらべます）</div><div class="list">${list.join('')}</div>
       <div class="note">${icon('info', 16)} 1駅 ${yen(PL.FARE)}。きっぷを買ったら、改札にきっぷを入れると、その駅まで行けます</div>`;
     const setN = (n) => { sel.n = Math.max(1, Math.min(N - 1, Math.floor(n) || 1)); re(); };
@@ -1849,6 +1867,8 @@ export function openTicket(f) {
     bind(b, '[data-k]', (el) => setN(+el.dataset.k));
     bind(b, '[data-dir]', (el) => { sel.dir = +el.dataset.dir; re(); });
     $('tkN').onchange = () => setN(+$('tkN').value);
+    bindStationSearch('tkQ', st.idx, (to) => { Object.assign(sel, stationHop(st.idx, to)); re(); });
+    $('tkMap').onclick = () => openRouteMap(f);
     $('tkBuy').onclick = () => { const d = PL.buyTicket(st.idx, sel.n, sel.dir); if (!d) return toast('お金が足りません', 'bad', 'warn'); closeAll(); toast(`${d.name}までのきっぷを買いました。改札に入れてね`, 'good', 'ticket'); };
   } });
 }
@@ -2228,5 +2248,55 @@ function openSteps() {
     b.innerHTML = `<div class="poi-card"><small>今日の歩数</small><b>${steps.toLocaleString()} 歩</b><small>${(tw / 1000).toFixed(2)}km・${Math.round(steps * 0.04)}kcal</small></div>
       <div class="mis-bar" style="margin:12px 0"><i style="width:${Math.min(100, steps / 80)}%"></i></div><div class="note">${icon('target', 16)} 目標 8,000歩　${steps >= 8000 ? 'たっせい！すごい！' : `あと ${(8000 - steps).toLocaleString()}歩`}</div>
       <div class="grid2" style="margin-top:10px"><div class="stat">${icon('walk', 22)}<b>${all.toLocaleString()}</b><small>これまでの歩数</small></div><div class="stat">${icon('flame', 22)}<b>${Math.round(all * 0.04).toLocaleString()}</b><small>これまでのkcal</small></div></div>`;
+  } });
+}
+
+// ---------- 路線図（まちライフ鉄道） ----------
+export function openRouteMap(f) {
+  const ST = PL.STATIONS, N = ST.length;
+  const near = () => { const px = api.P.x, pz = api.P.z; let best = 0, bd = 1e12; for (const s of ST) { const d = (G.L(s.bi) + 50 - px) ** 2 + (G.L(s.bj) + 50 - pz) ** 2; if (d < bd) { bd = d; best = s.idx; } } return best; };
+  const here = f ? PL.stationOf(f).idx : near();
+  const pos = (s) => [G.L(s.bi) + 50, G.L(s.bj) + 50];
+  const view = { cx: pos(ST[here])[0], cz: pos(ST[here])[1], sc: 0.03, sel: null };
+  openPanel({ title: 'まちライフ鉄道　路線図', icon: 'route', color: '#2a8a4a', tabs: [['map', '路線図', 'map'], ['list', '駅の一覧', 'list'], ['find', '駅をさがす', 'search']], render(b, t, re) {
+    const info = () => { const s = view.sel != null ? ST[view.sel] : null; if (!s) return `<div class="note">${icon('info', 16)} 駅の点をタップするとえらべます。ドラッグで動かす・＋−で大きさ　（全${N}駅・ぐるっと1周する環状線）</div>`;
+      const h = stationHop(here, s.idx); return `<div class="li" style="border:2px solid #2a8a4a">${icon('ticket', 26)}<div class="grow"><b>${esc(s.name)}</b><small>${esc(s.isl)}・${s.idx === here ? (f ? 'いまいる駅' : 'いちばん近い駅') : `${h.dir > 0 ? '下り' : '上り'}で ${h.n}駅・${yen(PL.FARE * h.n)}`}</small></div>${f && s.idx !== here ? `<button class="btn primary" id="rmBuy">きっぷ</button>` : ''}<button class="btn" id="rmNav">ナビ</button></div>`; };
+    const pick = (idx) => { view.sel = idx; const e = $('rmInfo'); if (e) { e.innerHTML = info(); bindInfo(); } };
+    const bindInfo = () => { if ($('rmBuy')) $('rmBuy').onclick = () => { closePanel(); openTicket(f, view.sel); }; if ($('rmNav')) $('rmNav').onclick = () => { const df = G.facilityAt(ST[view.sel].bi, ST[view.sel].bj); if (df) navTo(df, `${ST[view.sel].name} へナビをセットしました`); }; };
+    if (t === 'find') { b.innerHTML = `<div id="rmInfo">${info()}</div>${stationSearchHtml('rmQ')}`; bindInfo(); bindStationSearch('rmQ', here, (idx) => pick(idx)); setTimeout(() => $('rmQ') && $('rmQ').focus(), 50); return; }
+    if (t === 'list') {
+      const rows = []; for (let k = -15; k <= 15; k++) { const s = ST[((here + k) % N + N) % N]; rows.push(`<button class="rmRow ${k === 0 ? 'here' : ''}" data-ri="${s.idx}"><span class="rmDot"></span><b>${esc(s.name)}</b><small>${k === 0 ? (f ? 'いまここ' : 'いちばん近い駅') : `${k > 0 ? '下り' : '上り'} ${Math.abs(k)}駅・${yen(PL.FARE * Math.abs(k))}`}</small></button>`); }
+      b.innerHTML = `<div id="rmInfo">${info()}</div><div class="rmStrip">${rows.join('')}</div>`; bindInfo(); bind(b, '[data-ri]', (el) => pick(+el.dataset.ri));
+      setTimeout(() => { const h = b.querySelector('.rmRow.here'); h && h.scrollIntoView({ block: 'center' }); }, 30); return;
+    }
+    b.innerHTML = `<div id="rmInfo">${info()}</div><div style="position:relative"><canvas id="rmCv" style="width:100%;height:56vh;border-radius:14px;background:#eef4ee;touch-action:none"></canvas>
+      <div style="position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:6px"><button class="btn" id="rmIn">＋</button><button class="btn" id="rmOut">−</button><button class="btn" id="rmHere">${icon('target', 16)}</button></div></div>`;
+    bindInfo();
+    const cv = $('rmCv'), g = cv.getContext('2d');
+    const draw = () => {
+      const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio), W = r.width, H = r.height; if (!W) return;
+      cv.width = W * dpr; cv.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const sx = (x) => W / 2 + (x - view.cx) * view.sc, sz = (z) => H / 2 + (z - view.cz) * view.sc;
+      g.fillStyle = '#e6efe4'; g.fillRect(0, 0, W, H);
+      // 島の目安（駅のまわりをうすく）
+      g.fillStyle = '#d4e4d0'; for (const s of ST) { const [x, z] = pos(s); g.beginPath(); g.arc(sx(x), sz(z), 600 * view.sc, 0, 7); g.fill(); }
+      // 線路（となりの駅どうし。島をまたぐところは点線）
+      g.lineCap = 'round';
+      for (let i = 0; i < N; i++) { const a = ST[i], c = ST[(i + 1) % N], [x1, z1] = pos(a), [x2, z2] = pos(c); const far = a.isl !== c.isl; g.strokeStyle = far ? 'rgba(42,138,74,0.35)' : '#2a8a4a'; g.lineWidth = far ? 2 : 4; g.setLineDash(far ? [6, 6] : []); g.beginPath(); g.moveTo(sx(x1), sz(z1)); g.lineTo(sx(x2), sz(z2)); g.stroke(); }
+      g.setLineDash([]);
+      const showNames = view.sc > 0.06;
+      for (const s of ST) { const [x, z] = pos(s), X = sx(x), Z = sz(z); if (X < -20 || Z < -20 || X > W + 20 || Z > H + 20) continue; const big = s.idx === here || s.idx === view.sel;
+        g.fillStyle = s.idx === here ? '#e8402a' : s.idx === view.sel ? '#ff9f2d' : '#fff'; g.strokeStyle = '#2a8a4a'; g.lineWidth = 2; g.beginPath(); g.arc(X, Z, big ? 7 : 4, 0, 7); g.fill(); g.stroke();
+        if (showNames || big) { g.font = `bold ${big ? 13 : 11}px sans-serif`; g.fillStyle = '#1a3a22'; g.fillText(s.name.replace(/駅$/, ''), X + 8, Z + 4); } }
+    };
+    requestAnimationFrame(draw);
+    let drag = null;
+    cv.onpointerdown = (e) => { drag = { x: e.clientX, y: e.clientY, cx: view.cx, cz: view.cz, moved: false }; cv.setPointerCapture(e.pointerId); };
+    cv.onpointermove = (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 6) drag.moved = true; view.cx = drag.cx - dx / view.sc; view.cz = drag.cz - dy / view.sc; draw(); };
+    cv.onpointerup = (e) => { const d = drag; drag = null; if (!d || d.moved) return; const r = cv.getBoundingClientRect(), x = view.cx + (e.clientX - r.left - r.width / 2) / view.sc, z = view.cz + (e.clientY - r.top - r.height / 2) / view.sc; let best = null, bd = (24 / view.sc) ** 2; for (const s of ST) { const [sx2, sz2] = pos(s), dd = (sx2 - x) ** 2 + (sz2 - z) ** 2; if (dd < bd) { bd = dd; best = s.idx; } } if (best != null) { pick(best); draw(); AU.sfx('click'); } };
+    cv.onwheel = (e) => { e.preventDefault(); view.sc = Math.max(0.006, Math.min(0.5, view.sc * (e.deltaY < 0 ? 1.2 : 0.83))); draw(); };
+    $('rmIn').onclick = () => { view.sc = Math.min(0.5, view.sc * 1.6); draw(); };
+    $('rmOut').onclick = () => { view.sc = Math.max(0.006, view.sc / 1.6); draw(); };
+    $('rmHere').onclick = () => { [view.cx, view.cz] = pos(ST[here]); view.sc = 0.08; draw(); };
   } });
 }
