@@ -21,7 +21,7 @@ import * as GA from './gather.js';
 import * as PL from './places.js';
 import * as CV from './conv.js';
 
-export const APP_VERSION = '3.17.1';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.17.2';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -253,7 +253,7 @@ const APPS = [
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
   ['goals', '目標', 'target', '#e8a020'], ['town', 'まちの人', 'users', '#e84a8a'], ['pet', 'ペット', 'paw', '#d89050'], ['paper', '新聞', 'news', '#7a7064'], ['music', '音楽', 'music', '#e8476a'], ['minigame', 'おこづかいゲーム', 'gamepad', '#7a5ad8'], ['points', 'あるいてポイント', 'walk', '#2fbf7a'], ['calc', '電卓', 'grid', '#5a6a7a'], ['timer', 'タイマー', 'hourglass', '#d8a020'], ['flash', 'ライト', 'bulb', '#e8c020'],
   ['warp', 'ワープ', 'sparkle', '#7a4ad8'], ['notice', 'おしらせ', 'bell', '#d8802a'], ['guide', 'はじめてガイド', 'check', '#2fa85a'], ['minna', 'なぞとみんな', 'search', '#5a4ad8'], ['bank', '銀行', 'bank', '#2a7a5a'], ['fuku', 'ふくびき', 'ticket', '#e8a020'], ['hobby', 'しゅみ', 'palette', '#d84a8a'], ['myshop', 'マイショップ', 'store', '#e8402a'],
-  ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
+  ['escape', '脱出', 'door', '#e8402a'], ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
   ['title', 'タイトルへ', 'title', '#c84a4a'],
 ];
 let watchTimer = null;
@@ -282,7 +282,7 @@ const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
   settings: openSettings, nav: openNav, car: openCarApp, online: openOnline,
-  warp: openWarp, notice: openNotice, guide: openGuide, savemenu: openSaveMenu, minna: () => openMinna(), ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
+  warp: openWarp, escape: openEscape, notice: openNotice, guide: openGuide, savemenu: openSaveMenu, minna: () => openMinna(), ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
   goals: () => openGoals(), town: () => openTown(), pet: openPet, paper: openPaper, music: openMusic, minigame: openMiniGames, points: openPoints, calc: openCalc, timer: openTimer, flash: openFlashlight,
 };
 
@@ -1650,6 +1650,37 @@ export function renderShortcuts() {
   bar.querySelectorAll('[data-sk]').forEach(el => el.onclick = () => { AU.sfx('click'); const k = el.dataset.sk; if (k === 'map') openMap(); else openApp(k); });
 }
 export function showAlarm(a) { dialog('アラーム', `${String(a.h).padStart(2, '0')}:${String(a.m).padStart(2, '0')} になりました${a.n ? `\n「${a.n}」` : ''}`, [['とめる', null]]); }
+// ---------- 脱出：中にいたら外へ。外なら半径500m（直径1km）の好きな場所へ ----------
+function openEscape() {
+  const where = api.escapeInside();
+  if (where) { closeAll(); toast(`${where}から脱出しました`, 'good', 'door'); AU.sfx('door'); return; }
+  const R = 500, px = api.curVeh ? api.curVeh.x : api.P.x, pz = api.curVeh ? api.curVeh.z : api.P.z, st = { sel: null };
+  openPanel({ title: '脱出', icon: 'door', color: '#e8402a', render(b) {
+    b.innerHTML = `<div class="note">${icon('info', 16)} 地図をタップして、行きたい場所をえらんでね（いまいる場所から 500m 以内・直径1km）。お店や家の中で使うと、すぐ外に出られます。</div>
+      <div id="escWrap" style="position:relative;width:100%;aspect-ratio:1/1;max-height:62vh;margin:8px auto;border-radius:14px;overflow:hidden"><canvas id="escCv" style="width:100%;height:100%;touch-action:none"></canvas></div>
+      <div style="display:flex;gap:8px;align-items:center"><div class="grow" id="escInfo" style="flex:1">場所をえらんでください</div><button class="btn primary big" id="escGo" disabled>${icon('door', 20)} ここへ行く</button></div>`;
+    const cv = $('escCv'), wrap = $('escWrap'), ctx = cv.getContext('2d');
+    let W0 = 0, scale = 1;
+    const draw = () => {
+      const r = wrap.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio); W0 = Math.min(r.width, r.height);
+      cv.width = r.width * dpr; cv.height = r.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      scale = W0 / (R * 2 * 1.08);
+      const RR = Math.hypot(r.width, r.height) / 2 / scale, facs = G.facilitiesIn(G.blockOf(px - RR), G.blockOf(pz - RR), G.blockOf(px + RR), G.blockOf(pz + RR));
+      const marks = [[px, pz, '#ff9f2d', 'circle', 9, 'いまここ']]; if (st.sel) marks.push([st.sel[0], st.sel[1], '#ff3a6a', 'pin', 12, '脱出先']);
+      drawMap(ctx, px, pz, scale, r.width, r.height, 0, { facilities: facs, marks, labels: true });
+      // 500m の円の外を暗く
+      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.rect(0, 0, r.width, r.height); ctx.arc(r.width / 2, r.height / 2, R * scale, 0, Math.PI * 2, true); ctx.fill('evenodd');
+      ctx.strokeStyle = '#ff9f2d'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(r.width / 2, r.height / 2, R * scale, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    };
+    requestAnimationFrame(draw);
+    cv.onpointerdown = (e) => {
+      const r = cv.getBoundingClientRect(), x = px + (e.clientX - r.left - r.width / 2) / scale, z = pz + (e.clientY - r.top - r.height / 2) / scale, d = Math.hypot(x - px, z - pz);
+      if (d > R) { toast('500m より遠くには行けません', 'bad', 'warn'); return; }
+      st.sel = [x, z]; $('escInfo').innerHTML = `<b>${esc(G.areaName(x, z))}</b><br><small>ここから ${Math.round(d)}m</small>`; $('escGo').disabled = false; draw(); AU.sfx('click');
+    };
+    $('escGo').onclick = () => { if (!st.sel) return; if (api.escapeTo(st.sel[0], st.sel[1])) closeAll(); };
+  } });
+}
 function openWarp() {
   const fee = GA.warpFee(CV.WARP_FEE);
   openPanel({ title: 'ワープ', icon: 'sparkle', color: '#7a4ad8', tabs: [['home', '家・のりば', 'house'], ['pin', 'ピン', 'pin'], ['recent', '最近', 'clock'], ['spot', '名所', 'flag']], render(b, t, re) {

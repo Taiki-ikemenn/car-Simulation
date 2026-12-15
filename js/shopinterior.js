@@ -179,7 +179,7 @@ export function buildDecor(kind, chain, color) {
     case 'bowling': {
       floor = 0x2a3a5a;
       for (let k = 0; k < 4; k++) { const x = -5.6 + k * 2.2; box(1.6, 0.05, 12, 0xd8b080, x, 0.01, -2.5); for (let p = 0; p < 10; p++) { const r = Math.floor((Math.sqrt(8 * p + 1) - 1) / 2), c = p - r * (r + 1) / 2; cyl(0.06, 0.38, 0xffffff, x + (c - r / 2) * 0.22, 0.05, -8 - r * 0.2); } boxes.push([x - 0.8, -8.7, x + 0.8, 3.4]); }
-      for (let k = 0; k < 4; k++) { box(0.5, 0.6, 1.0, 0x5a5a60, -4.5 + k * 2.2, 0, 4.4, true); for (let q = 0; q < 3; q++) sph(0.13, PAL[k + q], -4.5 + k * 2.2, 0.72, 4.1 + q * 0.3); }
+      for (let k = 0; k < 3; k++) { const bx = -4.5 + k * 2.2; box(0.5, 0.6, 1.0, 0x5a5a60, bx, 0, 2.6, true); for (let q = 0; q < 3; q++) sph(0.13, PAL[k + q], bx, 0.72, 2.3 + q * 0.3); }   // ボールの置き場はレーンの間（入口をふさがない）
       bench(-3, 6.5, 6, 0xd84a3a);
       break;
     }

@@ -173,6 +173,8 @@ function enterShop(f) {
     shopRoom.signMat.map = W.getSignTex(f.chain); shopRoom.signMat.needsUpdate = true;
     shopRoom.g.visible = true;
     P.x = SHOP_ROOM.x; P.z = SHOP_ROOM.z + 4.5; P.h = Math.PI; cam.yaw = 0;
+    // 入った場所が家具の中なら、近くのあいている場所へ（閉じこめられないように）
+    if (shopRoom.hit(P.x, P.z)) { outer: for (let r = 0.5; r < 6; r += 0.5) for (let a = 0; a < 16; a++) { const x = SHOP_ROOM.x + Math.sin(a / 16 * Math.PI * 2) * r, z = SHOP_ROOM.z + 4.5 + Math.cos(a / 16 * Math.PI * 2) * r; if (!shopRoom.hit(x, z) && Math.abs(x - SHOP_ROOM.x) < 6.4 && z < SHOP_ROOM.z + 8.6) { P.x = x; P.z = z; break outer; } } }
     UI.toast(`${f.name}へようこそ！レジで買い物、奥の従業員用ドアでバイトができます`, '', c.ic || 'store');
   });
 }
@@ -1778,6 +1780,22 @@ const api = {
   useDevice, saveDevices, applyState,
   setPaused: (p) => { paused = p; },
   visitFriend: (p) => visitFriend(p), warpTo,
+  // 脱出アプリ：何かの中にいたら外に出る。出たら場所の名前を返す
+  escapeInside: () => {
+    if (shopRoom.f) { const n = shopRoom.f.name; exitShop(); return n || 'お店'; }
+    if (sub === 'ride') { endRide(); return 'のりもの'; }
+    if (interior.active) { exitHome(); return '家'; }
+    if (MY.inScene()) { MY.leave(); return 'かくしスポット'; }
+    return null;
+  },
+  escapeTo: (x, z) => {
+    // 水の上や町の外ならいちばん近い陸へ。道路があればそこへ
+    let best = null;
+    for (let r = 0; r <= 80 && !best; r += 4) for (let a = 0; a < Math.max(1, r) && !best; a += 2) { const t = a / Math.max(1, r) * Math.PI * 2, qx = x + Math.cos(t) * r, qz = z + Math.sin(t) * r; if (G.inBounds(qx, qz) && !G.blockedWater(qx, qz) && G.roadAt(qx, qz)) best = [qx, qz]; }
+    if (!best && G.inBounds(x, z) && !G.blockedWater(x, z)) best = [x, z];
+    if (!best) { UI.toast('そこには行けません（海や川の上です）', 'bad', 'warn'); return false; }
+    warpTo(best[0], best[1], '脱出先', 0); return true;
+  },
   setNav: (x, z, label) => setNav(x, z, label),
   navDisp: () => navDisp(),
   teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); P.x = x; P.z = z; hideAllNPC(); },
@@ -1788,6 +1806,6 @@ const api = {
   setCarWindow: (uid, open) => { const v = vehicles.get(uid); if (v && v.model.userData.glassMat) { v.model.userData.glassMat.opacity = open ? 0.12 : 0.92; } },
   setPedMood,
 };
-window.__game = { api, GM, G, W, UI, get S() { return S; }, P, cam, camera, scene, renderer, THREE };
+window.__game = { api, GM, G, W, UI, get S() { return S; }, P, cam, camera, scene, renderer, THREE, shopRoom, SHOP_ROOM };
 initEditButtons(); initSecCamUI();
 boot().catch(e => { console.error(e); document.getElementById('loadText').textContent = 'エラーが発生しました：' + e.message; });
