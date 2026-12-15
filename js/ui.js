@@ -23,7 +23,7 @@ import * as CV from './conv.js';
 import * as CI from './civic.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.20.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.21.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2322,21 +2322,107 @@ const RECIPE_STEPS = {
   r_pasta: ['たっぷりのお湯でパスタをゆでる', 'たまねぎをいためて、トマトを入れてソースにする', 'ゆでたパスタとソースをからめる'],
   r_toast: ['パンにチーズをのせる', 'トースターでこんがり焼いてできあがり'],
   r_fishset: ['魚のうろこと内ぞうを取る', '塩をふって、グリルでこんがり焼く', 'ごはんといっしょに定食に'],
+  r_nikujaga: ['じゃがいも・にんじん・たまねぎを大きめに切る', 'なべで豚肉と野菜をいためる', 'だし・しょうゆ・さとうを入れて、じゃがいもがやわらかくなるまでにる', 'ごはんといっしょにどうぞ'],
+  r_shogayaki: ['しょうがをすりおろして、しょうゆとまぜてたれを作る', '豚ロースを焼いて、たれをからめる', 'せん切りキャベツとごはんをそえる'],
+  r_karaage: ['鶏肉を一口大に切って、にんにく・しょうゆでもみこむ', '小麦粉をまぶす', '170℃の油でカラッとあげる'],
+  r_tonkatsu: ['豚ロースのすじを切って塩こしょう', '小麦粉→たまご→パン粉の順につける', 'きつね色になるまであげる', 'キャベツとごはんをそえる'],
+  r_tempura: ['えび・さつまいも・なすを切る', '冷たい水で小麦粉をさっくりとく', 'ころもをつけてサクッとあげる'],
+  r_sabamiso: ['さばに切れ目を入れる', 'みそ・さとう・しょうがのにじるでにる', 'にじるをかけながら照りよく仕上げる'],
+  r_sukiyaki: ['なべで牛肉を焼いて、さとうとしょうゆで味つけ', 'ねぎ・とうふ・白菜を入れてにる', 'とき卵につけていただきます'],
+  r_yosenabe: ['だしをなべにわかす', '鶏肉からにて、野菜ととうふを入れる', '火が通ったらみんなでつつこう'],
+  r_oden: ['大根を厚く切って下ゆでする', 'ゆでたまごを作る', 'だしで大根・たまご・ちくわをじっくりにこむ'],
+  r_tamagoyaki: ['たまごをといて、さとうを入れる', 'うすく焼いてくるくる巻く', '何回かくり返して形をととのえる'],
+  r_onigiri: ['ごはんに塩をつけた手でにぎる', 'のりを巻いてできあがり'],
+  r_misoramen: ['豚肉ともやしをいためる', 'みそスープを作る', 'ゆでためんにスープと具をのせる'],
+  r_zarusoba: ['そばをゆでて冷水でしめる', 'だしでめんつゆを作る', 'ねぎをそえていただきます'],
+  r_somen: ['そうめんを2分ゆでる', '氷水でひやす', 'つゆとねぎでつるっと'],
+  r_yakisoba: ['豚肉と野菜をいためる', 'めんを入れてほぐす', 'ソースをからめてできあがり'],
+  r_okonomiyaki: ['お好み焼き粉・たまご・キャベツをまぜる', '鉄板で丸く焼いて、豚肉をのせてひっくり返す', 'ソースとマヨネーズをかける'],
+  r_takikomi: ['鶏肉・にんじん・しいたけを小さく切る', 'お米としょうゆと具を入れて炊く', 'さっくりまぜてよそう'],
+  r_chahan: ['強火でたまごといためる', 'ごはんを入れてパラパラにいためる', 'ハム・ねぎを入れて塩こしょう'],
+  r_katsudon: ['とんかつをあげる', 'たまねぎをだしとしょうゆでにる', 'カツを入れてたまごでとじ、ごはんにのせる'],
+  r_kaisendon: ['お酢でごはんをすしめしにする', 'マグロとサーモンを切る', 'ごはんにきれいにならべる'],
+  r_unadon: ['うなぎをあたためる', 'ごはんにのせて、たれをかける'],
+  r_ochazuke: ['ごはんにのりをのせる', 'あついだしをかけてさらさらっと'],
+  r_zoni: ['おもちを焼く', 'だしで鶏肉と大根をにる', 'おわんにもちを入れて汁をはる'],
+  r_isobeyaki: ['おもちを焼いてふくらませる', 'しょうゆをつけて、のりを巻く'],
+  r_hiyayakko: ['とうふを冷やして器にのせる', 'ねぎとしょうがをのせて、しょうゆをかける'],
+  r_gomaae: ['ほうれん草をゆでて水にとる', 'ごま・しょうゆ・さとうであえる'],
+  r_kinpira: ['にんじんを細切りにする', '油でいためて、しょうゆとさとうで味つけ', 'ごまをふる'],
+  r_asarijiru: ['あさりの砂をぬく', 'お湯であさりをにて、口が開いたらみそをとく', 'ねぎをちらしてごはんと'],
+  r_teriyaki: ['鶏肉を皮から焼く', 'しょうゆ・みりん・さとうを入れてからめる', '照りが出たらできあがり'],
+  r_dengaku: ['なすを半分に切って焼く', 'みそとさとうをまぜて、なすにぬる', 'こんがり焼く'],
+  r_sunomono: ['きゅうりをうす切りにして塩もみ', 'お酢とさとうであえて、カニカマをのせる'],
+  r_hamburg: ['たまねぎをみじん切りにしていためる', 'ひき肉・たまご・パン粉とよくこねる', '両面を焼いて、ふたをして中まで火を通す', 'ケチャップソースをかける'],
+  r_stew: ['鶏肉と野菜を切っていためる', '水を入れてにこむ', 'ルーと牛乳を入れてとろりとさせる'],
+  r_hayashi: ['牛肉とたまねぎ・しいたけをいためる', '水を入れてにこみ、ルーをとかす', 'ごはんにかけてどうぞ'],
+  r_gratin: ['マカロニをゆでる', 'バター・小麦粉・牛乳でホワイトソースを作る', '具とまぜてチーズをのせ、オーブンで焼く'],
+  r_carbonara: ['パスタをゆでる', 'ベーコンをカリッといためる', '火を止めて、たまごとチーズをからめる'],
+  r_napolitan: ['パスタをゆでる', 'ウインナーと野菜をいためる', 'パスタとケチャップを入れていためる'],
+  r_peperoncino: ['にんにくを油でじっくり香りを出す', 'ゆでたパスタとゆで汁を入れてからめる'],
+  r_mentaipasta: ['明太子とバターをまぜる', 'ゆでたてのパスタとあえる', 'のりをちらす'],
+  r_pizzatoast: ['パンにケチャップをぬる', 'ハム・ピーマン・チーズをのせる', 'トースターでこんがり'],
+  r_frenchtoast: ['たまご・牛乳・さとうをまぜた液にパンをひたす', 'バターでじっくり焼く'],
+  r_hotcake: ['小麦粉・たまご・牛乳・さとうをまぜる', 'フライパンで両面をふっくら焼く', 'バターとはちみつをのせる'],
+  r_sandwich: ['ゆでたまごをつぶしてマヨネーズであえる', 'パンにハム・レタス・たまごをはさむ', '食べやすく切る'],
+  r_potesara: ['じゃがいもをゆでてつぶす', 'きゅうりとハムを切ってまぜる', 'マヨネーズであえる'],
+  r_caesar: ['レタスをちぎる', 'カリカリベーコンとトマトをのせる', 'チーズをかけてできあがり'],
+  r_cornsoup: ['たまねぎをバターでいためる', 'コーンと牛乳を入れてあたためる', 'なめらかにまぜて塩で味つけ'],
+  r_ebifry: ['えびにころもをつける', 'カラッとあげる', 'キャベツとごはんをそえて'],
+  r_omelette: ['たまごと牛乳をまぜる', 'バターで半熟に焼いて形をととのえる', 'ケチャップをかける'],
+  r_baconegg: ['ベーコンを焼いて、たまごを落とす', 'トーストにのせる'],
+  r_doria: ['えびとごはんをいためる', 'ホワイトソースをかける', 'チーズをのせてオーブンで焼く'],
+  r_mapo: ['ひき肉をいためる', '麻婆豆腐の素ととうふを入れてにる', 'ねぎをちらしてごはんと'],
+  r_tegyoza: ['ひき肉・キャベツ・にんにく・しょうがをこねる', '皮でひだをつけて包む', 'パリッと焼く'],
+  r_harumaki: ['具をいためてとろみをつける', '皮で包む', 'きつね色にあげる'],
+  r_ebichili: ['えびをさっといためる', 'にんにく・しょうが・ケチャップでソースを作る', 'えびをからめる'],
+  r_hoikoro: ['豚肉をいためる', 'キャベツとピーマンを入れて強火で', 'みそで味つけ'],
+  r_kimchinabe: ['なべで豚肉とキムチをいためる', '水を入れて白菜・とうふ・ねぎをにる', 'あつあつをどうぞ'],
+  r_kimchichahan: ['豚肉とキムチをいためる', 'たまごとごはんを入れていためる'],
+  r_ikayaki: ['いかを切る', 'バターで焼いて、しょうゆをジュッと'],
+  r_yakitori: ['鶏肉とねぎをくしにさす', 'しょうゆとさとうのたれをつけて焼く'],
+  r_ichigodaifuku: ['もちをやわらかくする', 'いちごをあんこで包む', 'もちでくるんでできあがり'],
+  r_chocobanana: ['チョコをとかす', 'バナナにかけて冷やす'],
+  r_pudding: ['さとうをこがしてカラメルを作る', 'たまご・牛乳・さとうをまぜてカップに入れる', 'むして冷やす'],
+  r_daigakuimo: ['さつまいもを切ってあげる', 'さとうのみつをからめる', 'ごまをふる'],
+  r_crepe: ['うすく生地を焼く', 'ホイップした生クリームといちごをのせる', 'くるっと巻く'],
+  r_yakiimo: ['さつまいもをアルミホイルで包む', 'じっくり焼いてほくほくに'],
+  r_smoothie: ['全部をミキサーに入れる', 'なめらかになるまでまぜる'],
+  r_avocadodon: ['アボカドとマグロを角切りにする', 'しょうゆであえてごはんにのせる'],
+  r_lemonchicken: ['鶏むね肉をうすく切って焼く', 'バターとレモンでさっぱりソース'],
+  r_tunamayo: ['ツナとマヨネーズをまぜる', 'ごはんで包んでにぎる', 'のりを巻く'],
+  r_okranatto: ['オクラをさっとゆでて切る', 'なっとうとまぜてごはんにのせる'],
+  r_edamame: ['えだまめを塩ゆでする', 'あつあつをどうぞ'],
+  r_kabocha: ['かぼちゃを切る', 'だし・しょうゆ・さとうでやわらかくにる'],
+  r_furofuki: ['大根を厚く切ってだしでにる', 'あまいみそをのせる'],
+  r_broccolisalad: ['ブロッコリーをゆでる', 'ゆでたまごとマヨネーズであえる'],
+  r_sausageitame: ['ウインナーとピーマンをいためる', 'ケチャップで味つけ'],
 };
 const ingName = (id) => id === 'anyfish' ? '釣った魚（なんでも）' : ITEMS[id] ? ITEMS[id].n : id;
-const ingHave = (id, n) => id === 'anyfish' ? Object.keys(S.inv).some(k => ITEMS[k] && ITEMS[k].cat === 'fish' && S.inv[k] > 0) : GM.has(id, n);
+const ingHave = (id, n) => GM.hasIng(id, n);
 function recipeMemo(r, onlyMissing) {
   const lines = Object.entries(r.need).filter(([id, n]) => !onlyMissing || !ingHave(id, n)).map(([id, n]) => `□ ${ingName(id)}${n > 1 ? ` ×${n}` : ''}${ITEMS[id] && ITEMS[id].p ? `（${yen(ITEMS[id].p)}）` : ''}`);
   if (!lines.length) { toast('材料はもう全部そろっています！', 'good', 'check'); return null; }
   const n = { id: Date.now(), t: Date.now(), text: `【買い物メモ】${r.n}\n${lines.join('\n')}` };
   (S.notes ||= []).unshift(n); return n;
 }
+const RC_CAT = {
+  yo: 'curry,omurice,pasta,toast,steak,hamburg,stew,hayashi,gratin,carbonara,napolitan,peperoncino,mentaipasta,pizzatoast,frenchtoast,sandwich,potesara,caesar,cornsoup,ebifry,omelette,baconegg,doria,lemonchicken,broccolisalad,sausageitame',
+  chu: 'ramen,gyoza,yasaiitame,chahan,misoramen,mapo,tegyoza,harumaki,ebichili,hoikoro,kimchinabe,kimchichahan,yakisoba',
+  sweet: 'hotcake,ichigodaifuku,chocobanana,pudding,daigakuimo,crepe,yakiimo,smoothie',
+};
+const rcCat = (r) => { const k = r.id.slice(2); for (const [c, l] of Object.entries(RC_CAT)) if (l.split(',').includes(k)) return c; return 'wa'; };
+const rcState = { q: '' };
 function openRecipes() {
-  openPanel({ title: 'レシピ', icon: 'food', color: '#ff7a3a', render(b, t, re) {
-    b.innerHTML = `<div class="note">${icon('info', 16)} 家のキッチン（コンロ）で作れます。材料はスーパーで買えるよ。「メモに保存」すると、お店でメモを見ながら買い物できます</div>` +
-      RECIPES.map(r => { const ok = GM.canCook(r), cost = Object.entries(r.need).reduce((a, [id, n]) => a + (ITEMS[id] && ITEMS[id].p && !ingHave(id, n) ? ITEMS[id].p : 0), 0);
+  openPanel({ title: `レシピ（${RECIPES.length}品）`, icon: 'food', color: '#ff7a3a', tabs: [['all', 'すべて', 'food'], ['can', '今すぐ作れる', 'check'], ['wa', '和食', 'onigiri'], ['yo', '洋食', 'chef'], ['chu', '中華・韓国', 'flame'], ['sweet', 'おやつ', 'heart']], render(b, t, re) {
+    const q = rcState.q.trim();
+    const list = RECIPES.filter(r => (t === 'all' || (t === 'can' ? GM.canCook(r) : rcCat(r) === t)) && (!q || r.n.includes(q) || Object.keys(r.need).some(id => ingName(id).includes(q))));
+    b.innerHTML = `<div class="note">${icon('info', 16)} 家のキッチン（コンロ）で作れます。材料はスーパーや魚市場・直売所で買えるよ。畑でとれた野菜も使えます</div>
+      <input id="rcQ" type="search" placeholder="料理名や材料でさがす（例：たまご・カレー）" value="${esc(rcState.q)}" style="width:100%;margin:6px 0 10px">` + (list.length ? '' : '<div class="empty">見つかりませんでした</div>') +
+      list.map(r => { const ok = GM.canCook(r), cost = Object.entries(r.need).reduce((a, [id, n]) => a + (ITEMS[id] && ITEMS[id].p && !ingHave(id, n) ? ITEMS[id].p : 0), 0);
         return `<button class="li" data-rc="${r.id}" style="width:100%;text-align:left">${icon('food', 26)}<div class="grow"><b>${esc(r.n)}</b><small>おなか +${r.eat}・気分 +${r.mood}・${r.min}分　${ok ? '<span style="color:#3ad86a">今すぐ作れる！</span>' : `足りない材料 ${yen(cost)}ぶん`}</small></div>${icon('next', 18)}</button>`; }).join('');
     bind(b, '[data-rc]', (el) => openRecipe(RECIPES.find(r => r.id === el.dataset.rc)));
+    const qi = $('rcQ'); qi.oninput = () => { rcState.q = qi.value; clearTimeout(qi._t); qi._t = setTimeout(() => { re(); const n = $('rcQ'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 350); };
   } });
 }
 function openRecipe(r) {

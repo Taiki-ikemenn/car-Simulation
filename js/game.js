@@ -1,5 +1,5 @@
 // ゲームの状態とルール（3D 以外）
-import { ITEMS, CHAINS, CARS, HOUSES, BILLS, EVENTS, FISH, BUGS, CLAMS, CROPS, RECIPES, FUEL_PRICE, CAR_COLORS, FORAGE } from './data.js';
+import { ITEMS, CHAINS, CARS, HOUSES, BILLS, EVENTS, FISH, BUGS, CLAMS, CROPS, RECIPES, FUEL_PRICE, CAR_COLORS, FORAGE, ING_ALT } from './data.js';
 import { DEFAULT_FURN, FURN_BY_ID, POWER } from './furniture.js';
 import { makeLayout } from './houselayout.js';
 import * as G from './worldgen.js';
@@ -177,10 +177,14 @@ export function eat(itemId) {
   emit('eat', { id: itemId });
   return it;
 }
+// 材料を持っているか（畑でとれた作物でも代わりになる）
+export function hasIng(id, n = 1) {
+  if (id === 'anyfish') return Object.keys(S.inv).some(k => ITEMS[k] && ITEMS[k].cat === 'fish' && !FISH.find(f => 'f_' + f.id === k && f.junk));
+  return has(id, n) || (ING_ALT[id] && has(ING_ALT[id], n));
+}
 export function canCook(r) {
   for (const [id, n] of Object.entries(r.need)) {
-    if (id === 'anyfish') { if (!Object.keys(S.inv).some(k => ITEMS[k] && ITEMS[k].cat === 'fish' && !FISH.find(f => 'f_' + f.id === k && f.junk))) return false; continue; }
-    if (!has(id, n)) return false;
+    if (!hasIng(id, n)) return false;
   }
   return true;
 }
@@ -189,6 +193,7 @@ export function cook(r) {
   for (const [id, n] of Object.entries(r.need)) {
     if (id === 'anyfish') { const k = Object.keys(S.inv).find(k => ITEMS[k] && ITEMS[k].cat === 'fish' && !FISH.find(f => 'f_' + f.id === k && f.junk)); take(k); continue; }
     const it = ITEMS[id];
+    if (!has(id, n) && ING_ALT[id]) { take(ING_ALT[id], n); continue; }   // 畑の作物を使う
     if (it && it.uses) { useOnce(id, { [id]: it.uses }); } else take(id, n);
   }
   S.stats.hunger = Math.min(100, S.stats.hunger + r.eat); S.stats.mood = Math.min(100, S.stats.mood + r.mood);
