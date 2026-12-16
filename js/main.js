@@ -927,17 +927,34 @@ function hwAutoDrive(v, dt, inp) {
   // 追いこし（本線の上だけ）
   const onMain = P0[bs].m && P0[Math.min(P0.length - 1, bs + 1)].m;
   const cars = hwList().filter(c => c.active && Math.abs(c.m.position.y - (v.y || 0)) < 2.5).map(c => { const dx = c.m.position.x - v.x, dz = c.m.position.z - v.z; return { f: dx * hx + dz * hz, l: dx * rx + dz * rz, v: c.v, len: c.len }; });
-  const LW = 3.45;
-  let lead = null; for (const c of cars) if (c.f > 0 && c.f < 110 && Math.abs(c.l) < 1.7 && (!lead || c.f < lead.f)) lead = c;
-  const clear = (lat, f0, f1) => !cars.some(c => Math.abs(c.l - lat) < 1.8 && c.f > f0 && c.f < f1);
-  let mainLeft = 0; for (let i = bs, acc = 0; i < P0.length - 1 && acc < 400; i++) { if (!P0[i].m || !P0[i + 1].m) break; acc += Math.hypot(P0[i + 1].x - P0[i].x, P0[i + 1].z - P0[i].z); mainLeft = acc; }
-  const base = Math.min(v.vmaxNow, 150 / 3.6);
+  const LW = 3.45, DEC = 5.5, base = Math.min(v.vmaxNow, 300 / 3.6);   // 高速の自動運転は 300km/h まで
+  const range = Math.max(150, spd * 5);
+  // 車線：0 = 走行車線、1 = 追いこし車線（自分の車からの横のずれで見る）
+  const laneRel = (k) => (k - A.ovCur) * LW;
+  const inLane = (c, k) => Math.abs(c.l - laneRel(k)) < 1.95;
+  const lenSum = (c) => (c.len + v.len) / 2;
+  const leadOf = (k) => { let L = null; for (const c of cars) if (inLane(c, k) && c.f > 0 && c.f < range && (!L || c.f < L.f)) L = c; return L; };
+  // その車の後ろで、ぶつからずに止まれる速さ
+  const safeSp = (c) => { const gap = c.f - lenSum(c), keep = 8 + Math.max(0, c.v) * 0.9; return Math.sqrt(Math.max(0, c.v * c.v + 2 * DEC * Math.max(0, gap - keep))) * (gap < keep ? Math.max(0, gap / keep) : 1); };
+  // となりの車線にうつってよいか（前も後ろも十分あいている）
+  const laneClear = (k, mySp) => cars.every(c => {
+    if (!inLane(c, k)) return true;
+    const gap = c.f - lenSum(c);
+    if (c.f >= 0) return gap > 22 + Math.max(0, mySp - c.v) * 5;                     // 前：追いつくまで5秒以上
+    return -c.f - lenSum(c) > 14 + Math.max(0, c.v - mySp) * 4;                        // 後ろ：速く来る車がいない
+  });
+  const lead0 = leadOf(0), lead1 = leadOf(1);
+  let mainLeft = 0; for (let i = bs, acc = 0; i < P0.length - 1 && acc < 600; i++) { if (!P0[i].m || !P0[i + 1].m) break; acc += Math.hypot(P0[i + 1].x - P0[i].x, P0[i + 1].z - P0[i].z); mainLeft = acc; }
   A.ovT = Math.max(0, A.ovT - dt);
-  if (onMain && A.ov === 0 && lead && lead.v < base - 4 && lead.f < 70 && A.ovT <= 0 && mainLeft > 250 && clear(LW, -18, 50)) { A.ov = 1; A.ovT = 5; }
-  else if (A.ov === 1 && A.ovT <= 0 && (clear(-LW, -14, 35) || mainLeft < 220)) { A.ov = 0; A.ovT = 6; }
+  // 追いこす：前の車のせいで遅くなりそうで、追いこし車線が十分あいているとき
+  if (onMain && A.ov === 0 && A.ovCur < 0.05 && lead0 && safeSp(lead0) < base - 3 && lead0.v < base - 4 && A.ovT <= 0 && mainLeft > 350 && laneClear(1, spd)) { A.ov = 1; A.ovT = 4; }
+  // もどる：追いこしたら（走行車線があいていれば）左へ。出口が近いときは早めに
+  else if (A.ov === 1 && A.ovT <= 0 && A.ovCur > 0.95 && (laneClear(0, spd) && (!lead1 || !lead0 || lead0.f > 80 || mainLeft < 400))) { A.ov = 0; A.ovT = 5; }
   if (!onMain && A.ov) A.ov = 0;
-  A.ovCur += (A.ov - A.ovCur) * Math.min(1, dt * 0.7);
-  v.blinker = Math.abs(A.ov - A.ovCur) > 0.15 ? (A.ov > A.ovCur ? 'R' : 'L') : '';
+  // 車線変更のとちゅうで、うつる先に車が来たら、もとの車線にもどる
+  if (A.ov === 1 && A.ovCur < 0.6 && !laneClear(1, spd)) { A.ov = 0; A.ovT = 3; }
+  A.ovCur += Math.sign(A.ov - A.ovCur) * Math.min(Math.abs(A.ov - A.ovCur), dt * 0.45);
+  v.blinker = Math.abs(A.ov - A.ovCur) > 0.02 ? (A.ov > A.ovCur ? 'R' : 'L') : '';
   // ねらう点（追いこしのときは右へずらす）
   const look = 7 + spd * 0.55;
   let rem = look, i = bs, px = P0[i].x + (P0[i + 1].x - P0[i].x) * bt, pz = P0[i].z + (P0[i + 1].z - P0[i].z) * bt;
@@ -945,8 +962,8 @@ function hwAutoDrive(v, dt, inp) {
   if (A.ovCur > 0.01) { const j = Math.min(i, P0.length - 2), dx = P0[j + 1].x - P0[j].x, dz = P0[j + 1].z - P0[j].z, L = Math.hypot(dx, dz) || 1; px += (-dz / L) * LW * A.ovCur; pz += (dx / L) * LW * A.ovCur; }
   let e = Math.atan2(px - v.x, pz - v.z) - v.h; e = Math.atan2(Math.sin(e), Math.cos(e));
   inp.mx = THREE.MathUtils.clamp(-e * (spd > 25 ? 1.4 : 2.4), -1, 1);
-  // 速さ（自動運転は150km/hまで）
-  const DEC = 4.5; let sp = base;
+  // 速さ（高速の自動運転は300km/hまで）
+  let sp = base;
   { let turn = 0, acc = 0; for (let k = bs; k < P0.length - 2 && acc < 50 + spd * 2; k++) { const a = P0[k], b = P0[k + 1], c = P0[k + 2]; const h1 = Math.atan2(b.x - a.x, b.z - a.z), h2 = Math.atan2(c.x - b.x, c.z - b.z); const dh = Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1))); acc += Math.hypot(b.x - a.x, b.z - a.z); if (acc > 4) turn = Math.max(turn, dh / Math.max(6, Math.hypot(c.x - b.x, c.z - b.z))); }
     if (turn > 0.004) sp = Math.min(sp, Math.max(9, Math.sqrt(2.6 / turn))); }
   if (!onMain) sp = Math.min(sp, 70 / 3.6);
@@ -956,11 +973,13 @@ function hwAutoDrive(v, dt, inp) {
     if (P0[k].gate) { const stop = acc - v.len / 2 - 1.2; sp = Math.min(sp, 18 / 3.6 + Math.max(0, stop - 25) * 0.5); if (!TG.isOpen(P0[k].gate)) sp = Math.min(sp, Math.sqrt(2 * DEC * Math.max(0, stop))); break; }
     if (k < P0.length - 1) acc += Math.hypot(P0[k + 1].x - P0[k].x, P0[k + 1].z - P0[k].z);
   }
-  // 前の車
-  if (lead && A.ovCur < 0.5) { const gap = lead.f - (lead.len + v.len) / 2; sp = Math.min(sp, Math.max(0, lead.v + (gap - 14) * 0.45)); if (gap < 6) sp = Math.min(sp, Math.max(0, lead.v - 2)); }
-  if (A.ovCur >= 0.5) { let l2 = null; for (const c of cars) if (c.f > 0 && c.f < 90 && Math.abs(c.l - LW) < 1.7 && (!l2 || c.f < l2.f)) l2 = c; if (l2) { const gap = l2.f - (l2.len + v.len) / 2; sp = Math.min(sp, Math.max(0, l2.v + (gap - 14) * 0.45)); } }
+  // 前の車：いま重なっている車線ぜんぶを見る（車線変更のとちゅうは両方）
+  if (A.ovCur < 0.9 && lead0) sp = Math.min(sp, safeSp(lead0));
+  if (A.ovCur > 0.1 && lead1) sp = Math.min(sp, safeSp(lead1));
+  // 横にいる車（重なりそう）にも近づかない
+  for (const c of cars) if (Math.abs(c.f) < lenSum(c) + 1 && Math.abs(c.l) < 2.2) sp = Math.min(sp, Math.max(0, c.v - 3));
   inp.gas = 0; inp.brake = 0;
-  if (sp < 0.3) inp.brake = 0.8; else { inp.cruise = sp; if (v.vf > sp + 1.5) inp.brake = Math.min(1, (v.vf - sp) * 0.15); }
+  if (sp < 0.3) inp.brake = 0.9; else { inp.cruise = sp; if (v.vf > sp + 0.8) inp.brake = Math.min(1, (v.vf - sp) * 0.25); }
   if (sp > 1 && Math.abs(v.vf) < 0.4) { A.stuck += dt; if (A.stuck > 10) { v.auto = null; v.blinker = ''; UI.toast('自動運転で進めなくなりました。手動で運転してね', 'bad', 'nav'); } } else A.stuck = 0;
 }
 // 車線：太い道（4車線）は 走行車線(1)＝外側・追い越し車線(0)＝中央より。左側通行なので外側が左

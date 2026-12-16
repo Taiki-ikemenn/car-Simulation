@@ -342,8 +342,14 @@ function updateHW(dt, t, focus, player, now) {
     if (ahead < safe) target = Math.min(target, Math.max(0, aheadV - 1));
     // 追いこし：前が遅くて、となりの車線が空いていたら車線変更
     c.lcT -= dt;
-    if (!jam && c.lcT <= 0 && ahead < 60 && aheadV < c.maxV - 3 && other > 45 && otherBehind > 18) { c.lane = 1 - c.lane; c.lcT = 6; }
-    else if (!jam && c.lane === 1 && c.lcT <= 0 && other > 70 && otherBehind > 25) { c.lane = 0; c.lcT = 8; }   // 追いこしたら左にもどる
+    // プレイヤーの車がとなりの車線にいる・うしろから速く来るときは車線変更しない
+    let pBlock = false;
+    if (pr && pr.run === c.ri) {
+      const ps = runS(r, ph.x, ph.z), lat = (runP(r, ph.x, ph.z) - r.c) * (r.vert ? c.dir : -c.dir), ds = (ps - c.s) * c.dir;
+      if (lat > 0 && Math.abs(lat - HW_LANE[1 - c.lane]) < 2.6 && ds > -(20 + Math.max(0, ph.speed - c.v) * 4) && ds < 50) pBlock = true;
+    }
+    if (!jam && !pBlock && c.lcT <= 0 && ahead < 60 && aheadV < c.maxV - 3 && other > 45 && otherBehind > 18) { c.lane = 1 - c.lane; c.lcT = 6; }
+    else if (!jam && !pBlock && c.lane === 1 && c.lcT <= 0 && other > 70 && otherBehind > 25) { c.lane = 0; c.lcT = 8; }   // 追いこしたら左にもどる
     c.ld += (HW_LANE[c.lane] - c.ld) * Math.min(1, dt * 0.9);
     c.v += THREE.MathUtils.clamp(target - c.v, -8 * dt, 2.4 * dt);
     c.s += c.v * dt * c.dir;
