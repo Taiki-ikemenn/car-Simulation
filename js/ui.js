@@ -25,7 +25,7 @@ import * as TR from './transit.js';
 import { HELP_TABS } from './help.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.26.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.27.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1102,7 +1102,8 @@ function openNav() {
 }
 // ---------- 設定 ----------
 function openSettings() {
-  openPanel({ title: '設定', icon: 'gear', color: '#6a6a72', tabs: [['time', '時間', 'clock'], ['gfx', '画面', 'image'], ['sound', '音', 'volume'], ['ctrl', '操作', 'gamepad'], ['feat', '機能', 'layers'], ['data', 'データ', 'cloudup'], ['log', 'アップデート', 'sparkle']], render(b, t, re) {
+  openPanel({ title: '設定', icon: 'gear', color: '#6a6a72', tabs: [['time', '時間', 'clock'], ['gfx', '画面', 'image'], ['sound', '音', 'volume'], ['ctrl', '操作', 'gamepad'], ['feat', '機能', 'layers'], ['data', 'データ', 'cloudup'], ['plugin', 'プラグイン', 'layers'], ['log', 'アップデート', 'sparkle']], render(b, t, re) {
+    if (t === 'plugin') { import('./plugins.js').then(m => m.renderPluginList(b)); return; }
     if (t === 'log') { b.innerHTML = `<div class="note">${icon('sparkle', 16)} いままでのアップデートの記録です（新しい順）。いまのバージョンは v.${APP_VERSION}</div>` + CHANGELOG.map((e, i) => `<div class="li" style="align-items:flex-start"><div class="grow"><b>v.${e.v}</b>${i === 0 ? ' <span class="tag">NEW</span>' : ''} <small style="display:inline">${e.d.replace(/^\d+-/, '').replace('-', '/')}</small><div style="margin-top:4px;line-height:1.6">${esc(e.t)}</div></div></div>`).join(''); return; }
     const st = S.settings;
     const row = (label, sub, ctl) => `<div class="set-row"><label>${label}${sub ? `<small>${sub}</small>` : ''}</label>${ctl}</div>`;
@@ -1114,6 +1115,7 @@ function openSettings() {
       ${row('ゲームの', '分 進む', `<input type="number" id="trG" min="0.1" max="60" step="0.1" value="${S.timeRate.game}" style="width:90px">`)}
       <div class="grid" style="margin-top:10px"><button class="btn" data-pre="1,1">1秒で1分（標準）</button><button class="btn" data-pre="2,1">2秒で1分（ゆっくり）</button><button class="btn" data-pre="1,2">1秒で2分（はやい）</button><button class="btn" data-pre="60,1">1分で1分（リアル）</button></div>
       ${row('24時間表示', '', tg('clock24'))}
+      ${row('電車の最高速度', 'km/h（いくらでも。電車の中のディスプレイの ＋ － でも変えられます）', `<input type="number" id="trSpd" min="25" step="25" value="${S.settings.trainSpeed || 250}" style="width:110px">`)}
       ${row('画面を開いているあいだ時間を止める', 'オフ：スマートウォッチやお店の画面を見ていても時間が進みます（ポーズ画面のときは止まります）', tg('pauseOnUI'))}`;
     if (t === 'gfx') b.innerHTML = `${row('画質', '低いほど軽くなります', seg('quality', [['low', '低'], ['mid', '中'], ['high', '高']]))}${row('文字の大きさ', 'パネルやお知らせの文字', seg('uiSize', [['s', '小'], ['m', 'ふつう'], ['l', '大'], ['xl', '特大']]))}
       ${row('見える距離', `${st.viewDist}m（短いほど軽い）`, rg('viewDist', 500, 1600, 50))}
@@ -1134,6 +1136,7 @@ function openSettings() {
     bind(b, '[data-tg]', (el) => { st[el.dataset.tg] = !st[el.dataset.tg]; api.applySettings(); if (el.dataset.tg === 'bgmOn') AU.bgm(st.bgmOn); re(); });
     bind(b, '[data-seg]', (el) => { st[el.dataset.seg] = el.dataset.v; api.applySettings(); re(); });
     b.querySelectorAll('[data-rg]').forEach(el => { el.oninput = () => { st[el.dataset.rg] = +el.value; api.applySettings(); const s = el.closest('.set-row').querySelector('small'); if (el.dataset.rg === 'viewDist') s.textContent = `${st.viewDist}m（短いほど軽い）`; if (el.dataset.rg === 'topPad') s.textContent = `${st.topPad}px　ステージマネージャやホーム画面アプリで上が見にくいときに`; }; });
+    if ($('trSpd')) $('trSpd').onchange = () => { S.settings.trainSpeed = Math.max(25, +$('trSpd').value || 250); toast(`電車の最高速度を ${S.settings.trainSpeed} km/h にしました`, 'good', 'train'); };
     if ($('trR')) { const upd = () => { S.timeRate.real = Math.max(0.1, +$('trR').value || 1); S.timeRate.game = Math.max(0.1, +$('trG').value || 1); }; $('trR').onchange = upd; $('trG').onchange = upd; bind(b, '[data-pre]', (el) => { const [r, g] = el.dataset.pre.split(','); S.timeRate = { real: +r, game: +g }; toast(`現実の${r}秒でゲームの${g}分にしました`, 'good', 'clock'); re(); }); }
     if ($('dSave')) {
       $('dSave').onclick = () => api.saveNow(); $('dReload').onclick = () => api.reload(); $('dLogin').onclick = () => openLogin();

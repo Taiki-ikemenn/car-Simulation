@@ -11,6 +11,7 @@ import * as CI from './civic.js';
 import * as P3 from './play3d.js';
 import * as TR from './transit.js';
 import * as TG from './tollgate.js';
+import * as PLG from './plugins.js';
 import { registerPrint } from './furniture.js';
 import * as SI from './shopinterior.js';
 import * as CV from './conv.js';
@@ -24,7 +25,7 @@ import { buildCar, buildPlayer, animateChar, buildTent, labelSprite, buildHeld, 
 import { Vehicle, collideWalker } from './vehicle.js';
 import { initNPC, updateNPC, nearestPed, trafficCollide, hideAllNPC, setPedMood, pinPed, pins, nearestSiren, decorateEmergency, emergList, pedList, trafficList, hwList, hwCollide, jams } from './npc.js';
 import { drawNav3D, inPoly } from './nav3d.js';
-import { input, initInput, pollInput, consume, resetInputFrame, setSensitivity } from './input.js';
+import { input, initInput, pollInput, consume, press, resetInputFrame, setSensitivity } from './input.js';
 import { interior, initInterior, buildRoom, animateInterior, nearestInteract, roomCollide, applyState, setGhost, addItem, removeItem, setMainLight } from './interior.js';
 import { FURN_BY_ID, POWER } from './furniture.js';
 import * as ACT from './activities.js';
@@ -207,7 +208,7 @@ async function startGame(state) {
   if (player && player.parent) player.parent.remove(player);
   if (!S.starterClothes) { S.starterClothes = true; for (const [slot, style, col] of STARTER_CLOTHES) { const id = clothId(slot, style, col); if (id && !S.clothes.includes(id)) S.clothes.push(id); } setTimeout(() => UI.toast('服を15着もらいました（ウォッチの「コーデ」で着がえられます）', 'gold', 'shirt'), 2600); }
   player = buildPlayer(S.outfit); scene.add(player); attachHands(true);
-  TR.init(scene, D); TG.init(scene);
+  TR.init(scene, D); TG.init(scene); PLG.init(api);
   P3.init({ scene, camera, get player() { return player; }, P, R: SHOP_ROOM, shopRoom, UI, input, consume, statUp: (o) => { for (const [k, v] of Object.entries(o)) S.stats[k] = Math.max(0, Math.min(100, (S.stats[k] ?? 0) + v)); }, emit: (e) => GM.emit(e), animate: animateChar });
   cam.fp = false; document.body.classList.remove('fp');
   P.x = S.pos.x; P.z = S.pos.z; P.h = S.pos.h;
@@ -314,7 +315,7 @@ function updateMailFlags() { const up = GM.unreadPost() > 0; for (const f of mai
 // ---------- 車の乗り降り ----------
 function enterCar(v, silent) {
   if (S.parked && S.parked[v.uid]) { const fee = CI.parkFee(S.parked[v.uid]); delete S.parked[v.uid]; GM.addMoney(-fee, 'コインパーキング'); UI.toast(`パーキング料金 ${GM.yen(fee)} を払いました`, '', 'parking'); }
-  curVeh = v; S.curCar = v.uid; sub = 'drive'; v.shift = 'D'; v.autoPark = null; parkPick = null; syncShifter(true);
+  curVeh = v; S.curCar = v.uid; sub = 'drive'; v.shift = 'D'; v.autoPark = null; parkPick = null; syncShifter(true); PLG.emit('enter');
   if (nav.target) autoStartNav();
   player.visible = false; v.label.visible = false;
   cam.yawOff = 0; cam.dist = v.def.type === 'bicycle' ? 5 : 7.5;
@@ -389,6 +390,7 @@ function updateLevel(v) {
   v.model.position.y = v.y;
 }
 function onEnterHw(v, ic) {
+  PLG.emit('hw');
   if (!v.icSet) v.icSet = new Set([ic]); GM.emit('highway');
   if (nav.hw && nav.hw.plan) nav.route = nav.hw.plan.pts.map(p => [p.x, p.z]);
   else if (nav.hw && nav.hw.exit) nav.route = G.hwPath(ic, nav.hw.exit) || [[ic.x, ic.z], [nav.hw.exit.x, nav.hw.exit.z]];
@@ -434,6 +436,7 @@ function exitCar() {
   let nx = v.x + side[0] * (v.wid / 2 + 0.8), nz = v.z + side[1] * (v.wid / 2 + 0.8);
   const r = collideWalker(nx, nz); P.x = r.x; P.z = r.z; P.h = v.h;
   v.data.pos = { x: v.x, z: v.z, h: v.h };
+  PLG.emit('exit');
   curVeh = null; sub = 'walk'; player.visible = !cam.fp; if (cam.mode === 2) { cam.mode = 0; }
   player.position.set(P.x, 0, P.z); player.rotation.set(0, P.h, 0);
   document.getElementById('driveBtns').classList.add('hidden'); document.getElementById('walkBtns').classList.remove('hidden'); document.getElementById('speedo').classList.add('hidden'); document.body.classList.remove('driving');
@@ -1078,6 +1081,7 @@ function frame(now) {
   const uiOpen = UI.isBlocking();
   // スマートウォッチやお店の画面を開いていても時間は進む（設定でとめられる）。ポーズ画面のときだけ止まる
   const freeze = paused || secCam.on || (uiOpen && (S.settings.pauseOnUI || UI.isPauseMenu()));
+  if (!freeze) PLG.tick(dt);
   if (!uiOpen && !freeze) update(dt);
   else if (!freeze) {
     // 画面を開いているあいだは、キャラや車をうごかす操作は効かない（文字を打っても歩かない）
@@ -1387,8 +1391,28 @@ function endRide() {
     UI.toast('おつかれさまでした', '', 'check');
   });
 }
+// 電車の中のディスプレイ（左下）：次の駅・終点までの距離・このペースで何分か・スピードの上げ下げ
+let trainHud = null;
+function updateTrainHud(r) {
+  if (!r || r.id !== 'train' || !r.info) { if (trainHud) trainHud.classList.add('hidden'); return; }
+  if (!trainHud) {
+    trainHud = document.createElement('div'); trainHud.id = 'trainHud'; document.body.appendChild(trainHud);
+    trainHud.innerHTML = `<div class="th-top"><b>まちライフ鉄道</b><span id="thDest"></span></div><div class="th-next" id="thNext"></div><div class="th-row"><span id="thRem"></span><span id="thEta"></span></div><div class="th-spd"><button id="thDn">－</button><div><b id="thSp"></b><small id="thMax"></small></div><button id="thUp">＋</button></div>`;
+    const ch = (d) => { const cur = +(S.settings.trainSpeed || 250); const step = cur >= 1000 ? 250 : cur >= 300 ? 50 : 25; S.settings.trainSpeed = Math.max(25, cur + d * step); AU.sfx('click'); };
+    trainHud.querySelector('#thDn').onclick = (e) => { e.stopPropagation(); ch(-1); }; trainHud.querySelector('#thUp').onclick = (e) => { e.stopPropagation(); ch(1); };
+  }
+  trainHud.classList.remove('hidden');
+  const nx = r.info.stops.find(q => q.d > r.s + 5), fmt = (m) => m >= 1000 ? `${(m / 1000).toFixed(1)}km` : `${Math.round(m)}m`;
+  const sec = r.rem / Math.max(3, r.sp), mm = Math.floor(sec / 60), ss = Math.round(sec % 60);
+  trainHud.querySelector('#thDest').textContent = `${r.info.dest}ゆき`;
+  trainHud.querySelector('#thNext').textContent = nx ? `つぎは ${nx.n}（${fmt(nx.d - r.s)}・通過）` : `つぎは 終点 ${r.info.dest}`;
+  trainHud.querySelector('#thRem').textContent = `終点まで ${fmt(r.rem)}`;
+  trainHud.querySelector('#thEta').textContent = `このペースで あと ${mm ? mm + '分' : ''}${ss}秒`;
+  trainHud.querySelector('#thSp').textContent = `${Math.round(r.sp * 3.6)} km/h`;
+  trainHud.querySelector('#thMax').textContent = `最高 ${S.settings.trainSpeed || 250} km/h`;
+}
 function updateRideCam(dt) {
-  const r = D.updateRide(dt); if (!r) { sub = 'walk'; player.visible = true; return; }
+  const r = D.updateRide(dt); updateTrainHud(r); if (!r) { sub = 'walk'; player.visible = true; return; }
   P.x = r.x; P.z = r.z;
   rideCam.yaw -= (input.camDX || 0) * 0.006;
   if (cam.fp && r.fp) {
@@ -2358,6 +2382,14 @@ const api = {
   get remotes() { return remotes; },
   setCarWindow: (uid, open) => { const v = vehicles.get(uid); if (v && v.model.userData.glassMat) { v.model.userData.glassMat.opacity = open ? 0.12 : 0.92; } },
   setPedMood,
+  // プラグイン（ブロック）から使う操作
+  plug: {
+    warpTo: (x, z, l, f) => warpTo(x, z, l, f), clearNav: () => clearNav(), fastForward: (m) => fastForward(m),
+    isFP: () => !!cam.fp, toggleFP: () => toggleFP(), exitCar: () => { if (curVeh) exitCar(); },
+    enterNearest: () => { if (curVeh) return; let best = null, bd = 40; for (const o of vehicles.values()) { const d = Math.hypot(o.x - P.x, o.z - P.z); if (d < bd) { bd = d; best = o; } } if (best) enterCar(best); else UI.toast('近くに自分の車がありません', 'bad', 'car'); },
+    setShift: (k) => curVeh && setShift(curVeh, k), toggleAuto: () => curVeh && toggleAuto(curVeh), park: () => curVeh && startParkPick(curVeh),
+    press: (k) => press(k), refuel: () => { if (curVeh && curVeh.def.fuel) curVeh.data.fuel = curVeh.def.fuel; },
+  },
 };
 window.__game = { api, GM, G, W, UI, get S() { return S; }, P, cam, camera, scene, renderer, THREE, shopRoom, SHOP_ROOM, chase, nearStalls, beginAutoPark, setShift, navCv, get curVeh() { return curVeh; }, get gameT() { return gameT; } };
 initEditButtons(); initSecCamUI();

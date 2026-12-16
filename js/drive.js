@@ -310,7 +310,7 @@ export function updateRide(dt) {
   if (R.id === 'boat') m.rotation.z = Math.sin(R.t * 0.9) * 0.04;
   if (m.userData.rot) m.userData.rot.rotation.y += dt * 30;
   if (R.custom && R.custom.tick) R.custom.tick(R, p, dt);
-  return { x: p.x, y: p.y, z: p.z, h: m.rotation.y, done: R.s >= R.path.len - 0.5, id: R.id, prog: R.s / R.path.len, cam: R.custom && R.custom.cam, fp: R.custom && R.custom.fp };
+  return { x: p.x, y: p.y, z: p.z, h: m.rotation.y, done: R.s >= R.path.len - 0.5, id: R.id, prog: R.s / R.path.len, rem: R.path.len - R.s, s: R.s, sp, info: R.custom && R.custom.info, cam: R.custom && R.custom.cam, fp: R.custom && R.custom.fp };
 }
 
 // =====================================================================

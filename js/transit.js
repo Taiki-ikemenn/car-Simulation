@@ -253,6 +253,8 @@ export function updateRail(dt, px, pz, t, sfxBell) {
   for (let i = used; i < trainPool.length; i++) trainPool[i].visible = false;
 }
 // 電車に乗る：駅 a から 駅 b まで線路を走る（先頭車両はカメラが追いかける、うしろの車両もついてくる）
+// 電車の最高速度（設定・電車のディスプレイで変えられる。km/h → m/s）
+export function trainTop() { return Math.max(10, +(S.settings.trainSpeed || 250)) / 3.6; }
 export function rideTrain(a, b, back, onEnd) {
   const sA = G.RAIL.stS[a], sB = G.RAIL.stS[b]; if (sA < 0 || sB < 0 || sA === sB) return false;
   const dir = sB > sA ? 1 : -1, pts = [], len = Math.abs(sB - sA);
@@ -260,8 +262,9 @@ export function rideTrain(a, b, back, onEnd) {
   { const p = G.railAt(sB); pts.push([p.x, p.y + 0.4, p.z]); }
   const lead = buildTrainCar(true); addTrainInterior(lead); const tail = [1, 2, 3].map(() => { const o = buildTrainCar(false); scene.add(o); return o; });
   const stops = G.RAIL.stS.filter(s => s >= 0 && (s - sA) * dir > 30 && (sB - s) * dir > 30).map(s => Math.abs(s - sA));
-  return D.startCustom({ id: 'train', n: `まちライフ鉄道（${G.STATIONS[b].name}ゆき）`, pts, speed: 70, model: lead, back, cam: [26, 7], fp: [0.55, 2.62, 1.5], dispose: true,
-    speedAt: (R) => { const left = R.path.len - R.s; let near = 1e9; for (const q of stops) near = Math.min(near, Math.abs(q - R.s)); return Math.max(4, Math.min(70, 4 + R.s * 0.9, 3 + left * 0.55, 22 + near * 0.8)); },
+  const info = { dest: G.STATIONS[b].name, stops: G.RAIL.stS.map((s, k) => [s, k]).filter(([s]) => s >= 0 && (s - sA) * dir > 30 && (sB - s) * dir > 30).map(([s, k]) => ({ d: Math.abs(s - sA), n: G.STATIONS[k].name })).sort((p, q) => p.d - q.d) };
+  return D.startCustom({ id: 'train', n: `まちライフ鉄道（${G.STATIONS[b].name}ゆき）`, pts, speed: 70, model: lead, back, cam: [26, 7], fp: [0.55, 2.62, 1.5], dispose: true, info,
+    speedAt: (R) => { const left = R.path.len - R.s; let near = 1e9; for (const q of stops) near = Math.min(near, Math.abs(q - R.s)); const top = trainTop(), k = Math.max(1, top / 70); return Math.max(4, Math.min(top, 4 + R.s * 0.9 * k, 3 + left * 0.55 * k, 22 + near * 0.8 * k)); },
     tick: (R) => { const s0 = sA + R.s * dir; tail.forEach((o, k) => { const s = s0 - (k + 1) * 19 * dir, p = G.railAt(s), q1 = G.railAt(s + 6 * dir), q2 = G.railAt(s - 6 * dir); o.position.set(p.x, p.y + 0.4, p.z); o.rotation.y = Math.atan2(q1.x - q2.x, q1.z - q2.z); }); },
     onEnd: () => { tail.forEach(o => scene.remove(o)); onEnd && onEnd(); } });
 }
