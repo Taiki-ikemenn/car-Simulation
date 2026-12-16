@@ -682,11 +682,11 @@ function trainGo(f) {
   UI.toast(`${dest.name}ゆきの電車に乗りました（${tk.n}駅）。「おりる」ですぐ着くこともできます`, 'good', 'train');
   api.rideCustom(() => TR.rideTrain(st.idx, tk.to, back, () => UI.toast(`${dest.name}に着きました`, 'good', 'train')));
 }
-// ---------- パトカー：一般道で150km/hをこえるとスピード違反（高速道路はOK） ----------
+// ---------- パトカー：一般道で180km/hをこえるとスピード違反（高速道路はOK） ----------
 const chase = { on: false, m: null, over: 0, top: 0, lost: 0, x: 0, z: 0, h: 0, t: 0 };
 function updateChase(dt) {
   const v = curVeh;
-  if (v && v.def.type !== 'bicycle' && v.lvl === 'g' && !v.auto && v.speedKmh > 150) chase.over += dt; else chase.over = Math.max(0, chase.over - dt * 0.5);
+  if (v && v.def.type !== 'bicycle' && v.lvl === 'g' && !v.auto && v.speedKmh > 180) chase.over += dt; else chase.over = Math.max(0, chase.over - dt * 0.5);
   if (!chase.on && v && chase.over > 1.5) {
     chase.on = true; chase.top = v.speedKmh; chase.lost = 0; chase.t = 0;
     if (!chase.m) { chase.m = buildCar('sedan', '#f4f4f4', { simple: true }); decorateEmergency(chase.m, 'police'); }
@@ -705,9 +705,9 @@ function updateChase(dt) {
   // つかまる：止まる・車をおりる
   if ((!v || Math.abs(v.vf) < 2.2) && realD < 22) {
     chase.on = false; scene.remove(chase.m);
-    let fine = Math.round((10000 + Math.max(0, chase.top - 150) * 300) / 100) * 100; const om = GM.has('omamori'); if (om) fine = Math.round(fine / 2);
+    let fine = Math.round((10000 + Math.max(0, chase.top - 180) * 300) / 100) * 100; const om = GM.has('omamori'); if (om) fine = Math.round(fine / 2);
     GM.addMoney(-fine, 'スピード違反の反則金'); S.violations = (S.violations || 0) + 1; AU.sfx('error');
-    UI.dialog('警察官', `スピード違反です。一般道で ${Math.round(chase.top)}km/h 出ていました（150km/h まではOKの道です）。\n反則金 ${GM.yen(fine)} です${om ? '（お守りで半分になりました）' : ''}。安全運転でね！`, [['ごめんなさい', null]]);
+    UI.dialog('警察官', `スピード違反です。一般道で ${Math.round(chase.top)}km/h 出ていました（180km/h まではOKの道です）。\n反則金 ${GM.yen(fine)} です${om ? '（お守りで半分になりました）' : ''}。安全運転でね！`, [['ごめんなさい', null]]);
     return;
   }
   // にげきる：高速道路に入る・ずっと遠い
