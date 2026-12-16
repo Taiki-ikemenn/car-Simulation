@@ -7,7 +7,7 @@ import { NPC_SPECIES, NPC_NAMES, CAR_COLORS, HUMAN_NAMES } from './data.js';
 
 const { L, P, N } = G;
 const TYPES = ['kei', 'kei', 'compact', 'compact', 'sedan', 'minivan', 'suv', 'van', 'ev', 'kei_truck', 'luxury', 'sports'];
-let scene, traffic = [], peds = [], rnd = Math.random;
+let scene, traffic = [], peds = [], hwCars = [], rnd = Math.random;
 const leftVec = (h) => [Math.cos(h), -Math.sin(h)];
 const headingOf = (axis, dir) => axis === 'v' ? (dir > 0 ? 0 : Math.PI) : (dir > 0 ? Math.PI / 2 : -Math.PI / 2);
 const laneDist = (k, lane) => k === 3 ? [1.7, 5.0][lane % 2] : k === 2 ? 2.3 : 1.9;
@@ -39,6 +39,13 @@ export function decorateEmergency(m, kind) {
 export function nearestSiren(px, pz) { let best = null, bd = 1e9; for (const c of traffic) if (c.active && c.emerg && c.on) { const d = Math.hypot(c.m.position.x - px, c.m.position.z - pz); if (d < bd) { bd = d; best = c; } } return best ? { d: bd, kind: best.emerg } : null; }
 export function initNPC(sc, counts) {
   scene = sc;
+  // 高速道路の車
+  for (let k = 0; k < (counts.hw || 0); k++) {
+    const type = TYPES[(k * 5 + 3) % TYPES.length];
+    const m = buildCar(k % 9 === 4 ? 'van' : type, CAR_COLORS[(k * 11 + 2) % CAR_COLORS.length], { simple: true });
+    m.visible = false; scene.add(m);
+    hwCars.push({ m, active: false, len: m.userData.dims.L });
+  }
   for (let k = 0; k < counts.cars; k++) {
     const type = TYPES[k % TYPES.length];
     const m = buildCar(type, CAR_COLORS[(k * 7) % CAR_COLORS.length], { simple: true });
@@ -257,7 +264,106 @@ function updatePed(p, dt, player, t) {
 }
 
 let spawnTimer = 0;
+// ---------- 高速道路の車（2車線ずつ・追いこし・ときどき渋滞） ----------
+const HW_LANE = [5.3, 1.85];          // 0=走行車線（左）, 1=追いこし車線（右）
+export const jams = [];               // 渋滞 { ri, dir, s0, s1, until }
+let hwSpawnT = 0, jamT = 40, nearRuns = [], nearRunsT = 0;
+function hwPos(c) {
+  const r = G.HW_RUNS[c.ri], ld = c.ld;
+  if (r.vert) return [r.c + c.dir * ld, c.s, c.dir > 0 ? 0 : Math.PI];
+  return [c.s, r.c - c.dir * ld, c.dir > 0 ? Math.PI / 2 : -Math.PI / 2];
+}
+const runS = (r, x, z) => r.vert ? z : x, runP = (r, x, z) => r.vert ? x : z;
+function inJam(ri, dir, s, now) { for (const j of jams) if (j.ri === ri && j.dir === dir && now < j.until && (dir > 0 ? s > j.s0 - 30 && s < j.s1 : s < j.s1 + 30 && s > j.s0)) return j; return null; }
+function spawnHW(c, focus, now) {
+  if (!nearRuns.length) return false;
+  for (let tries = 0; tries < 6; tries++) {
+    // 渋滞があれば、そこに多めに出す
+    const jam = jams.find(j => now < j.until && nearRuns.includes(j.ri));
+    let ri, dir, s;
+    if (jam && rnd() < 0.5) { ri = jam.ri; dir = jam.dir; s = jam.s0 + rnd() * (jam.s1 - jam.s0); }
+    else { ri = nearRuns[Math.floor(rnd() * nearRuns.length)]; dir = rnd() < 0.5 ? 1 : -1; const r = G.HW_RUNS[ri]; s = runS(r, focus.x, focus.z) + (rnd() * 2 - 1) * 620; }
+    const r = G.HW_RUNS[ri]; if (s < r.a + 30 || s > r.b - 30) continue;
+    const fs = runS(r, focus.x, focus.z), fp = Math.abs(runP(r, focus.x, focus.z) - r.c);
+    if (fp < 40 && Math.abs(s - fs) < 170) continue;           // 目の前には急に出さない
+    if (Math.hypot(fp, s - fs) > 700) continue;
+    const lane = rnd() < 0.62 ? 0 : 1, j = inJam(ri, dir, s, now), gap = j ? 8 : 30;
+    if (hwCars.some(o => o.active && o.ri === ri && o.dir === dir && o.lane === lane && Math.abs(o.s - s) < gap)) continue;
+    const maxV = (82 + rnd() * 48) / 3.6;
+    Object.assign(c, { active: true, ri, dir, s, lane, ld: HW_LANE[lane], maxV, v: j ? 3 : maxV * 0.9, lcT: 0 });
+    c.m.visible = true; return true;
+  }
+  return false;
+}
+function updateHW(dt, t, focus, player, now) {
+  nearRunsT -= dt;
+  if (nearRunsT <= 0) { nearRunsT = 1; nearRuns = []; G.HW_RUNS.forEach((r, ri) => { const p = Math.abs(runP(r, focus.x, focus.z) - r.c), s = runS(r, focus.x, focus.z); if (p < 650 && s > r.a - 600 && s < r.b + 600) nearRuns.push(ri); }); }
+  // ときどき渋滞が起きる（近くの高速で）
+  jamT -= dt;
+  for (let i = jams.length - 1; i >= 0; i--) if (now > jams[i].until) jams.splice(i, 1);
+  if (jamT <= 0) {
+    jamT = 70 + rnd() * 110;
+    if (nearRuns.length && jams.length < 2 && rnd() < 0.55) {
+      const ri = nearRuns[Math.floor(rnd() * nearRuns.length)], r = G.HW_RUNS[ri], dir = rnd() < 0.5 ? 1 : -1;
+      const len = 350 + rnd() * 700, mid = runS(r, focus.x, focus.z) + dir * (150 + rnd() * 500);
+      const s0 = Math.max(r.a + 40, mid - len / 2), s1 = Math.min(r.b - 40, mid + len / 2);
+      if (s1 - s0 > 150) jams.push({ ri, dir, s0, s1, until: now + 150 + rnd() * 200 });
+    }
+  }
+  hwSpawnT -= dt; const allow = hwSpawnT <= 0; if (allow) hwSpawnT = 0.2;
+  let spawned = 0;
+  const ph = player[0], pr = ph && ph.hw;
+  for (const c of hwCars) {
+    if (!c.active) { if (allow && spawned < 3 && spawnHW(c, focus, now)) spawned++; continue; }
+    const r = G.HW_RUNS[c.ri];
+    if (c.s < r.a + 5 || c.s > r.b - 5) { c.active = false; c.m.visible = false; continue; }
+    const fs = runS(r, focus.x, focus.z), fp = runP(r, focus.x, focus.z) - r.c;
+    if (Math.hypot(fp, c.s - fs) > 760) { c.active = false; c.m.visible = false; continue; }
+    // 前の車（同じ車線）
+    let ahead = 1e9, aheadV = 0, other = 1e9, otherBehind = 1e9;
+    for (const o of hwCars) {
+      if (o === c || !o.active || o.ri !== c.ri || o.dir !== c.dir) continue;
+      const ds = (o.s - c.s) * c.dir;
+      if (Math.abs(o.ld - c.ld) < 1.8) { if (ds > 0 && ds < ahead) { ahead = ds; aheadV = o.v; } }
+      else if (Math.abs(o.ld - HW_LANE[1 - c.lane]) < 1.8) { if (ds > -14 && ds < other) other = ds; if (ds <= 0 && -ds < otherBehind) otherBehind = -ds; }
+    }
+    // プレイヤーの車（高速の上にいるとき）
+    if (pr && pr.run === c.ri) {
+      const ps = runS(r, ph.x, ph.z), lat = (runP(r, ph.x, ph.z) - r.c) * (r.vert ? c.dir : -c.dir);
+      const ds = (ps - c.s) * c.dir;
+      if (lat > 0 && Math.abs(lat - c.ld) < 2.4 && ds > 0 && ds < ahead) { ahead = ds; aheadV = ph.speed; }
+    }
+    let target = c.maxV;
+    const jam = inJam(c.ri, c.dir, c.s, now);
+    if (jam) target = Math.min(target, 3 + 6 * (0.5 + 0.5 * Math.sin(t * 0.35 + c.s * 0.015)));   // のろのろ・ストップ＆ゴー
+    const safe = jam ? 7 : 12;
+    if (ahead < 90) target = Math.min(target, Math.max(0, (ahead - safe) * (jam ? 0.7 : 0.55)) + Math.min(aheadV, target) * (ahead < 40 ? 0.6 : 0.85));
+    if (ahead < safe) target = Math.min(target, Math.max(0, aheadV - 1));
+    // 追いこし：前が遅くて、となりの車線が空いていたら車線変更
+    c.lcT -= dt;
+    if (!jam && c.lcT <= 0 && ahead < 60 && aheadV < c.maxV - 3 && other > 45 && otherBehind > 18) { c.lane = 1 - c.lane; c.lcT = 6; }
+    else if (!jam && c.lane === 1 && c.lcT <= 0 && other > 70 && otherBehind > 25) { c.lane = 0; c.lcT = 8; }   // 追いこしたら左にもどる
+    c.ld += (HW_LANE[c.lane] - c.ld) * Math.min(1, dt * 0.9);
+    c.v += THREE.MathUtils.clamp(target - c.v, -8 * dt, 2.4 * dt);
+    c.s += c.v * dt * c.dir;
+    const [x, z, h] = hwPos(c);
+    c.x = x; c.z = z;
+    c.m.position.set(x, G.runY(c.ri, c.s), z); c.m.rotation.y = h + (HW_LANE[c.lane] - c.ld) * 0.03 * (r.vert ? 1 : 1);
+    spinWheels(c, dt);
+  }
+}
+export function hwList() { return hwCars; }
+// 高速道路の上でのプレイヤーとの当たり判定
+export function hwCollide(x, z, r, y) {
+  for (const c of hwCars) {
+    if (!c.active || Math.abs(c.m.position.y - y) > 2) continue;
+    const dx = x - c.m.position.x, dz = z - c.m.position.z, d = Math.hypot(dx, dz), rr = r + c.len * 0.42;
+    if (d < rr && d > 0.01) return { nx: dx / d, nz: dz / d, pen: rr - d, car: c };
+  }
+  return null;
+}
 export function updateNPC(dt, t, focus, player, hour) {
+  if (hwCars.length) updateHW(dt, t, focus, player, t);
   // 夜は人が少なめ
   const pedMax = Math.round(peds.length * (hour >= 22 || hour < 5 ? 0.3 : 1));
   spawnTimer -= dt;
@@ -272,7 +378,7 @@ export function updateNPC(dt, t, focus, player, hour) {
         if (c.on) c.maxV = Math.max(c.maxV, SPEED[c.k] * 1.35);
         const L = c.m.userData.lights, ph = Math.floor(t * 6) % 2; if (L) { L[0].material.emissiveIntensity = c.on && ph ? 2.5 : 0.15; L[1].material.emissiveIntensity = c.on && !ph ? 2.5 : 0.15; }
       }
-    } else if (allowSpawn && spawned < 2) { if (spawnCar(c, focus.x, focus.z)) spawned++; }
+    } else if (allowSpawn && spawned < 3) { if (spawnCar(c, focus.x, focus.z)) spawned++; }
   }
   let activeP = 0;
   for (const p of peds) {
@@ -316,7 +422,7 @@ export function trafficCollide(x, z, r) {
   }
   return null;
 }
-export function hideAllNPC() { for (const c of traffic) { c.active = false; c.m.visible = false; } for (const p of peds) { p.active = false; p.m.visible = false; } }
+export function hideAllNPC() { for (const c of traffic) { c.active = false; c.m.visible = false; } for (const c of hwCars) { c.active = false; c.m.visible = false; } for (const p of peds) { p.active = false; p.m.visible = false; } }
 export function trafficList() { return traffic; }
 export function pedList() { return peds; }
 export function emergList() { const out = []; for (const c of traffic) if (c.active && c.emerg) out.push({ x: c.m.position.x, z: c.m.position.z, h: c.m.rotation.y, kind: c.emerg, on: c.on }); return out; }

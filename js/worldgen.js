@@ -745,3 +745,24 @@ export function crossClosed(cr, t) { const u = (((cr.s - t * TRAIN_V) % TRAIN_GA
 export function railAt(s) { const R = RAIL; s = Math.max(0, Math.min(R.len - 0.01, s)); let lo = 0, hi = R.cum.length - 1; while (lo < hi - 1) { const m = (lo + hi) >> 1; if (R.cum[m] <= s) lo = m; else hi = m; } const a = R.pts[lo], b = R.pts[hi], t = (s - R.cum[lo]) / ((R.cum[hi] - R.cum[lo]) || 1); return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, y: a[2] + (b[2] - a[2]) * t, h: Math.atan2(b[0] - a[0], b[1] - a[1]) }; }
 // 踏切の場所（道路の線・ブロック）からさがす
 export const CROSS_AT = new Map(RAIL.cross.map(c => [`${c.vert ? 'v' : 'h'}${c.line}:${c.blk}`, c]));
+
+// お店の前に駐車場を置けないとき（前が狭い）は、建物の横に駐車場をつくる
+export function shopFrontPk(f) {
+  const lr = lotRect(f.bi, f.bj), b = f.box; if (!b || !f.face) return null;
+  return { S: [b.x0 - 4, b.z1, b.x1 + 4, lr.z1], N: [b.x0 - 4, lr.z0, b.x1 + 4, b.z0], E: [b.x1, b.z0 - 4, lr.x1, b.z1 + 4], W: [lr.x0, b.z0 - 4, b.x0, b.z1 + 4] }[f.face];
+}
+export function shopSideLot(f) {
+  if (!f.box || !f.face || f.kind === 'camp' || f.kind === 'coinpark') return null;
+  const pk = shopFrontPk(f); if (!pk) return null;
+  const vert = f.face === 'S' || f.face === 'N', depth = vert ? Math.abs(pk[3] - pk[1]) : Math.abs(pk[2] - pk[0]);
+  if (depth >= 7) return null;
+  const lr = lotRect(f.bi, f.bj), b = f.box;
+  let lot = null;
+  if (vert) { const L0 = b.x0 - 1 - (lr.x0 + 1), R0 = lr.x1 - 1 - (b.x1 + 1); if (Math.max(L0, R0) < 6) return null; lot = L0 >= R0 ? [lr.x0 + 1, b.z0, b.x0 - 1, b.z1] : [b.x1 + 1, b.z0, lr.x1 - 1, b.z1]; }
+  else { const L0 = b.z0 - 1 - (lr.z0 + 1), R0 = lr.z1 - 1 - (b.z1 + 1); if (Math.max(L0, R0) < 6) return null; lot = L0 >= R0 ? [b.x0, lr.z0 + 1, b.x1, b.z0 - 1] : [b.x0, b.z1 + 1, b.x1, lr.z1 - 1]; }
+  // 区画：車は通路と直角（vert のときは x 方向を向く）
+  const stalls = [], [x0, z0, x1, z1] = lot;
+  if (vert) { const d = Math.min(5, x1 - x0 - 0.6), cx = (x0 + x1) / 2; for (let z = z0 + 0.4; z + 2.6 <= z1; z += 2.6) stalls.push([cx, z + 1.3, Math.PI / 2, 2.4, d]); }
+  else { const d = Math.min(5, z1 - z0 - 0.6), cz = (z0 + z1) / 2; for (let x = x0 + 0.4; x + 2.6 <= x1; x += 2.6) stalls.push([x + 1.3, cz, 0, 2.4, d]); }
+  return stalls.length ? { lot, vert, stalls } : null;
+}

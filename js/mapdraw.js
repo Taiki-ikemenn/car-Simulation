@@ -1,6 +1,7 @@
 // 地図の描画（ミニマップと全体マップで共通）＋ 道のりの探索（ナビ）
 import * as G from './worldgen.js';
 import { CHAINS } from './data.js';
+import { jams } from './npc.js';
 const { L, P, N } = G;
 
 let base = null; // 全体の縮小画像（1ブロック = 6px）
@@ -84,6 +85,14 @@ export function drawMap(ctx, cx, cz, scale, w, h, rot = 0, o = {}) {
   // 高速道路
   ctx.lineCap = 'round';
   for (const [w, c] of [[Math.max(22, 6 / scale), '#0f5a32'], [Math.max(14, 3.6 / scale), '#2fbf7a']]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); for (const r of G.HW_RUNS) { if (r.vert) { ctx.moveTo(r.c, r.a); ctx.lineTo(r.c, r.b); } else { ctx.moveTo(r.a, r.c); ctx.lineTo(r.b, r.c); } } ctx.stroke(); }
+  // 渋滞（赤）
+  if (o.jamT != null) for (const j of jams) {
+    if (o.jamT > j.until) continue; const r = G.HW_RUNS[j.ri]; if (!r) continue;
+    const off = Math.max(3, 2 / scale) * (r.vert ? j.dir : -j.dir), w = Math.max(9, 3.4 / scale);
+    ctx.strokeStyle = '#ff2a2a'; ctx.lineWidth = w; ctx.beginPath();
+    if (r.vert) { ctx.moveTo(r.c + off, j.s0); ctx.lineTo(r.c + off, j.s1); } else { ctx.moveTo(j.s0, r.c + off); ctx.lineTo(j.s1, r.c + off); }
+    ctx.stroke();
+  }
   ctx.fillStyle = '#fff'; for (const ic of G.HW_ICS) { ctx.beginPath(); ctx.arc(ic.x, ic.z, Math.max(12, 4 / scale), 0, Math.PI * 2); ctx.fill(); }
   // ルート
   if (o.route && o.route.length > 1) {

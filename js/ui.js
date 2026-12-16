@@ -25,7 +25,7 @@ import * as TR from './transit.js';
 import { HELP_TABS } from './help.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.23.1';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.24.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -500,6 +500,8 @@ export function openMap(pick) {
       <div class="map-filter" id="mapF"></div>
       <div class="map-tools"><button class="ibtn" id="mZin">${icon('plus')}</button><button class="ibtn" id="mZout">${icon('minus')}</button><button class="ibtn" id="mMe">${icon('nav')}</button><button class="ibtn" id="mAll">${icon('globe')}</button><button class="ibtn" id="mGuide" title="どこで売れる？">${icon('sell')}</button></div>
       <div class="map-search"><div class="ms-row">${icon('search', 16)}<input id="mQ" placeholder="場所をさがす（例：コンビニ、ひまわり駅、病院）" autocomplete="off"><button class="ibtn small hidden" id="mQx">${icon('close', 14)}</button></div><div class="ms-res hidden" id="mRes"></div></div>
+      <button class="mapHw b3 ${S.settings.navAutoStart ? 'on' : ''}" id="mAuto">${icon('nav', 16)} 自動運転：${S.settings.navAutoStart ? 'ナビを決めたら自動で開始' : '自分で開始'}</button>
+      <button class="mapHw b2 ${S.settings.navAutoPark ? 'on' : ''}" id="mPark">${icon('parking', 16)} 目的地で：${S.settings.navAutoPark ? '駐車場があれば駐車する' : '駐車しない'}</button>
       <button class="mapHw ${S.settings.navHighway ? 'on' : ''}" id="mHw">${icon('route', 16)} 高速：${S.settings.navHighway ? 'できるだけ使う' : '使わない'}</button><div class="hwBadge map ${api.nav.target && api.nav.hw ? '' : 'hidden'}" id="mHwB">高速利用</div>
       <div class="map-legend">${[[3, '都心'], [4, '商業地'], [5, '住宅街'], [7, '農地'], [8, '森'], [9, '公園'], [2, '砂浜'], [10, '港']].map(([z, n]) => `<span><i style="background:${G.ZONE_COLORS[z]}"></i>${n}</span>`).join('')}</div>
       <div class="map-info hidden" id="mapInfo" style="top:auto;bottom:44px"></div></div>`;
@@ -527,7 +529,7 @@ export function openMap(pick) {
       const px = api.curVeh ? api.curVeh.x : api.P.x, pz = api.curVeh ? api.curVeh.z : api.P.z;
       marks.push([px, pz, '#ff9f2d', 'circle', 9, 'いまここ']);
       if (st.sel) marks.push([st.sel[0], st.sel[1], '#ff3a6a', 'pin', 10]);
-      drawMap(ctx, st.x, st.z, st.scale, W0, H0, 0, { route: api.navDisp(), facilities: facs, filter: st.filter ? (f) => f.kind === st.filter : null, marks, labels: true });
+      drawMap(ctx, st.x, st.z, st.scale, W0, H0, 0, { route: api.navDisp(), facilities: facs, filter: st.filter ? (f) => f.kind === st.filter : null, marks, labels: true, jamT: api.nowT() });
       st.facs = facs;
     };
     requestAnimationFrame(draw);
@@ -550,6 +552,8 @@ export function openMap(pick) {
       showInfo(hit, wx, wz);
     });
     wrap.addEventListener('wheel', (e) => { st.scale = Math.max(0.012, Math.min(3, st.scale * (e.deltaY > 0 ? 0.85 : 1.18))); draw(); }, { passive: true });
+    $('mAuto').onclick = () => { S.settings.navAutoStart = !S.settings.navAutoStart; AU.sfx('switch'); const el = $('mAuto'); el.classList.toggle('on', S.settings.navAutoStart); el.innerHTML = `${icon('nav', 16)} 自動運転：${S.settings.navAutoStart ? 'ナビを決めたら自動で開始' : '自分で開始'}`; toast(S.settings.navAutoStart ? '車に乗っているときにナビを決めると、自動運転がすぐ始まります（さいしょの車・自転車はのぞく）' : '自動運転は、カーナビのボタンで始めます', '', 'nav'); };
+    $('mPark').onclick = () => { S.settings.navAutoPark = !S.settings.navAutoPark; AU.sfx('switch'); const el = $('mPark'); el.classList.toggle('on', S.settings.navAutoPark); el.innerHTML = `${icon('parking', 16)} 目的地で：${S.settings.navAutoPark ? '駐車場があれば駐車する' : '駐車しない'}`; toast(S.settings.navAutoPark ? '目的地に着いたら、近くの空いている駐車場に自動で駐車します' : '目的地に着いても自動で駐車しません', '', 'parking'); };
     $('mHw').onclick = () => {
       S.settings.navHighway = !S.settings.navHighway; AU.sfx('switch');
       const el = $('mHw'); el.classList.toggle('on', S.settings.navHighway); el.innerHTML = `${icon('route', 16)} 高速：${S.settings.navHighway ? 'できるだけ使う' : '使わない'}`;
@@ -2198,9 +2202,10 @@ Object.assign(SHOP_TABS, {
   // ---- 消防署 ----
   fire(b, f, c, re) {
     const fi = api.fireInfo(), toured = CI.cityDone('firetour');
-    b.innerHTML = `${fi ? `<div class="li" style="border:2px solid #d8302a">${icon('flame', 28)}<div class="grow"><b>火事が起きています！</b><small>${esc(fi.name)}・ここから ${fi.dist}m　行って「消火を手伝う」とお礼 5,000円</small></div><button class="btn primary" id="frNav">ナビ</button></div>` : `<div class="note">${icon('check', 16)} いまは火事はありません。火事が起きると、おしらせとナビでお知らせします</div>`}
+    b.innerHTML = `${fi ? `<div class="li" style="border:2px solid #d8302a">${icon('flame', 28)}<div class="grow"><b>火事が起きています！</b><small>${esc(fi.name)}・ここから ${fi.dist}m　行って「消火を手伝う」とお礼 5,000円</small></div><button class="btn primary" id="frNav">ナビ</button></div>` : `<div class="item"><div class="row"><div class="ic" style="background:#d8302a;color:#fff">${icon('siren', 24)}</div><div><div class="nm">出動を待つ</div><div class="pr">消火を手伝うとお礼 5,000円</div></div></div><div class="ds">消防署で待機すると、すぐに近くで火事が起きて出動指令がきます。消防車で現場へ行くか、自分で行くか選べます。火事は消防署で待ったときだけ起きます</div><div class="acts"><button class="btn primary big" id="frWait">${icon('siren', 18)} 出動を待つ</button></div></div>`}
       <div class="item" style="margin-top:10px"><div class="row"><div class="ic">${icon('flame', 24)}</div><div><div class="nm">消防署の見学（無料・1日1回）</div><div class="pr">気分 +12</div></div></div><div class="ds">消防車に乗ったり、はしご車をながめたり。30分</div><div class="acts"><button class="btn primary big" id="frTour" ${toured ? 'disabled' : ''}>${toured ? '今日はもう見学しました' : '見学する'}</button></div></div>`;
     if ($('frNav')) $('frNav').onclick = () => { api.setNav(fi.x, fi.z, `火事：${fi.name}`); closeAll(); toast('火事の現場へナビをセットしました', 'good', 'nav'); };
+    if ($('frWait')) $('frWait').onclick = () => { closeAll(); api.waitFire(f); };
     if ($('frTour')) $('frTour').onclick = () => { CI.markCity('firetour'); closePanel(); api.fade(() => { api.fastForward(30); statUp({ mood: 12 }); GM.emit('tour'); toast('消防車かっこよかった！ 気分 +12', 'gold', 'flame'); AU.sfx('fanfare'); }); };
   },
   // ---- 気象台 ----

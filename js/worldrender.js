@@ -776,6 +776,13 @@ function blockContent(ctx, bi, bj) {
       if (vert) for (let x = pk[0] + 2; x < pk[2] - 1; x += 2.6) ctx.mk.quad(x, pk[1] + 1.5, x + 0.12, pk[1] + 6, 0.19, COL.white, 0);
       else for (let z = pk[1] + 2; z < pk[3] - 1; z += 2.6) ctx.mk.quad(pk[0] + 1.5, z, pk[0] + 6, z + 0.12, 0.19, COL.white, 0);
     }
+    // 前が狭いお店は、建物の横にも駐車場
+    const sl = G.shopSideLot(fac);
+    if (sl) {
+      const [x0, z0, x1, z1] = sl.lot; gb.quad(x0, z0, x1, z1, 0.16, COL.asphalt2, 0.02);
+      for (const st of sl.stalls) { if (sl.vert) { ctx.mk.quad(st[0] - st[4] / 2, st[1] - 1.3, st[0] + st[4] / 2, st[1] - 1.18, 0.19, COL.white, 0); } else { ctx.mk.quad(st[0] - 1.3, st[1] - st[4] / 2, st[0] - 1.18, st[1] + st[4] / 2, 0.19, COL.white, 0); } }
+      avoid.x0 = Math.min(avoid.x0, x0 - 1); avoid.x1 = Math.max(avoid.x1, x1 + 1); avoid.z0 = Math.min(avoid.z0, z0 - 1); avoid.z1 = Math.max(avoid.z1, z1 + 1);
+    }
   }
   const free = (x0, z0, x1, z1) => !avoid || x1 < avoid.x0 || x0 > avoid.x1 || z1 < avoid.z0 || z0 > avoid.z1;
   const W_ = lr.x1 - lr.x0, D_ = lr.z1 - lr.z0;

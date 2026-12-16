@@ -21,7 +21,7 @@ import { S } from './game.js';
 import { CARS, CHAINS, HOUSES, ITEMS, CROPS, STARTER_CLOTHES, clothId } from './data.js';
 import { buildCar, buildPlayer, animateChar, buildTent, labelSprite, buildHeld, buildCritter } from './models.js';
 import { Vehicle, collideWalker } from './vehicle.js';
-import { initNPC, updateNPC, nearestPed, trafficCollide, hideAllNPC, setPedMood, pinPed, pins, nearestSiren, decorateEmergency, emergList, pedList, trafficList } from './npc.js';
+import { initNPC, updateNPC, nearestPed, trafficCollide, hideAllNPC, setPedMood, pinPed, pins, nearestSiren, decorateEmergency, emergList, pedList, trafficList, hwList, hwCollide, jams } from './npc.js';
 import { drawNav3D, inPoly } from './nav3d.js';
 import { input, initInput, pollInput, consume, resetInputFrame, setSensitivity } from './input.js';
 import { interior, initInterior, buildRoom, animateInterior, nearestInteract, roomCollide, applyState, setGhost, addItem, removeItem, setMainLight } from './interior.js';
@@ -106,8 +106,8 @@ async function boot() {
   GM.setState(SV.loadLocal() || GM.newGame());
   await buildAround(S.pos.x, S.pos.z, 0.2, 0.75);
   setLoad(0.8, '街の人たちを呼んでいます…'); await tick();
-  const cnt = { low: [14, 20], mid: [24, 34], high: [36, 50] }[S.settings.npcCount] || [24, 34];
-  initNPC(scene, { cars: cnt[0], peds: cnt[1] });
+  const cnt = { low: [24, 20, 14], mid: [46, 34, 30], high: [68, 50, 44] }[S.settings.npcCount] || [46, 34, 30];
+  initNPC(scene, { cars: cnt[0], peds: cnt[1], hw: cnt[2] });
   setLoad(0.95, 'たいアカウントに接続しています…'); await tick();
   SV.initCloud((u) => UI.refreshTitle());
   setLoad(1, '準備ができました');
@@ -137,6 +137,10 @@ function toTitle() {
 }
 // ---------- お店の中（全部のお店で共通の店内） ----------
 const SHOP_ROOM = { x: 9650, z: -9650 };
+// お店の中のライト：最初からシーンに置いておき、強さだけ変える（ライトの数が変わると固まるため）
+const shopL1 = new THREE.PointLight(0xffffff, 0, 26, 1.4); shopL1.position.set(SHOP_ROOM.x, 3.6, SHOP_ROOM.z - 3); scene.add(shopL1);
+const shopL2 = new THREE.PointLight(0xffffff, 0, 22, 1.4); shopL2.position.set(SHOP_ROOM.x, 3.6, SHOP_ROOM.z + 5); scene.add(shopL2);
+function shopLights(on) { shopL1.intensity = on ? 9 : 0; shopL2.intensity = on ? 7 : 0; }
 const shopRoom = { decorCache: {}, decorKey: '', decor: null, f: null, g: null, signMat: null, stripeMat: null, boxes: [], hit(x, z) { return this.boxes.some(b => x > b[0] - 0.3 && x < b[2] + 0.3 && z > b[1] - 0.3 && z < b[3] + 0.3); } };
 function buildShopRoom() {
   const g = new THREE.Group(), R = SHOP_ROOM; g.position.set(R.x, 0, R.z);
@@ -157,8 +161,6 @@ function buildShopRoom() {
   box(1.1, 2.2, 0.08, M(0x7a8088), 5.2, 0, -8.95); box(0.5, 0.18, 0.02, M(0xffd23a), 5.2, 1.7, -8.9);
   // 入口（自動ドア）
   box(3, 2.4, 0.06, new THREE.MeshStandardMaterial({ color: 0x9ad0ff, transparent: true, opacity: 0.35 }), 0, 0, 8.97);
-  const l1 = new THREE.PointLight(0xffffff, 9, 26, 1.4); l1.position.set(0, 3.6, -3); g.add(l1);
-  const l2 = new THREE.PointLight(0xffffff, 7, 22, 1.4); l2.position.set(0, 3.6, 5); g.add(l2);
   g.visible = false; scene.add(g); shopRoom.g = g; shopRoom.base = shopRoom.boxes.slice();
 }
 function enterShop(f) {
@@ -176,7 +178,7 @@ function enterShop(f) {
       shopRoom.floorMat.color.set(shopRoom.decor.floor); shopRoom.wallMat.color.set(shopRoom.decor.wall);
     }
     shopRoom.signMat.map = W.getSignTex(f.chain); shopRoom.signMat.needsUpdate = true;
-    shopRoom.g.visible = true;
+    shopRoom.g.visible = true; shopLights(true);
     P.x = SHOP_ROOM.x; P.z = SHOP_ROOM.z + 4.5; P.h = Math.PI; cam.yaw = 0;
     // 入った場所が家具の中なら、近くのあいている場所へ（閉じこめられないように）
     if (shopRoom.hit(P.x, P.z)) { outer: for (let r = 0.5; r < 6; r += 0.5) for (let a = 0; a < 16; a++) { const x = SHOP_ROOM.x + Math.sin(a / 16 * Math.PI * 2) * r, z = SHOP_ROOM.z + 4.5 + Math.cos(a / 16 * Math.PI * 2) * r; if (!shopRoom.hit(x, z) && Math.abs(x - SHOP_ROOM.x) < 6.4 && z < SHOP_ROOM.z + 8.6) { P.x = x; P.z = z; break outer; } } }
@@ -187,7 +189,7 @@ function exitShop() {
   P3.quit();
   const f = shopRoom.f; if (!f) return;
   AU.sfx('door');
-  fade(() => { shopRoom.f = null; shopRoom.g.visible = false; P.x = f.doorX; P.z = f.doorZ; P.h = Math.atan2(f.doorX - f.x, f.doorZ - f.z); });
+  fade(() => { shopRoom.f = null; shopRoom.g.visible = false; shopLights(false); P.x = f.doorX; P.z = f.doorZ; P.h = Math.atan2(f.doorX - f.x, f.doorZ - f.z); });
 }
 // 島になって海になった場所にいたら、テントの前へ
 const inSea = (x, z) => G.zoneAtPos(x, z) === G.Z.SEA && !G.roadAt(x, z);
@@ -312,6 +314,7 @@ function updateMailFlags() { const up = GM.unreadPost() > 0; for (const f of mai
 function enterCar(v, silent) {
   if (S.parked && S.parked[v.uid]) { const fee = CI.parkFee(S.parked[v.uid]); delete S.parked[v.uid]; GM.addMoney(-fee, 'コインパーキング'); UI.toast(`パーキング料金 ${GM.yen(fee)} を払いました`, '', 'parking'); }
   curVeh = v; S.curCar = v.uid; sub = 'drive'; v.shift = 'D'; v.autoPark = null; parkPick = null; syncShifter(true);
+  if (nav.target) autoStartNav();
   player.visible = false; v.label.visible = false;
   cam.yawOff = 0; cam.dist = v.def.type === 'bicycle' ? 5 : 7.5;
   document.getElementById('driveBtns').classList.remove('hidden'); document.getElementById('walkBtns').classList.add('hidden'); document.getElementById('speedo').classList.remove('hidden'); document.body.classList.add('driving');
@@ -671,6 +674,20 @@ function setNav(x, z, label = '目的地', useHw) {
     else { const ep = nav.hw.entryPt || [e.x, e.z]; nav.route = findRoute(from[0], from[1], ep[0], ep[1]); UI.toast(`高速道路をつかうルート：${e.n} → ${xx.n}`, '', 'route'); }
   } else nav.route = findRoute(from[0], from[1], x, z);
   beam.visible = true; beam.position.set(x, 80, z);
+  autoStartNav();
+}
+// マップの「自動運転：自動で開始」がオンなら、ナビを決めたらすぐ自動運転
+function autoStartNav() {
+  const v = curVeh; if (!S.settings.navAutoStart || !v || !canAuto(v) || v.lvl === 'h' || (v.y || 0) > 0.5 || v.autoPark) return;
+  setTimeout(() => { if (curVeh === v && nav.target && !v.autoPark) { v.auto = null; toggleAuto(v); } }, 300);
+}
+// マップの「着いたら駐車場に止める」がオンなら、目的地の近くの駐車場へ自動駐車
+function arriveAutoPark(v, tx, tz) {
+  if (!S.settings.navAutoPark || !v || v.def.type === 'bicycle' || v.autoPark || v.speedKmh > 25 || v.lvl === 'h' || (v.y || 0) > 0.5) return false;
+  const st = nearStalls(tx, tz, 70).sort((a, b) => Math.hypot(a.x - tx, a.z - tz) - Math.hypot(b.x - tx, b.z - tz))[0];
+  if (st && Math.hypot(st.x - v.x, st.z - v.z) < 1.5) return false;
+  if (!st || Math.hypot(st.x - v.x, st.z - v.z) > 90) { UI.toast('目的地の近くに空いている駐車場がありませんでした', '', 'parking'); return false; }
+  beginAutoPark(v, st); return true;
 }
 // ---------- 電車：改札を通って、線路を走って行く ----------
 function trainGo(f) {
@@ -751,33 +768,45 @@ function startLesson(f) {
 }
 // ---------- 火事イベント ----------
 const fire = { on: null, g: null, check: 0 };
+const fireLight = new THREE.PointLight(0xff8a2a, 0, 60); fireLight.position.set(0, -500, 0); scene.add(fireLight);
 function fireVisual() {
   const g = new THREE.Group(), fl = new THREE.MeshBasicMaterial({ color: 0xff7a1a }), fl2 = new THREE.MeshBasicMaterial({ color: 0xffd23a }), sm = new THREE.MeshBasicMaterial({ color: 0x4a4a4e, transparent: true, opacity: 0.55, depthWrite: false });
   for (let k = 0; k < 9; k++) { const c = new THREE.Mesh(new THREE.ConeGeometry(1.2 + (k % 3) * 0.5, 4 + (k % 4), 7), k % 2 ? fl : fl2); c.position.set((k % 3 - 1) * 3, 2, (Math.floor(k / 3) - 1) * 3); c.userData.ph = k; g.add(c); }
   for (let k = 0; k < 10; k++) { const s = new THREE.Mesh(new THREE.SphereGeometry(2.2, 8, 6), sm); s.userData.smoke = k; g.add(s); }
-  const lt = new THREE.PointLight(0xff8a2a, 3, 60); lt.position.y = 6; g.add(lt);
   return g;
 }
-function startFire(force) {
+// 消防署で「出動を待つ」→ すぐに近くで火事が起きる（勝手には起きない）
+function startFire(force, from) {
   if (fire.on) return false;
-  const cands = W.loadedFacilities().filter(f => !['station', 'firestation', 'coinpark', 'evcharge', 'gas', 'camp', 'airport', 'ferry'].includes(f.kind)).map(f => [f, Math.hypot(f.doorX - P.x, f.doorZ - P.z)]).filter(([, d]) => d > (force ? 20 : 120) && d < 650);
+  const ox = from ? from.x : P.x, oz = from ? from.z : P.z;
+  const cands = W.loadedFacilities().filter(f => !['station', 'firestation', 'coinpark', 'evcharge', 'gas', 'camp', 'airport', 'ferry'].includes(f.kind)).map(f => [f, Math.hypot(f.doorX - ox, f.doorZ - oz)]).filter(([, d]) => d > (force ? 80 : 120) && d < 650);
   if (!cands.length) return false;
   const [f, dist] = cands[Math.floor(Math.random() * cands.length)];
-  fire.g ||= fireVisual(); fire.g.position.set(f.x, f.h, f.z); scene.add(fire.g);
+  fire.g ||= fireVisual(); fire.g.position.set(f.x, f.h, f.z); if (!fire.g.parent) scene.add(fire.g); fire.g.visible = true;
+  fireLight.position.set(f.x, f.h + 6, f.z); fireLight.intensity = 3;
   fire.on = { f, until: S.min + 180 };
-  UI.toast(`火事です！${f.name}（${Math.round(dist)}m先）。行って「消火を手伝う」とお礼がもらえます`, 'bad', 'flame'); AU.sfx('bell');
-  UI.dialog('火事のお知らせ', `${f.name} で火事が起きています。消防車も向かっています。\n手伝いに行きますか？`, [['ナビで行く', () => setNav(f.doorX, f.doorZ, `火事：${f.name}`)], ['あとで', null]]);
+  AU.sfx('bell');
+  UI.dialog('出動指令！', `${f.name} で火事が起きました！（ここから ${Math.round(dist)}m）\n消防車で現場へ行って「消火を手伝う」と、お礼 5,000円。`, [
+    ['消防車で出動', () => { warpTo(f.doorX, f.doorZ, `火事：${f.name}`, 0); setTimeout(() => UI.toast('現場に着いた！「消火を手伝う」を押してね', 'good', 'flame'), 1200); }],
+    ['自分で行く（ナビ）', () => setNav(f.doorX, f.doorZ, `火事：${f.name}`)]]);
   return true;
 }
+function waitFire(st) {
+  if (fire.on) { UI.toast('もう火事が起きています。現場へ行ってね', 'bad', 'flame'); return; }
+  fade(() => {
+    fastForward(5);
+    setTimeout(() => { if (!startFire(true, st ? { x: st.doorX, z: st.doorZ } : null)) UI.toast('近くに火事になりそうな建物がありませんでした。街の中の消防署で待ってね', 'bad', 'flame'); }, 400);
+  });
+}
 function endFire(ok) {
-  if (!fire.on) return; const f = fire.on.f; fire.on = null; if (fire.g) scene.remove(fire.g);
+  if (!fire.on) return; const f = fire.on.f; fire.on = null; if (fire.g) fire.g.visible = false; fireLight.intensity = 0;
   if (ok) { GM.addMoney(5000, '消火のお礼'); S.stats.mood = Math.min(100, S.stats.mood + 15); GM.emit('fire'); UI.dialog('消防署', `ありがとう！${f.name} の火が消えたよ。\nお礼に 5,000円 どうぞ`, [['よかった！', null]]); AU.sfx('fanfare'); }
   else UI.toast(`${f.name} の火事は消防車が消しました`, '', 'flame');
   if (nav.label && nav.label.startsWith('火事')) clearNav();
 }
 function updateFire(dt) {
   fire.check -= dt;
-  if (fire.check <= 0) { fire.check = 20; if (!fire.on && sub !== 'interior' && !shopRoom.f && PR.feat('events') !== false && Math.random() < 0.012) startFire(); if (fire.on && S.min > fire.on.until) endFire(false); }
+  if (fire.check <= 0) { fire.check = 5; if (fire.on && S.min > fire.on.until) endFire(false); }
   if (fire.on && fire.g) { const t = gameT; fire.g.children.forEach(c => { if (c.userData.ph != null) c.scale.set(1, 0.8 + Math.sin(t * 7 + c.userData.ph) * 0.25, 1); else if (c.userData.smoke != null) { const k = c.userData.smoke, q = ((t * 0.25 + k / 10) % 1); c.position.set(Math.sin(k * 2.3) * 3 + q * 4, 5 + q * 26, Math.cos(k * 1.7) * 3); c.scale.setScalar(0.8 + q * 2.2); } }); }
 }
 // ---------- 自動運転（ナビの目的地まで、ふつうの道路だけを走る） ----------
@@ -832,7 +861,7 @@ function autoDrive(v, dt, inp) {
   const spdNow = Math.max(0, v.vf);
   // 目的地に着いた
   const de = Math.hypot(end[0] - v.x, end[1] - v.z);
-  if (de < 6) { inp.cruise = 0; inp.gas = 0; inp.brake = 1; v.blinker = 'L'; if (Math.abs(v.vf) < 0.3) { v.auto = null; v.blinker = ''; UI.toast('目的地に着きました（自動運転おわり）', 'gold', 'flag'); AU.sfx('bell'); } return; }
+  if (de < 6) { inp.cruise = 0; inp.gas = 0; inp.brake = 1; v.blinker = 'L'; if (Math.abs(v.vf) < 0.3) { v.auto = null; v.blinker = ''; UI.toast('目的地に着きました（自動運転おわり）', 'gold', 'flag'); AU.sfx('bell'); if (nav.target && S.settings.navAutoPark) { const t = nav.target; clearNav(); arriveAutoPark(v, t[0], t[1]); } } return; }
   // コースからはずれたら引きなおす
   const tr = nextTurn(P0, v.x, v.z);
   A.re -= dt; if (tr && tr.off > 16 && A.re <= 0) { A.re = 2; const np = autoRoute(v); if (np) A.path = np; }
@@ -1008,7 +1037,7 @@ function update(dt) {
     const wv = weather === 'rain' || weather === 'snow' ? 1 : weather === 'cloud' ? 0.4 : 0;
     const fw = evs.some(e => e.ic === 'fireworks') && d.hour >= 19 && d.hour < 21;
     const sky = W.updateSky(d.hour, camera, { x: fx, z: fz }, wv, gameT, fw);
-    const playersForNPC = [{ x: fx, z: fz, car: !!curVeh, speed: curVeh ? Math.abs(curVeh.vf) : P.speed }];
+    const playersForNPC = [{ x: fx, z: fz, car: !!curVeh, speed: curVeh ? Math.abs(curVeh.vf) : P.speed, hw: curVeh && curVeh.lvl === 'h' ? { run: curVeh.run } : null }];
     updateNPC(dt, gameT, { x: fx, z: fz }, playersForNPC, d.hour);
     updateChase(dt);
     if (sub !== 'interior' && !shopRoom.f) { TR.update(dt, fx, fz, gameT); TR.updateRail(dt, fx, fz, gameT, (v) => AU.kan(v)); }
@@ -1055,7 +1084,7 @@ function update(dt) {
         const ep = nav.hw && nav.hw.entryPt;
         nav.route = ep ? findRoute(fx, fz, ep[0], ep[1]) : findRoute(fx, fz, nav.target[0], nav.target[1]);
       }
-      if (Math.hypot(nav.target[0] - fx, nav.target[1] - fz) < 15 && !job.active) { UI.toast('目的地に着きました', 'good', 'flag'); clearNav(); }
+      if (Math.hypot(nav.target[0] - fx, nav.target[1] - fz) < 15 && !job.active && !(curVeh && curVeh.auto)) { UI.toast('目的地に着きました', 'good', 'flag'); const t = nav.target; clearNav(); if (curVeh) arriveAutoPark(curVeh, t[0], t[1]); }
     }
     drawMinimap(fx, fz);
     updateNavUI(dt);
@@ -1155,7 +1184,7 @@ function updateDrive(dt) {
   // 高速道路の上：はみ出さない
   updateLevel(v);
   // NPC 車との衝突
-  const hit = (v.y || 0) > 0.5 ? null : trafficCollide(v.x, v.z, v.wid * 0.5);
+  const hit = (v.y || 0) > 0.5 ? (v.lvl === 'h' ? hwCollide(v.x, v.z, v.wid * 0.5, v.y || 0) : null) : trafficCollide(v.x, v.z, v.wid * 0.5);
   if (hit) { v.x += hit.nx * hit.pen; v.z += hit.nz * hit.pen; const vn = v.vx * hit.nx + v.vz * hit.nz; if (vn < 0) { v.vx -= 1.4 * vn * hit.nx; v.vz -= 1.4 * vn * hit.nz; v.impact = Math.max(v.impact, Math.min(1, -vn / 12)); } hit.car.v = 0; }
   if (v.impact > 0.12) { AU.sfx('crash'); cd.cond = Math.max(0, (cd.cond ?? 100) - v.impact * 6); api.vibrate(60); cam.shake = v.impact * 0.6; S.stats.mood = Math.max(0, S.stats.mood - v.impact * 4); }
   P.x = v.x; P.z = v.z; P.h = v.h;
@@ -1573,7 +1602,7 @@ function drawMinimap(x, z) {
   if (nav.target) marks.push([nav.target[0], nav.target[1], '#2a8aff', 'pin', 8]);
   if (S.field) marks.push([S.field.loc.x, S.field.loc.z, '#7a5a3a', 'square', 6]);
   marks.push(...reqMarks(false));
-  drawMap(mmc, x, z, scale, 320, 320, rot, { route: navDisp(), facilities: W.loadedFacilities(), marks, labels: false });
+  drawMap(mmc, x, z, scale, 320, 320, rot, { route: navDisp(), facilities: W.loadedFacilities(), marks, labels: false, jamT: gameT });
   document.getElementById('mmHw').classList.toggle('hidden', !(nav.target && nav.hw));
   mm.parentElement.querySelector('.mm-arrow').style.transform = `translate(-50%,-60%) rotate(${S.settings.minimapRotate ? 0 : -(curVeh ? curVeh.h : P.h) + Math.PI}rad)`;
   const n = document.getElementById('mmN');
@@ -1779,7 +1808,8 @@ function drawCarNav(x, z, h) {
     const stalls = (slow || parkPick) ? nearStalls(x, z, 48) : [];
     if (parkPick?.sel) for (const st of stalls) st.sel = st.key === parkPick.sel;
     const cars = [];
-    for (const c of trafficList()) if (c.active && c.m.visible) { const d = c.m.userData.dims || {}; cars.push({ x: c.m.position.x, z: c.m.position.z, h: c.m.rotation.y, l: c.len || d.L || 4.4, w: d.W || 1.8, ht: d.H || 1.5, emerg: c.emerg, on: c.on }); }
+    if (!(v.lvl === 'h' || (v.y || 0) > 0.5)) for (const c of trafficList()) if (c.active && c.m.visible) { const d = c.m.userData.dims || {}; cars.push({ x: c.m.position.x, z: c.m.position.z, h: c.m.rotation.y, l: c.len || d.L || 4.4, w: d.W || 1.8, ht: d.H || 1.5, emerg: c.emerg, on: c.on }); }
+    if (v.lvl === 'h' || (v.y || 0) > 0.5) for (const c of hwList()) if (c.active) { const d = c.m.userData.dims || {}; cars.push({ x: c.m.position.x, z: c.m.position.z, h: c.m.rotation.y, l: c.len || 4.4, w: d.W || 1.8, ht: d.H || 1.5 }); }
     if (chase.on && chase.m) cars.push({ x: chase.x, z: chase.z, h: chase.h, l: 4.6, w: 1.8, ht: 1.5, emerg: 'police', on: true });
     for (const o of vehicles.values()) if (o !== v && o.model.visible !== false) { const d = o.model.userData.dims || {}; cars.push({ x: o.x, z: o.z, h: o.h, l: o.len, w: o.wid, ht: d.H || 1.5 }); }
     const d = v.model.userData.dims || {};
@@ -1793,7 +1823,7 @@ function drawCarNav(x, z, h) {
     const marks = []; if (nav.target) marks.push([nav.target[0], nav.target[1], '#2a8aff', 'pin', 9]);
     for (const hid of S.houses) { const l = G.HOUSE_LOTS[hid]; if (l) marks.push([l.doorX, l.doorZ, '#3ad68a', 'house', 8]); }
     marks.push(...reqMarks(false));
-    drawMap(g, cx, cz, sc, W, H, rot, { route: navDisp(), facilities: W_loaded(), marks, labels: false, cross: true });
+    drawMap(g, cx, cz, sc, W, H, rot, { route: navDisp(), facilities: W_loaded(), marks, labels: false, cross: true, jamT: gameT });
     // 自分の車
     g.save(); g.translate(W / 2, H / 2 + ahead * sc); g.fillStyle = '#ff9f2d'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, -14); g.lineTo(11, 11); g.lineTo(0, 5); g.lineTo(-11, 11); g.closePath(); g.fill(); g.stroke(); g.restore();
   }
@@ -1808,7 +1838,7 @@ function drawCarNav(x, z, h) {
     if ((curVeh?.lvl === 'h') && nav.hw?.exit) { g.textAlign = 'right'; g.fillStyle = '#7ae0a8'; g.font = 'bold 18px sans-serif'; g.fillText(`${nav.hw.exit.n}でおりる`, W - 12, 32); }
   } else { g.font = 'bold 22px sans-serif'; g.textAlign = 'left'; g.fillText(G.areaName(x, z).replace(/（.*）/, ''), 16, 32); }
   // 緊急車両がどっちにいるか
-  drawEmergBanner(g, W, x, z, h);
+  if (!drawEmergBanner(g, W, x, z, h)) drawJamBanner(g, W, x, z, h);
   // 下：目的地
   g.fillStyle = 'rgba(20,22,26,0.86)'; g.fillRect(0, H - 44, W, 44);
   g.fillStyle = '#fff'; g.font = 'bold 18px sans-serif'; g.textAlign = 'left';
@@ -1831,7 +1861,7 @@ function drawEmergBanner(g, W, x, z, h) {
   let best = null, bd = 260;
   for (const e of emergList()) if (e.on) { const d = Math.hypot(e.x - x, e.z - z); if (d < bd) { bd = d; best = e; } }
   if (chase.on) { const d = Math.hypot(chase.x - x, chase.z - z); if (d < bd + 80) { best = { x: chase.x, z: chase.z, kind: 'police' }; bd = d; } }
-  if (!best) return;
+  if (!best) return false;
   const dir = emergDir(best.x - x, best.z - z, h), blink = Math.floor(performance.now() / 300) % 2;
   g.save(); g.fillStyle = 'rgba(30,10,12,0.9)'; g.beginPath(); g.roundRect(8, 70, W - 16, 40, 10); g.fill();
   g.strokeStyle = blink ? '#ff3a3a' : (best.kind === 'police' ? '#3a7aff' : '#ff3a3a'); g.lineWidth = 3; g.stroke();
@@ -1839,6 +1869,26 @@ function drawEmergBanner(g, W, x, z, h) {
   g.fillStyle = '#fff'; g.font = 'bold 17px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
   g.fillText(`${EM_NAME[best.kind] || '緊急車両'}が ${dir.n} にいます（${Math.round(bd)}m）`, 54, 85);
   g.font = 'bold 12px sans-serif'; g.fillStyle = '#ffb0b0'; g.fillText(dir.n.includes('うしろ') ? '左によって道をゆずってね' : '気をつけて進んでね', 54, 102);
+  return true;
+}
+// 高速道路の渋滞のお知らせ
+function drawJamBanner(g, W, x, z, h) {
+  const v = curVeh; if (!v || v.lvl !== 'h' || v.run == null) return;
+  const r = G.HW_RUNS[v.run]; if (!r) return;
+  const dir = r.vert ? (Math.cos(h) > 0 ? 1 : -1) : (Math.sin(h) > 0 ? 1 : -1), ps = r.vert ? z : x;
+  let best = null;
+  for (const j of jams) {
+    if (j.ri !== v.run || j.dir !== dir || gameT > j.until) continue;
+    const st = dir > 0 ? j.s0 : j.s1, en = dir > 0 ? j.s1 : j.s0, d = (st - ps) * dir, rest = (en - ps) * dir;
+    if (rest < 0 || d > 2500) continue;
+    if (!best || d < best.d) best = { d, rest, len: Math.abs(j.s1 - j.s0) };
+  }
+  if (!best) return;
+  g.save(); g.fillStyle = 'rgba(40,24,8,0.9)'; g.beginPath(); g.roundRect(8, 70, W - 16, 40, 10); g.fill(); g.strokeStyle = '#ff8a2a'; g.lineWidth = 3; g.stroke(); g.restore();
+  g.fillStyle = '#ff8a2a'; g.fillRect(20, 80, 22, 20); g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('渋', 31, 90);
+  g.textAlign = 'left'; g.font = 'bold 17px sans-serif';
+  g.fillText(best.d > 0 ? `この先 ${fmtDist(best.d)} から渋滞（長さ ${fmtDist(best.len)}）` : `渋滞中（のこり ${fmtDist(best.rest)}）`, 54, 85);
+  g.font = 'bold 12px sans-serif'; g.fillStyle = '#ffd0a0'; g.fillText(best.d > 0 ? 'スピードを落としてね' : 'のろのろ運転です。前の車に気をつけてね', 54, 102);
 }
 // ---------- シフトレバー（P R D S L B M） ----------
 const L7 = ['P', 'R', 'D', 'S', 'L', 'B', 'M'];
@@ -1918,10 +1968,11 @@ function nearStalls(x, z, r) {
       continue;
     }
     if (!f.box || f.kind === 'camp' || !f.face) continue;
+    // 建物の横の駐車場
+    const sl = G.shopSideLot(f); if (sl) sl.stalls.forEach((st, k) => add(`s${f.id}:${k}`, st[0], st[1], st[2], st[3], st[4] - 0.4));
     // お店の前の駐車場（白線のあいだ）
-    const lr = G.lotRect(f.bi, f.bj), b = f.box;
-    const pk = { S: [b.x0 - 4, b.z1, b.x1 + 4, lr.z1], N: [b.x0 - 4, lr.z0, b.x1 + 4, b.z0], E: [b.x1, b.z0 - 4, lr.x1, b.z1 + 4], W: [lr.x0, b.z0 - 4, b.x0, b.z1 + 4] }[f.face];
-    if (!pk || Math.abs(pk[2] - pk[0]) <= 2 || Math.abs(pk[3] - pk[1]) <= 2) continue;
+    const pk = G.shopFrontPk(f);
+    if (!pk || Math.abs(pk[2] - pk[0]) < 7 && (f.face === 'E' || f.face === 'W') || Math.abs(pk[3] - pk[1]) < 7 && (f.face === 'S' || f.face === 'N') || Math.abs(pk[2] - pk[0]) <= 2 || Math.abs(pk[3] - pk[1]) <= 2) continue;
     if (f.face === 'S' || f.face === 'N') { for (let lx = pk[0] + 2, k = 0; lx + 2.6 < pk[2] - 1; lx += 2.6, k++) if (k % 2 === 0) add(`f${f.id}:${k}`, lx + 1.3, pk[1] + 3.75, f.face === 'S' ? 0 : Math.PI, 2.4, 4.4); }
     else { for (let lz = pk[1] + 2, k = 0; lz + 2.6 < pk[3] - 1; lz += 2.6, k++) if (k % 2 === 0) add(`f${f.id}:${k}`, pk[0] + 3.75, lz + 1.3, f.face === 'E' ? Math.PI / 2 : -Math.PI / 2, 2.4, 4.4); }
   }
@@ -2133,7 +2184,7 @@ const api = {
   },
   parkNear: (f) => { let v = null, bd = 45; for (const o of vehicles.values()) { if (o.def.type === 'bicycle' || (S.parked && S.parked[o.uid])) continue; const d = Math.hypot(o.x - f.doorX, o.z - f.doorZ); if (d < bd) { bd = d; v = o; } } if (!v) { UI.toast('近く（45m以内）にあずけられる車がありません', 'bad', 'parking'); return false; } parkCar(v, f); return true; },
   fireInfo: () => fire.on && { name: fire.on.f.name, x: fire.on.f.doorX, z: fire.on.f.doorZ, dist: Math.round(Math.hypot(fire.on.f.doorX - P.x, fire.on.f.doorZ - P.z)) },
-  startFire: (force) => startFire(force),
+  startFire: (force) => startFire(force), waitFire: (f) => waitFire(f), nowT: () => gameT,
   // 脱出アプリ：何かの中にいたら外に出る。出たら場所の名前を返す
   escapeInside: () => {
     if (shopRoom.f) { const n = shopRoom.f.name; exitShop(); return n || 'お店'; }
@@ -2152,7 +2203,7 @@ const api = {
   },
   setNav: (x, z, label) => setNav(x, z, label),
   navDisp: () => navDisp(),
-  teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); if (shopRoom.f) { P3.quit(); shopRoom.f = null; shopRoom.g.visible = false; } P.x = x; P.z = z; hideAllNPC(); },
+  teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); if (shopRoom.f) { P3.quit(); shopRoom.f = null; shopRoom.g.visible = false; shopLights(false); } P.x = x; P.z = z; hideAllNPC(); },
   rebuildWorld: () => W.rebuildAll(),
   summonCar: startSummon, resetCar, flashCar, reload: reloadGame, checkUpdate,
   sendMsg: (t) => { myMsg = t; myMsgT = Date.now(); SV.room.lastW = 0; },

@@ -629,3 +629,4 @@ body.bike #shifter { display: none; }
 .map-search .ibtn.small { width: 26px; height: 26px; }
 .note h4 { margin: 16px 0 6px; font-size: 15.5px; display: flex; align-items: center; gap: 6px; color: var(--acc2, #ffc068); }
 .note ul, .note ol { padding-left: 20px; } .note li { margin: 3px 0; }
+.mapHw.b2 { bottom: 56px; } .mapHw.b3 { bottom: 102px; }
