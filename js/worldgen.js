@@ -546,7 +546,7 @@ export function runY(ri, s) {
 HW_JCTS.forEach(j => { const h = HW_RUNS[j.r2]; (h.jcts ||= []).push(j.x); });
 const blockFree = (bi, bj) => { const k = keyOf(bi, bj); return !HOUSE_BLOCKS.has(k) && !FIXED.has(k) && !isWaterZone(zoneAt(bi, bj)) && zoneAt(bi, bj) !== Z.CAMP && !HW_RES.has(k); };
 // ジャンクションのループ（4すみのブロックに、トランペット型のループ）
-export const HW_LOOPS = [], LOOP_HALF = 3.4;
+export const HW_LOOPS = [], LOOP_HALF = 4.4;   // ループは広め（入りやすく）
 const LOOP_LAT = 10.6, LOOP_R = 31;
 for (const j of HW_JCTS) {
   const V = HW_RUNS[j.r1], Hr = HW_RUNS[j.r2], ni = Math.round((j.x + HALF) / P), nj = Math.round((j.z + HALF) / P);
@@ -574,7 +574,7 @@ for (const j of HW_JCTS) {
 // IC：だいたい1kmごと（交差点の真上）。ジャンクションと海の近くはさける
 // ランプは本線のとなりのブロックの中（道路の外）。入口は交差点の先から上り、出口は手前へ下りる
 export const HW_RAMPS = [];
-const R_G = 16, R_LEN = 58, R_SLAB = 22, R_HALF = 3.3, R_OFF = 30;
+const R_G = 10, R_LEN = 52, R_SLAB = 34, R_HALF = 4.4, R_OFF = 30;   // ランプは3車線ぶんの広さ。合流の平らな所は長め
 export const RAMP = { G: R_G, LEN: R_LEN, SLAB: R_SLAB, HALF: R_HALF, OFF: R_OFF };
 HW_RUNS.forEach((r, ri) => {
   for (let node = Math.ceil((r.a + 260 + HALF) / 100) * 100 - HALF; node <= r.b - 260; node += 100) {
@@ -765,4 +765,113 @@ export function shopSideLot(f) {
   if (vert) { const d = Math.min(5, x1 - x0 - 0.6), cx = (x0 + x1) / 2; for (let z = z0 + 0.4; z + 2.6 <= z1; z += 2.6) stalls.push([cx, z + 1.3, Math.PI / 2, 2.4, d]); }
   else { const d = Math.min(5, z1 - z0 - 0.6), cz = (z0 + z1) / 2; for (let x = x0 + 0.4; x + 2.6 <= x1; x += 2.6) stalls.push([x + 1.3, cz, 0, 2.4, d]); }
   return stalls.length ? { lot, vert, stalls } : null;
+}
+
+// ---------- 料金：通ったICの数 × 2円（ETCなら 1円）。とてもかんたん ----------
+export const FARE_IC = 2, FARE_IC_ETC = 1;
+export function fareOf(n, etc) { return n * (etc ? FARE_IC_ETC : FARE_IC); }
+// ---------- 本線料金所：だいたい3kmごと（ICとJCTのそばはさける） ----------
+export const HW_TOLLS = [];
+HW_RUNS.forEach((r, ri) => {
+  for (let s = r.a + 1400; s < r.b - 400; s += 3000) {
+    let ok = true, best = s;
+    for (let tr = 0; tr < 12; tr++) {
+      best = s + tr * 150; ok = best < r.b - 400;
+      if (HW_ICS.some(ic => ic.run === ri && Math.abs((r.vert ? ic.z : ic.x) - best) < 320)) ok = false;
+      if (HW_JCTS.some(j => (j.r1 === ri || j.r2 === ri) && Math.abs((r.vert ? j.z : j.x) - best) < 500)) ok = false;
+      if (ok) break;
+    }
+    if (ok) HW_TOLLS.push({ run: ri, s: best, x: r.vert ? r.c : best, z: r.vert ? best : r.c, n: `${(areaName(r.vert ? r.c : best, r.vert ? best : r.c).split('（')[0].replace(/\d+丁目/, '').replace(/^.* /, '')) || 'まち'}本線料金所` });
+  }
+});
+// ゲートのレーン：ICは 左から 一般・ETC・サービス、本線は 走行車線＝一般・追いこし車線＝ETC
+export const GATE_KINDS = ['gen', 'etc', 'svc'];
+export const GATE_LANE_W = 2.9;
+export function rampGateS(rp) { return rp.g + (rp.t - rp.g) * 0.2; }
+export function rampLaneP(rp, k) { const r = HW_RUNS[rp.run]; return r.c + rp.o + rp.sd * [GATE_LANE_W, 0, -GATE_LANE_W][k]; }
+export const leftSign = (ri, d) => HW_RUNS[ri].vert ? d : -d;
+export function tollLaneP(t, d, k) { return HW_RUNS[t.run].c + leftSign(t.run, d) * (k === 0 ? 5.3 : 1.85); }
+// IC から IC までの料金（通るICの数）
+export function hwFare(ic1, ic2) {
+  const pts = hwPath(ic1, ic2); if (!pts) return null;
+  let n = 0, dist = 0;
+  for (let k = 0; k < pts.length - 1; k++) {
+    const a = pts[k], b = pts[k + 1]; dist += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const ri = runOf((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); if (ri == null) continue; const r = HW_RUNS[ri];
+    const lo = Math.min(r.vert ? a[1] : a[0], r.vert ? b[1] : b[0]) - 1, hi = Math.max(r.vert ? a[1] : a[0], r.vert ? b[1] : b[0]) + 1;
+    for (const ic of HW_ICS) if (ic.run === ri) { const s = r.vert ? ic.z : ic.x; if (s >= lo && s <= hi) n++; }
+  }
+  return { n: Math.max(1, n), dist, yen: fareOf(Math.max(1, n), false), etc: fareOf(Math.max(1, n), true) };
+}
+// ---------- 自動運転のための高速の道すじ（ループの向きも考える） ----------
+const P_LANE = 5.3;
+function laneXZ(ri, d, s, lat = P_LANE) { const r = HW_RUNS[ri], p = r.c + leftSign(ri, d) * lat; return r.vert ? [p, s] : [s, p]; }
+// 走れる移りかえ：ループの向きは1つだけ（左側通行）
+function loopMoves(ri, d) {
+  const out = [];
+  for (const lp of HW_LOOPS) {
+    if (lp.qx === lp.qz && lp.a === ri && d === lp.qz) out.push({ lp, rev: false, s0: lp.j.z + lp.qz * 14, to: lp.b, d2: -lp.qx, s2: lp.j.x + lp.qx * 14 });
+    if (lp.qx === -lp.qz && lp.b === ri && d === lp.qx) out.push({ lp, rev: true, s0: lp.j.x + lp.qx * 14, to: lp.a, d2: -lp.qz, s2: lp.j.z + lp.qz * 14 });
+  }
+  return out;
+}
+const slabStartOut = (rp) => rp.t - rp.dir * R_SLAB;
+// (ri, d, s) から出口IC までのステップ。見つからなければ null
+export function hwPlanFrom(ri, d, s, exitIC) {
+  const best = new Map(), q = [{ ri, d, s, cost: 0, steps: [] }];
+  let goal = null;
+  while (q.length) {
+    q.sort((a, b) => a.cost - b.cost); const c = q.shift();
+    if (goal && c.cost >= goal.cost) break;
+    const key = `${c.ri}:${c.d}`; if (best.has(key) && best.get(key) <= c.cost - 1) continue; best.set(key, c.cost);
+    if (exitIC.run === c.ri) for (const rp of exitIC.ramps) if (rp.kind === 'out' && rp.dir === c.d) { const ss = slabStartOut(rp), ds = (ss - c.s) * c.d; if (ds > 15) { const cost = c.cost + ds; if (!goal || cost < goal.cost) goal = { cost, steps: [...c.steps, { t: 'run', ri: c.ri, d: c.d, s0: c.s, s1: ss }, { t: 'out', rp }] }; } }
+    for (const m of loopMoves(c.ri, c.d)) { const ds = (m.s0 - c.s) * c.d; if (ds < 10) continue; const cost = c.cost + ds + m.lp.len; if (c.steps.length > 12) continue; q.push({ ri: m.to, d: m.d2, s: m.s2, cost, steps: [...c.steps, { t: 'run', ri: c.ri, d: c.d, s0: c.s, s1: m.s0 }, { t: 'loop', m }] }); }
+  }
+  return goal;
+}
+// ステップ → 点の列 {x, z, m(本線), gate}
+export function hwPlanPts(steps, etc) {
+  const pts = [], add = (x, z, m, gate) => pts.push({ x, z, m: !!m, gate });
+  for (const st of steps) {
+    if (st.t === 'run') {
+      const { ri, d, s0, s1 } = st, len = (s1 - s0) * d;
+      const tolls = HW_TOLLS.filter(t => t.run === ri && (t.s - s0) * d > 60 && (s1 - t.s) * d > 60).sort((a, b) => (a.s - b.s) * d);
+      let s = s0;
+      for (const t of tolls) {
+        const k = etc ? 1 : 0, lat = k === 1 ? 1.85 : 5.3;
+        for (let q = s; (t.s - q) * d > 140; q += d * 200) add(...laneXZ(ri, d, q), true);
+        add(...laneXZ(ri, d, t.s - d * 120), true); add(...laneXZ(ri, d, t.s - d * 45, lat), false); add(...laneXZ(ri, d, t.s, lat), false, `t${HW_TOLLS.indexOf(t)}:${d}:${k}`); add(...laneXZ(ri, d, t.s + d * 30, lat), false); add(...laneXZ(ri, d, t.s + d * 90), true);
+        s = t.s + d * 90;
+      }
+      if (len > 0) for (let q = s; (s1 - q) * d > 0; q += d * 200) add(...laneXZ(ri, d, q), true);
+      add(...laneXZ(ri, d, s1), false);
+    } else if (st.t === 'loop') {
+      const P2 = st.m.rev ? [...st.m.lp.pts].reverse() : st.m.lp.pts;
+      for (let k = 0; k < P2.length; k += 2) add(P2[k][0], P2[k][2], false);
+      const e = P2[P2.length - 1]; add(e[0], e[2], false);
+    } else if (st.t === 'out') {
+      const rp = st.rp, r = HW_RUNS[rp.run], k = etc ? 1 : 0, gs = rampGateS(rp), xz = (s, p) => r.vert ? [p, s] : [s, p], node = rp.g + rp.dir * R_G;
+      add(...xz(rp.t, r.c + rp.o), false); add(...xz(rp.t + rp.dir * 20, rampLaneP(rp, k)), false);
+      add(...xz(gs - rp.dir * 6, rampLaneP(rp, k)), false); add(...xz(gs, rampLaneP(rp, k)), false, `r${HW_RAMPS.indexOf(rp)}:${k}`); add(...xz(rp.g, rampLaneP(rp, k)), false);
+      add(...xz(node, r.c + rp.o), false);
+    }
+  }
+  return pts;
+}
+// 入口IC → 出口IC の全部（入口のランプから）。どちらの入口ランプがよいかもえらぶ
+export function hwPlan(entryIC, exitIC, etc) {
+  let best = null;
+  for (const rp of entryIC.ramps) {
+    if (rp.kind !== 'in') continue;
+    const g = hwPlanFrom(rp.run, rp.dir, rp.t + rp.dir * R_SLAB, exitIC); if (!g) continue;
+    if (!best || g.cost < best.g.cost) best = { rp, g };
+  }
+  if (!best) return null;
+  const rp = best.rp, r = HW_RUNS[rp.run], k = etc ? 1 : 0, gs = rampGateS(rp), xz = (s, p) => r.vert ? [p, s] : [s, p], node = rp.g - rp.dir * R_G;
+  const pre = [];
+  const add = (a, m, gate) => pre.push({ x: a[0], z: a[1], m: !!m, gate });
+  add(xz(node, r.c + rp.o)); add(xz(rp.g, rampLaneP(rp, k))); add(xz(gs, rampLaneP(rp, k)), false, `r${HW_RAMPS.indexOf(rp)}:${k}`); add(xz(gs + rp.dir * 8, rampLaneP(rp, k)));
+  add(xz(rp.t - rp.dir * 6, r.c + rp.o)); add(xz(rp.t + rp.dir * R_SLAB, r.c + leftSign(rp.run, rp.dir) * P_LANE));
+  const pts = [...pre, ...hwPlanPts(best.g.steps, etc)];
+  return { approach: xz(node, r.c + rp.o), pts, entry: rp };
 }

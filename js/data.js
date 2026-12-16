@@ -690,6 +690,7 @@ add('craft', [
   {id:'plush_cat', n:'ねこのぬいぐるみ', ic:'heart', p:0, sell:400, desc:'クレーンゲームの景品'},
   {id:'plush_car', n:'ミニカー', ic:'car', p:0, sell:500, desc:'クレーンゲームの景品'},
   {id:'plush_big', n:'おおきなぬいぐるみ', ic:'heart', p:0, sell:1500, desc:'クレーンゲームのレアな景品'},
+  {id:'etc_card', n:'ETCカード', ic:'ticket', p:0, nosell:1, desc:'市役所で無料で作れる。車に乗ってカーナビの「ETC」で挿入すると、料金所のETCレーンを止まらずに通れて、高速料金が半額（1ICにつき1円）'},
   {id:'omamori', n:'交通安全のお守り', ic:'gift', p:800, nosell:1, desc:'持っていると、パトカーにつかまったときの反則金が半分になる'},
   {id:'amazake', n:'あまざけ', ic:'bottle', p:200, eat:6, mood:8, desc:'あったかくてほっとする'},
   {id:'onsen_tamago', n:'温泉たまご', ic:'food', p:150, eat:12, mood:6, desc:'温泉でゆっくりゆでたたまご'},

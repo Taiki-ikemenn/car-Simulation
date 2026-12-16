@@ -593,7 +593,7 @@ body.playing #bottomBar, body.playing #prompt, body.playing #prompt2, body.playi
 /* カーナビのボタン */
 #carNav .cn-top b { color: #cfd3da; letter-spacing: 1px; font-size: 10px; background: rgba(255,255,255,.08); border-radius: 6px; padding: 1px 6px; }
 #carNav .cn-scr { position: relative; touch-action: none; }
-#carNav .cn-btns { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 7px; }
+#carNav .cn-btns { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 7px; }
 #carNav .cn-btns button { background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.1); border-radius: 10px; color: #cfd3da; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 0 4px; font: inherit; }
 #carNav .cn-btns small { font-size: 10px; white-space: nowrap; }
 #carNav .cn-btns button.on { background: rgba(255, 159, 45, 0.4); }
@@ -630,3 +630,4 @@ body.bike #shifter { display: none; }
 .note h4 { margin: 16px 0 6px; font-size: 15.5px; display: flex; align-items: center; gap: 6px; color: var(--acc2, #ffc068); }
 .note ul, .note ol { padding-left: 20px; } .note li { margin: 3px 0; }
 .mapHw.b2 { bottom: 56px; } .mapHw.b3 { bottom: 102px; }
+#carNav #bkE.act { background: #7a3ac8; color: #fff; border-color: #c8a0ff; }

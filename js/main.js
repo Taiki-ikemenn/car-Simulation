@@ -10,6 +10,7 @@ import * as PL from './places.js';
 import * as CI from './civic.js';
 import * as P3 from './play3d.js';
 import * as TR from './transit.js';
+import * as TG from './tollgate.js';
 import { registerPrint } from './furniture.js';
 import * as SI from './shopinterior.js';
 import * as CV from './conv.js';
@@ -206,7 +207,7 @@ async function startGame(state) {
   if (player && player.parent) player.parent.remove(player);
   if (!S.starterClothes) { S.starterClothes = true; for (const [slot, style, col] of STARTER_CLOTHES) { const id = clothId(slot, style, col); if (id && !S.clothes.includes(id)) S.clothes.push(id); } setTimeout(() => UI.toast('服を15着もらいました（ウォッチの「コーデ」で着がえられます）', 'gold', 'shirt'), 2600); }
   player = buildPlayer(S.outfit); scene.add(player); attachHands(true);
-  TR.init(scene, D);
+  TR.init(scene, D); TG.init(scene);
   P3.init({ scene, camera, get player() { return player; }, P, R: SHOP_ROOM, shopRoom, UI, input, consume, statUp: (o) => { for (const [k, v] of Object.entries(o)) S.stats[k] = Math.max(0, Math.min(100, (S.stats[k] ?? 0) + v)); }, emit: (e) => GM.emit(e), animate: animateChar });
   cam.fp = false; document.body.classList.remove('fp');
   P.x = S.pos.x; P.z = S.pos.z; P.h = S.pos.h;
@@ -335,7 +336,7 @@ function updateLevel(v) {
     for (const lp of G.HW_LOOPS) {
       if (lp.a !== v.run && lp.b !== v.run) continue;
       const pr = G.loopProject(lp, v.x, v.z);
-      if (pr.d < G.LOOP_HALF + 1.6 && Math.abs(pr.y - v.y) < 1.8 && (pr.s < lp.lead + 2 || pr.s > lp.len - lp.lead - 2)) { const lat = r.vert ? Math.abs(v.x - r.c) : Math.abs(v.z - r.c); if (lat > G.HW_HALF - 2.2) { took = lp; break; } }
+      if (pr.d < G.LOOP_HALF && Math.abs(pr.y - v.y) < 1.8 && (pr.s < lp.lead + 2 || pr.s > lp.len - lp.lead - 2)) { const lat = r.vert ? Math.abs(v.x - r.c) : Math.abs(v.z - r.c); if (lat > G.HW_HALF - 2.2) { took = lp; break; } }
     }
     if (took) { v.lvl = 'p'; v.loop = took; }
     else if (ra && ra.y < G.HW_Y - 0.4) { v.lvl = 'r'; v.ramp = ra.rp; }
@@ -353,7 +354,14 @@ function updateLevel(v) {
       const ri = pr.ext < 0 ? lp.a : lp.b; v.lvl = 'h'; v.run = ri; v.loop = null;
       const r = G.HW_RUNS[ri]; v.y = G.runY(ri, r.vert ? v.z : v.x);
     } else {
-      if (pr.d > G.LOOP_HALF - 0.6) { const k = (G.LOOP_HALF - 0.6) / pr.d; v.x = pr.px + (v.x - pr.px) * k; v.z = pr.pz + (v.z - pr.pz) * k; v.vx *= 0.6; v.vz *= 0.6; v.impact = Math.max(v.impact || 0, 0.12); }
+      // 本線の上に出ていたら、かべはなし。しっかり本線に入ったら本線にもどる（合流の見えない壁をなくす）
+      let onDeck = false;
+      for (const ri of [lp.a, lp.b]) {
+        const r = G.HW_RUNS[ri], p = r.vert ? v.x : v.z, s = r.vert ? v.z : v.x, lat = Math.abs(p - r.c);
+        if (lat < G.HW_HALF + 0.6 && s > r.a && s < r.b && Math.abs(G.runY(ri, s) - pr.y) < 1.6) { onDeck = true; if (lat < G.HW_HALF - 3.3 || pr.d > G.LOOP_HALF + 0.4) { v.lvl = 'h'; v.run = ri; v.loop = null; v.y = G.runY(ri, s); } break; }
+      }
+      if (onDeck) { if (v.lvl === 'p') v.y = pr.y; }
+      else if (pr.d > G.LOOP_HALF - 0.6) { const k = (G.LOOP_HALF - 0.6) / pr.d; v.x = pr.px + (v.x - pr.px) * k; v.z = pr.pz + (v.z - pr.pz) * k; v.vx *= 0.6; v.vz *= 0.6; v.impact = Math.max(v.impact || 0, 0.12); }
       v.y = pr.y;
     }
   }
@@ -381,17 +389,42 @@ function updateLevel(v) {
   v.model.position.y = v.y;
 }
 function onEnterHw(v, ic) {
-  v.icSet = new Set([ic]); GM.emit('highway');
-  UI.toast(`${ic.n}から高速道路に入りました。おりるときに料金所で払います`, 'good', 'route');
-  if (nav.hw && nav.hw.exit) nav.route = G.hwPath(ic, nav.hw.exit) || [[ic.x, ic.z], [nav.hw.exit.x, nav.hw.exit.z]];
+  if (!v.icSet) v.icSet = new Set([ic]); GM.emit('highway');
+  if (nav.hw && nav.hw.plan) nav.route = nav.hw.plan.pts.map(p => [p.x, p.z]);
+  else if (nav.hw && nav.hw.exit) nav.route = G.hwPath(ic, nav.hw.exit) || [[ic.x, ic.z], [nav.hw.exit.x, nav.hw.exit.z]];
 }
-function payToll(v, ic) {
-  const set = v.icSet || new Set(); set.add(ic);
-  const fee = CI.hwPassToday() ? 0 : Math.round(10 * set.size * (1 - CI.licDisc())); v.icSet = null;
-  GM.addMoney(-fee, `高速道路 ${ic.n}`); AU.sfx('coin');
-  UI.toast(CI.hwPassToday() ? `${ic.n} 料金所：1日パスで無料` : `${ic.n} 料金所：${GM.yen(fee)}（${set.size}IC${CI.licDisc() ? `・免許割引${Math.round(CI.licDisc() * 100)}%` : ''}）`, '', 'yen');
-  if (nav.hw) { const f = nav.hw.final; nav.hw = null; nav.route = findRoute(v.x, v.z, f[0], f[1]); }
+// 料金：通ったICの数 × 2円（ETCは 1円）。1日パスは無料、免許のランクで割引
+function hwFee(n, etc) { return CI.hwPassToday() || n <= 0 ? 0 : Math.max(1, Math.round(G.fareOf(n, etc) * (1 - CI.licDisc()))); }
+function chargeHw(v, n, etc, where) {
+  const fee = hwFee(n, etc); if (fee) GM.addMoney(-fee, `高速道路 ${where}`); AU.sfx('coin');
+  UI.toast(CI.hwPassToday() ? `${where}：1日パスで無料` : `${where}：${GM.yen(fee)}（${n}IC × ${etc ? G.FARE_IC_ETC : G.FARE_IC}円${etc ? '・ETC' : ''}${CI.licDisc() ? `・免許割引${Math.round(CI.licDisc() * 100)}%` : ''}）`, '', 'yen');
 }
+function finishHwNav(v) { if (nav.hw) { const f = nav.hw.final; nav.hw = null; nav.route = findRoute(v.x, v.z, f[0], f[1]); } }
+// 料金所のゲート（ETC はバーをこえたとき、一般は止まったとき）
+function onGate(g, lane, open) {
+  const v = curVeh; if (!v) return; const etc = lane.k === 'etc';
+  if (g.kind === 'in') {
+    v.icSet = new Set([g.ic]); v.hwEtc = etc;
+    UI.toast(etc ? `ETC：${g.ic.n}から入りました` : `${g.ic.n}：通行券を受け取りました（おりるときに払います）`, 'good', 'route'); AU.sfx(etc ? 'beep' : 'click');
+  } else if (g.kind === 'out') {
+    const set = v.icSet || new Set(); set.add(g.ic); chargeHw(v, set.size, etc, `${g.ic.n} 料金所`); v.icSet = null; finishHwNav(v);
+  } else {
+    const n = v.icSet ? v.icSet.size : 0; if (n) chargeHw(v, n, etc, g.ref.n); else UI.toast(`${g.ref.n}：ここまでの料金はありません`, '', 'yen'); v.icSet = new Set();
+  }
+  if (open) open();
+}
+function onService(g, lane, open) {
+  const v = curVeh; if (!v) return;
+  if (g.kind === 'in') UI.dialog(`${g.ic.n}（サービスレーン）`, 'どうしましたか？', [
+    ['まちがえて入りそうになった（Uターン）', () => { const rp = g.ref, r = G.HW_RUNS[rp.run], node = rp.g - rp.dir * G.RAMP.G, p = r.c + rp.o; fade(() => { const [x, z] = r.vert ? [p, node] : [node, p]; v.lvl = 'g'; v.y = 0; v.ramp = null; v.place(x, z, v.h + Math.PI); UI.toast('係の人が出口へ案内してくれました', 'good', 'route'); }); }],
+    ['このまま入る（通行券をもらう）', () => { onGate(g, { k: 'gen' }, open); }]]);
+  else if (g.kind === 'out') UI.dialog(`${g.ic.n}（サービスレーン）`, 'どうしましたか？', [
+    ['おりたいICを通りすぎた', () => { chargeHw(v, 1, false, `${g.ic.n}（通りすぎた分は無料）`); v.icSet = null; finishHwNav(v); open(); }],
+    ['まちがえて高速に入った・逆走しそうになった', () => { UI.toast('係の人が案内してくれました。料金は無料です', 'good', 'route'); v.icSet = null; finishHwNav(v); open(); }],
+    ['ふつうに払う', () => onGate(g, { k: 'gen' }, open)]]);
+  else open();
+}
+function payToll(v, ic) { if (!v.icSet) return; const set = v.icSet; set.add(ic); chargeHw(v, set.size, !!v.data.etc, `${ic.n} 料金所`); v.icSet = null; finishHwNav(v); }
 function exitCar() {
   if (curVeh && (curVeh.y || 0) > 0.5) { UI.toast('高速道路の上では降りられません。ICでおりてね', 'bad', 'route'); return; }
   const v = curVeh; if (!v) return;
@@ -668,17 +701,20 @@ function setNav(x, z, label = '目的地', useHw) {
   const from = curVeh ? [curVeh.x, curVeh.z] : [P.x, P.z];
   if (useHw === undefined) useHw = !!S.settings.navHighway;
   const e = G.nearestIC(from[0], from[1]), xx = G.nearestIC(x, z);
-  if (useHw && e && xx && e !== xx && Math.hypot(x - from[0], z - from[1]) > 2000 && G.hwPath(e, xx)) {
-    nav.hw = { entry: e, entryPt: rampPt(e, 'in', [xx.x - e.x, xx.z - e.z]), exit: xx, final: [x, z], hwp: G.hwPath(e, xx) || [], after: findRoute(xx.x, xx.z, x, z) || [] };
-    if (curVeh && curVeh.lvl === 'h') nav.route = G.hwPath(G.nearestIC(curVeh.x, curVeh.z), xx) || [[curVeh.x, curVeh.z], [xx.x, xx.z]];
-    else { const ep = nav.hw.entryPt || [e.x, e.z]; nav.route = findRoute(from[0], from[1], ep[0], ep[1]); UI.toast(`高速道路をつかうルート：${e.n} → ${xx.n}`, '', 'route'); }
+  const etc = !!(curVeh && curVeh.data.etc), onHw = curVeh && curVeh.lvl === 'h';
+  const plan = useHw && e && xx && e !== xx && !onHw ? G.hwPlan(e, xx, etc) : null;
+  if (useHw && e && xx && e !== xx && Math.hypot(x - from[0], z - from[1]) > 2000 && (plan || onHw) && G.hwPath(e, xx)) {
+    const after = findRoute(xx.x, xx.z, x, z) || [];
+    nav.hw = { entry: e, entryPt: plan ? plan.approach : rampPt(e, 'in', [xx.x - e.x, xx.z - e.z]), exit: xx, final: [x, z], plan, hwp: plan ? plan.pts.map(p => [p.x, p.z]) : (G.hwPath(e, xx) || []), after, fare: G.hwFare(e, xx) };
+    if (onHw) { const hp = hwFromHere(curVeh, xx); nav.hw.plan = hp; nav.route = hp ? hp.pts.map(p => [p.x, p.z]) : (G.hwPath(G.nearestIC(curVeh.x, curVeh.z), xx) || [[curVeh.x, curVeh.z], [xx.x, xx.z]]); }
+    else { const ep = nav.hw.entryPt || [e.x, e.z]; nav.route = findRoute(from[0], from[1], ep[0], ep[1]); const f = nav.hw.fare; UI.toast(`高速道路をつかうルート：${e.n} → ${xx.n}${f ? `（料金 ${f.n}IC：${GM.yen(f.yen)}・ETCなら${GM.yen(f.etc)}）` : ''}`, '', 'route'); }
   } else nav.route = findRoute(from[0], from[1], x, z);
   beam.visible = true; beam.position.set(x, 80, z);
   autoStartNav();
 }
 // マップの「自動運転：自動で開始」がオンなら、ナビを決めたらすぐ自動運転
 function autoStartNav() {
-  const v = curVeh; if (!S.settings.navAutoStart || !v || !canAuto(v) || v.lvl === 'h' || (v.y || 0) > 0.5 || v.autoPark) return;
+  const v = curVeh; if (!S.settings.navAutoStart || !v || !canAuto(v) || (v.lvl !== 'h' && (v.y || 0) > 0.5) || v.autoPark) return;
   setTimeout(() => { if (curVeh === v && nav.target && !v.autoPark) { v.auto = null; toggleAuto(v); } }, 300);
 }
 // マップの「着いたら駐車場に止める」がオンなら、目的地の近くの駐車場へ自動駐車
@@ -822,8 +858,8 @@ function lanePath(r) {
   }
   return out;
 }
-function autoRoute(v) {
-  const t = nav.target; const r = findRoute(v.x, v.z, t[0], t[1]); if (!r || r.length < 3) return null;
+function autoRoute(v, tgt) {
+  const t = tgt || nav.target; const r = findRoute(v.x, v.z, t[0], t[1]); if (!r || r.length < 3) return null;
   const nodes = r.slice(1, -1);
   // ゴール：目的地にいちばん近い道路の上の点
   const last = nodes[nodes.length - 1], N0 = G.HALF, i0 = Math.round((last[0] + N0) / 100), j0 = Math.round((last[1] + N0) / 100);
@@ -838,16 +874,91 @@ function autoRoute(v) {
   return path;   // 道路の中心線（車線のずらしは走りながら決める）
 }
 function canAuto(v) { return v && v.def.type !== 'bicycle' && !v.data.starter; }
+// 高速の上の、いまの場所から出口ICまでの道すじ
+function hwFromHere(v, exitIC) {
+  if (!v || v.run == null) return null;
+  const r = G.HW_RUNS[v.run], d = (r.vert ? Math.cos(v.h) : Math.sin(v.h)) >= 0 ? 1 : -1, s = r.vert ? v.z : v.x;
+  const g = exitIC ? G.hwPlanFrom(v.run, d, s + d * 25, exitIC) : null;
+  const steps = g ? g.steps : [{ t: 'run', ri: v.run, d, s0: s + d * 25, s1: (d > 0 ? r.b : r.a) - d * 80 }];
+  return { pts: [{ x: v.x + Math.sin(v.h) * 8, z: v.z + Math.cos(v.h) * 8, m: true }, ...G.hwPlanPts(steps, !!v.data.etc)], end: !g };
+}
+function startHwAuto(v, pts, quiet) {
+  v.auto = { hw: true, pts, i: 0, ov: 0, ovCur: 0, ovT: 0, stuck: 0 }; v.cruise = 0; v.autoPark = null; if (v.shift !== 'D') { v.shift = 'D'; syncShifter(true); }
+  if (!quiet) UI.toast(nav.hw && nav.hw.exit ? `高速道路の自動運転：${nav.hw.exit.n}まで。料金所も自動で通ります（ETCカードがあればETCレーン）` : '高速道路の自動運転：この道をまっすぐ走ります', 'good', 'nav');
+}
 function toggleAuto(v) {
   AU.sfx('switch');
-  if (v.auto) { v.auto = null; UI.toast('自動運転を切りました', '', 'nav'); return; }
+  if (v.auto) { v.auto = null; v.blinker = ''; UI.toast('自動運転を切りました', '', 'nav'); return; }
   if (!canAuto(v)) { UI.toast(v.def.type === 'bicycle' ? '自転車には自動運転がありません' : 'この車（さいしょの車）には自動運転がついていません。ほかの車なら使えます', '', 'nav'); return; }
+  if (v.lvl === 'h') {
+    // 高速道路の上：出口まで（目的地がなければ、この道をまっすぐ）
+    let ex = nav.hw && nav.hw.exit; if (!ex && nav.target) ex = G.nearestIC(nav.target[0], nav.target[1]);
+    if (ex && nav.target && !nav.hw) nav.hw = { exit: ex, final: nav.target, after: [] };
+    const hp = hwFromHere(v, ex); if (!hp) { UI.toast('ここからは自動運転できません', 'bad', 'nav'); return; }
+    if (ex && hp.end) UI.toast(`${ex.n}へ行ける道が見つからないので、この道をまっすぐ走ります`, '', 'nav');
+    startHwAuto(v, hp.pts); return;
+  }
   if (!nav.target) { UI.toast('先にナビで目的地をきめてね（マップで場所をえらぶ）', '', 'nav'); return; }
-  if ((v.y || 0) > 0.5 || v.lvl !== 'g' && v.lvl) { UI.toast('高速道路の上では使えません。ふつうの道路で使ってね', '', 'nav'); return; }
+  if ((v.y || 0) > 0.5 || v.lvl !== 'g' && v.lvl) { UI.toast('ランプやジャンクションの上では使えません。本線かふつうの道路で使ってね', '', 'nav'); return; }
   if (!G.roadAt(v.x, v.z)) { UI.toast('道路の上で使ってね', '', 'nav'); return; }
-  const p = autoRoute(v); if (!p) { UI.toast('目的地までの道が見つかりません', 'bad', 'nav'); return; }
-  v.auto = { path: p, stuck: 0, re: 0, lane: 1, off: null, lc: null, lcT: 0, hold: 0 }; v.cruise = 0; v.autoPark = null; if (v.shift !== 'D') { v.shift = 'D'; syncShifter(true); }
+  const toHw = !!(nav.hw && nav.hw.plan), p = autoRoute(v, toHw ? nav.hw.plan.approach : null); if (!p) { UI.toast('目的地までの道が見つかりません', 'bad', 'nav'); return; }
+  v.auto = { path: p, stuck: 0, re: 0, lane: 1, off: null, lc: null, lcT: 0, hold: 0, toHw }; v.cruise = 0; v.autoPark = null; if (v.shift !== 'D') { v.shift = 'D'; syncShifter(true); }
   UI.toast(`自動運転スタート：${nav.label}まで（約${(routeLength(p) / 1000).toFixed(1)}km）。ハンドル・アクセル・ブレーキをさわると手動にもどります`, 'good', 'nav');
+}
+// ---------- 高速道路の自動運転：道すじにそって走る。すき間があれば追いこし車線で追いこす ----------
+function hwAutoDrive(v, dt, inp) {
+  const A = v.auto, P0 = A.pts;
+  if (Math.abs(input.mx) > 0.35 || input.gas > 0.3 || input.brake > 0.3 || input.hand) { v.auto = null; v.blinker = ''; UI.toast('手動運転にもどりました', '', 'nav'); return; }
+  const spd = Math.max(0, v.vf), hx = Math.sin(v.h), hz = Math.cos(v.h), rx = -hz, rz = hx;   // 前と右
+  let bs = A.i, bd = 1e9, bt = 0;
+  for (let i = Math.max(0, A.i - 1); i < Math.min(P0.length - 1, A.i + 25); i++) { const a = P0[i], b = P0[i + 1], dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((v.x - a.x) * dx + (v.z - a.z) * dz) / L2)), d = Math.hypot(v.x - a.x - dx * t, v.z - a.z - dz * t); if (d < bd - 0.01) { bd = d; bs = i; bt = t; } }
+  A.i = bs;
+  const last = P0[P0.length - 1], dEnd = Math.hypot(last.x - v.x, last.z - v.z);
+  // おわり：高速をおりたら、ふつうの自動運転へ
+  if (bs >= P0.length - 2 && dEnd < 8) {
+    v.auto = null; v.blinker = '';
+    if (v.lvl === 'g' && nav.target) { finishHwNav(v); setTimeout(() => { if (curVeh === v && !v.auto && nav.target) toggleAuto(v); }, 200); }
+    else { inp.brake = 1; UI.toast('高速道路の自動運転：道のおわりに着きました', '', 'nav'); }
+    return;
+  }
+  // 追いこし（本線の上だけ）
+  const onMain = P0[bs].m && P0[Math.min(P0.length - 1, bs + 1)].m;
+  const cars = hwList().filter(c => c.active && Math.abs(c.m.position.y - (v.y || 0)) < 2.5).map(c => { const dx = c.m.position.x - v.x, dz = c.m.position.z - v.z; return { f: dx * hx + dz * hz, l: dx * rx + dz * rz, v: c.v, len: c.len }; });
+  const LW = 3.45;
+  let lead = null; for (const c of cars) if (c.f > 0 && c.f < 110 && Math.abs(c.l) < 1.7 && (!lead || c.f < lead.f)) lead = c;
+  const clear = (lat, f0, f1) => !cars.some(c => Math.abs(c.l - lat) < 1.8 && c.f > f0 && c.f < f1);
+  let mainLeft = 0; for (let i = bs, acc = 0; i < P0.length - 1 && acc < 400; i++) { if (!P0[i].m || !P0[i + 1].m) break; acc += Math.hypot(P0[i + 1].x - P0[i].x, P0[i + 1].z - P0[i].z); mainLeft = acc; }
+  const base = Math.min(v.vmaxNow, 150 / 3.6);
+  A.ovT = Math.max(0, A.ovT - dt);
+  if (onMain && A.ov === 0 && lead && lead.v < base - 4 && lead.f < 70 && A.ovT <= 0 && mainLeft > 250 && clear(LW, -18, 50)) { A.ov = 1; A.ovT = 5; }
+  else if (A.ov === 1 && A.ovT <= 0 && (clear(-LW, -14, 35) || mainLeft < 220)) { A.ov = 0; A.ovT = 6; }
+  if (!onMain && A.ov) A.ov = 0;
+  A.ovCur += (A.ov - A.ovCur) * Math.min(1, dt * 0.7);
+  v.blinker = Math.abs(A.ov - A.ovCur) > 0.15 ? (A.ov > A.ovCur ? 'R' : 'L') : '';
+  // ねらう点（追いこしのときは右へずらす）
+  const look = 7 + spd * 0.55;
+  let rem = look, i = bs, px = P0[i].x + (P0[i + 1].x - P0[i].x) * bt, pz = P0[i].z + (P0[i + 1].z - P0[i].z) * bt;
+  while (i < P0.length - 1) { const nx = P0[i + 1].x, nz = P0[i + 1].z, L = Math.hypot(nx - px, nz - pz); if (L >= rem) { px += (nx - px) / L * rem; pz += (nz - pz) / L * rem; break; } rem -= L; px = nx; pz = nz; i++; }
+  if (A.ovCur > 0.01) { const j = Math.min(i, P0.length - 2), dx = P0[j + 1].x - P0[j].x, dz = P0[j + 1].z - P0[j].z, L = Math.hypot(dx, dz) || 1; px += (-dz / L) * LW * A.ovCur; pz += (dx / L) * LW * A.ovCur; }
+  let e = Math.atan2(px - v.x, pz - v.z) - v.h; e = Math.atan2(Math.sin(e), Math.cos(e));
+  inp.mx = THREE.MathUtils.clamp(-e * (spd > 25 ? 1.4 : 2.4), -1, 1);
+  // 速さ（自動運転は150km/hまで）
+  const DEC = 4.5; let sp = base;
+  { let turn = 0, acc = 0; for (let k = bs; k < P0.length - 2 && acc < 50 + spd * 2; k++) { const a = P0[k], b = P0[k + 1], c = P0[k + 2]; const h1 = Math.atan2(b.x - a.x, b.z - a.z), h2 = Math.atan2(c.x - b.x, c.z - b.z); const dh = Math.abs(Math.atan2(Math.sin(h2 - h1), Math.cos(h2 - h1))); acc += Math.hypot(b.x - a.x, b.z - a.z); if (acc > 4) turn = Math.max(turn, dh / Math.max(6, Math.hypot(c.x - b.x, c.z - b.z))); }
+    if (turn > 0.004) sp = Math.min(sp, Math.max(9, Math.sqrt(2.6 / turn))); }
+  if (!onMain) sp = Math.min(sp, 70 / 3.6);
+  if (Math.abs(e) > 0.45) sp = Math.min(sp, 6);
+  // 料金所のバー
+  for (let k = bs + 1, acc = Math.hypot(P0[bs + 1].x - v.x, P0[bs + 1].z - v.z); k < P0.length && acc < 120; k++) {
+    if (P0[k].gate) { const stop = acc - v.len / 2 - 1.2; sp = Math.min(sp, 18 / 3.6 + Math.max(0, stop - 25) * 0.5); if (!TG.isOpen(P0[k].gate)) sp = Math.min(sp, Math.sqrt(2 * DEC * Math.max(0, stop))); break; }
+    if (k < P0.length - 1) acc += Math.hypot(P0[k + 1].x - P0[k].x, P0[k + 1].z - P0[k].z);
+  }
+  // 前の車
+  if (lead && A.ovCur < 0.5) { const gap = lead.f - (lead.len + v.len) / 2; sp = Math.min(sp, Math.max(0, lead.v + (gap - 14) * 0.45)); if (gap < 6) sp = Math.min(sp, Math.max(0, lead.v - 2)); }
+  if (A.ovCur >= 0.5) { let l2 = null; for (const c of cars) if (c.f > 0 && c.f < 90 && Math.abs(c.l - LW) < 1.7 && (!l2 || c.f < l2.f)) l2 = c; if (l2) { const gap = l2.f - (l2.len + v.len) / 2; sp = Math.min(sp, Math.max(0, l2.v + (gap - 14) * 0.45)); } }
+  inp.gas = 0; inp.brake = 0;
+  if (sp < 0.3) inp.brake = 0.8; else { inp.cruise = sp; if (v.vf > sp + 1.5) inp.brake = Math.min(1, (v.vf - sp) * 0.15); }
+  if (sp > 1 && Math.abs(v.vf) < 0.4) { A.stuck += dt; if (A.stuck > 10) { v.auto = null; v.blinker = ''; UI.toast('自動運転で進めなくなりました。手動で運転してね', 'bad', 'nav'); } } else A.stuck = 0;
 }
 // 車線：太い道（4車線）は 走行車線(1)＝外側・追い越し車線(0)＝中央より。左側通行なので外側が左
 const AUTO_LANES = { 1: [1.7, 1.7], 2: [2.3, 2.3], 3: [1.9, 5.0] };
@@ -861,10 +972,11 @@ function autoDrive(v, dt, inp) {
   const spdNow = Math.max(0, v.vf);
   // 目的地に着いた
   const de = Math.hypot(end[0] - v.x, end[1] - v.z);
+  if (A.toHw && de < 9 && nav.hw && nav.hw.plan) { startHwAuto(v, nav.hw.plan.pts, true); return; }
   if (de < 6) { inp.cruise = 0; inp.gas = 0; inp.brake = 1; v.blinker = 'L'; if (Math.abs(v.vf) < 0.3) { v.auto = null; v.blinker = ''; UI.toast('目的地に着きました（自動運転おわり）', 'gold', 'flag'); AU.sfx('bell'); if (nav.target && S.settings.navAutoPark) { const t = nav.target; clearNav(); arriveAutoPark(v, t[0], t[1]); } } return; }
   // コースからはずれたら引きなおす
   const tr = nextTurn(P0, v.x, v.z);
-  A.re -= dt; if (tr && tr.off > 16 && A.re <= 0) { A.re = 2; const np = autoRoute(v); if (np) A.path = np; }
+  A.re -= dt; if (tr && tr.off > 16 && A.re <= 0) { A.re = 2; const np = autoRoute(v, A.toHw && nav.hw && nav.hw.plan ? nav.hw.plan.approach : null); if (np) A.path = np; }
   const turning = tr && tr.dir !== 'まっすぐ' ? tr : null;
   // ---- 車線えらび（4車線の道だけ） ----
   const probe = (latShift, from, to) => { for (let d = from; d <= to; d += 4) { const px = v.x + hx * d + lx * latShift, pz = v.z + hz * d + lz * latShift; if (trafficCollide(px, pz, 1.7)) return d; } return null; };
@@ -1049,7 +1161,7 @@ function update(dt) {
     const playersForNPC = [{ x: fx, z: fz, car: !!curVeh, speed: curVeh ? Math.abs(curVeh.vf) : P.speed, hw: curVeh && curVeh.lvl === 'h' ? { run: curVeh.run } : null }];
     updateNPC(dt, gameT, { x: fx, z: fz }, playersForNPC, d.hour);
     updateChase(dt);
-    if (sub !== 'interior' && !shopRoom.f) { TR.update(dt, fx, fz, gameT); TR.updateRail(dt, fx, fz, gameT, (v) => AU.kan(v)); }
+    if (sub !== 'interior' && !shopRoom.f) { TR.update(dt, fx, fz, gameT); TR.updateRail(dt, fx, fz, gameT, (v) => AU.kan(v)); TG.update(dt, { px: fx, pz: fz, v: sub === 'drive' ? curVeh : null, hwCars: hwList(), etc: !!(curVeh && curVeh.data.etc), toast: UI.toast, onGate, onService }); }
     { const ns = nearestSiren(fx, fz); const cv = chase.on ? 1 : 0, nv = ns ? Math.max(0, 1 - ns.d / 220) : 0; AU.siren(sub === 'interior' || shopRoom.f ? 0 : Math.max(cv, nv), cv >= nv ? 'police' : ns.kind); }
     if (sub !== 'drive') { ACT.updateBugs(dt, P.x, P.z, gameT); ACT.updateForage(dt, P.x, P.z); } else ACT.updateBugs(dt, fx, fz, gameT);
     updateRemotes(dt);
@@ -1088,7 +1200,7 @@ function update(dt) {
       if (lvl === 'h') {
         const hn = curVeh && exitHint(curVeh);
         if (nav.hw && hn && hn.passed) { UI.toast('出口を通りすぎたので、ルートを計算しなおします', '', 'route'); setNav(nav.target[0], nav.target[1], nav.label, true); }
-        else if (nav.hw && nav.hw.exit && (!t || t.off > 60)) nav.route = G.hwPath(G.nearestIC(fx, fz), nav.hw.exit) || nav.route;
+        else if (nav.hw && nav.hw.exit && (!t || t.off > 60) && !(curVeh.auto && curVeh.auto.hw)) { const hp = hwFromHere(curVeh, nav.hw.exit); if (hp) { nav.hw.plan = hp; nav.route = hp.pts.map(p => [p.x, p.z]); } else nav.route = G.hwPath(G.nearestIC(fx, fz), nav.hw.exit) || nav.route; }
       } else if (lvl === 'g' && (!t || t.off > 45)) {
         const ep = nav.hw && nav.hw.entryPt;
         nav.route = ep ? findRoute(fx, fz, ep[0], ep[1]) : findRoute(fx, fz, nav.target[0], nav.target[1]);
@@ -1135,6 +1247,7 @@ function warpTo(x, z, label, fee) {
   fade(() => {
     if (fee) GM.addMoney(-fee, 'ワープ');
     let keep = null;
+    if (v && v.lvl && v.lvl !== 'g') { v.lvl = 'g'; v.y = 0; v.run = null; v.loop = null; v.ramp = null; v.icSet = null; v.auto = null; v.cruise = 0; v.vf = v.vx = v.vz = 0; if (v.model) v.model.position.y = 0; }   // 高速の上からでもワープできる
     if (v && (v.lvl === 'g' || !v.lvl)) { keep = v; exitCar(); keep.place(x + 3, z + 3, keep.h); keep.data.pos = { x: keep.x, z: keep.z, h: keep.h }; }
     else if (curVeh) exitCar();
     if (interior.active) exitHome(); if (MY.inScene()) MY.spot.on = null;
@@ -1160,6 +1273,12 @@ function updateDrive(dt) {
   if (consume('gDn')) mShift(v, -1);
   if (consume('nav3d')) { S.settings.nav3d = !S.settings.nav3d; navDrawT = 0; AU.sfx('switch'); UI.toast(S.settings.nav3d ? 'ナビを3D表示にしました（まわりの車・信号・車線が立体で見えます）' : 'ナビをふつうの地図にもどしました', '', 'layers'); }
   if (consume('apark')) startParkPick(v);
+  if (consume('etcCard')) {
+    if (v.def.type === 'bicycle') {}
+    else if (v.data.etc) { v.data.etc = false; GM.give('etc_card', 1); AU.sfx('click'); UI.toast('ETCカードをぬきました（もちものにもどりました）', '', 'ticket'); }
+    else if (GM.has('etc_card')) { GM.take('etc_card', 1); v.data.etc = true; AU.sfx('beep'); UI.toast('ETCカードを挿入しました。料金所のETCレーンを通れます（料金は半額）', 'good', 'ticket'); }
+    else UI.toast('ETCカードがありません。市役所で無料で作れます', 'bad', 'ticket');
+  }
   if (consume('navsearch')) UI.openSearch((x, z, n) => { setNav(x, z, n, !!S.settings.navHighway); UI.toast(`ナビ：${n}`, 'good', 'route'); });
   if (consume('lights')) { v._manual = true; v.lightsOn = !v.lightsOn; AU.sfx('switch'); }
   if (consume('horn')) AU.sfx(v.def.type === 'bicycle' ? 'bike' : 'horn');
@@ -1178,7 +1297,7 @@ function updateDrive(dt) {
     AU.sfx('switch');
   }
   if (consume('auto')) toggleAuto(v);
-  if (v.auto) autoDrive(v, dt, inp);
+  if (v.auto && v.auto.hw) hwAutoDrive(v, dt, inp); else if (v.auto) autoDrive(v, dt, inp);
   else if (v.cruise) {
     if (input.brake > 0.05 || input.hand || v.dir !== 1 || !['D', 'S', 'B'].includes(v.shift)) { v.cruise = 0; UI.toast('ブレーキでクルーズコントロールを解除しました', '', 'speed'); }
     else if (input.gas < 0.05) inp.cruise = v.cruise;
@@ -1599,7 +1718,7 @@ function updateHUD(d, weather) {
     document.getElementById('gearVal').textContent = gearText(curVeh);
     syncShifter();
     document.getElementById('bkC').classList.toggle('act', !!curVeh.cruise);
-    document.getElementById('bk3').classList.toggle('act', !!S.settings.nav3d); document.getElementById('bkP').classList.toggle('act', !!(parkPick || curVeh.autoPark));
+    document.getElementById('bk3').classList.toggle('act', !!S.settings.nav3d); document.getElementById('bkE').classList.toggle('act', !!curVeh.data.etc); document.getElementById('bkP').classList.toggle('act', !!(parkPick || curVeh.autoPark));
     document.getElementById('cnMode').textContent = S.settings.nav3d ? '3D' : '2D';
     document.getElementById('bkA').classList.toggle('act', !!curVeh.auto); document.getElementById('bkA').classList.toggle('dim', !canAuto(curVeh)); document.getElementById('autoTag').classList.toggle('hidden', !curVeh.auto);
     document.getElementById('cruiseTag').classList.toggle('hidden', !curVeh.cruise); if (curVeh.cruise) document.getElementById('cruiseVal').textContent = Math.round(curVeh.cruise * 3.6);
@@ -1868,7 +1987,7 @@ function drawCarNav(x, z, h) {
   else { g.fillStyle = '#cfd3da'; g.fillText('目的地は「検索」か地図アプリで選べます', 14, H - 22); }
   g.textAlign = 'right'; g.fillStyle = '#ff9f2d'; g.fillText(clock, W - 14, H - 22);
   if (n3) { g.textAlign = 'right'; g.fillStyle = '#fff'; g.font = 'bold 26px sans-serif'; g.fillText(Math.round(curVeh.speedKmh), W - 14, 86); g.font = 'bold 11px sans-serif'; g.fillStyle = '#9aa0a8'; g.fillText('km/h', W - 14, 104); }
-  if (nav.target && nav.hw) { g.fillStyle = '#1e8a4a'; g.beginPath(); g.roundRect(W - 104, n3 ? 112 : 72, 94, 30, 8); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 17px sans-serif'; g.textAlign = 'center'; g.fillText('高速利用', W - 57, n3 ? 133 : 93); }
+  if (nav.target && nav.hw) { g.fillStyle = '#1e8a4a'; g.beginPath(); g.roundRect(W - 104, n3 ? 112 : 72, 94, 30, 8); g.fill(); g.fillStyle = '#fff'; g.font = 'bold 17px sans-serif'; g.textAlign = 'center'; g.fillText('高速利用', W - 57, n3 ? 133 : 93); if (nav.hw.fare) { const etc = curVeh && curVeh.data.etc; g.fillStyle = 'rgba(20,22,26,0.86)'; g.beginPath(); g.roundRect(W - 104, n3 ? 146 : 106, 94, 26, 8); g.fill(); g.fillStyle = etc ? '#c8a0ff' : '#fff'; g.font = 'bold 14px sans-serif'; g.fillText(`${etc ? 'ETC ' : ''}${GM.yen(hwFee(nav.hw.fare.n, etc))}`, W - 57, n3 ? 160 : 120); } }
   navTex.needsUpdate = true;
 }
 // 緊急車両（サイレンを鳴らしている）：どっちの方向にいるかをナビの上に出す
@@ -2212,6 +2331,14 @@ const api = {
     if (sub === 'ride') { endRide(); return 'のりもの'; }
     if (interior.active) { exitHome(); return '家'; }
     if (MY.inScene()) { MY.leave(); return 'かくしスポット'; }
+    if (curVeh && (curVeh.lvl !== 'g' || (curVeh.y || 0) > 0.5)) {
+      // 高速道路の上：車ごと、すぐ下の道路へ（料金はなし）
+      const v = curVeh; let best = null;
+      for (let r = 0; r <= 120 && !best; r += 4) for (let a = 0; a < Math.max(1, r) && !best; a += 2) { const t = a / Math.max(1, r) * Math.PI * 2, qx = v.x + Math.cos(t) * r, qz = v.z + Math.sin(t) * r; if (G.roadAt(qx, qz)) best = [qx, qz]; }
+      if (!best) best = [v.x, v.z];
+      fade(() => { v.lvl = 'g'; v.y = 0; v.run = null; v.loop = null; v.ramp = null; v.icSet = null; v.auto = null; v.cruise = 0; v.place(best[0], best[1], v.h); v.vf = v.vx = v.vz = 0; finishHwNav(v); });
+      return '高速道路';
+    }
     return null;
   },
   escapeTo: (x, z) => {
@@ -2222,7 +2349,7 @@ const api = {
     if (!best) { UI.toast('そこには行けません（海や川の上です）', 'bad', 'warn'); return false; }
     warpTo(best[0], best[1], '脱出先', 0); return true;
   },
-  setNav: (x, z, label) => setNav(x, z, label),
+  setNav: (x, z, label, hw) => setNav(x, z, label, hw), navExit: () => nav.hw && nav.hw.exit,
   navDisp: () => navDisp(),
   teleport: (x, z) => { if (curVeh) exitCar(); if (interior.active) exitHome(); if (shopRoom.f) { P3.quit(); shopRoom.f = null; shopRoom.g.visible = false; shopLights(false); } P.x = x; P.z = z; hideAllNPC(); },
   rebuildWorld: () => W.rebuildAll(),

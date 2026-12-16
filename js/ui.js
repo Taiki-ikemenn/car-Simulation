@@ -25,7 +25,7 @@ import * as TR from './transit.js';
 import { HELP_TABS } from './help.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.25.1';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.26.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -258,7 +258,7 @@ const APPS = [
   ['nav', 'ナビ', 'route', '#1a8ad8'], ['save', 'セーブ', 'cloudup', '#3a6ad8'], ['help', 'ヘルプ', 'help', '#6a7a8a'], ['settings', '設定', 'gear', '#6a6a72'],
   ['goals', '目標', 'target', '#e8a020'], ['town', 'まちの人', 'users', '#e84a8a'], ['pet', 'ペット', 'paw', '#d89050'], ['paper', '新聞', 'news', '#7a7064'], ['music', '音楽', 'music', '#e8476a'], ['minigame', 'おこづかいゲーム', 'gamepad', '#7a5ad8'], ['points', 'あるいてポイント', 'walk', '#2fbf7a'], ['calc', '電卓', 'grid', '#5a6a7a'], ['timer', 'タイマー', 'hourglass', '#d8a020'], ['flash', 'ライト', 'bulb', '#e8c020'],
   ['warp', 'ワープ', 'sparkle', '#7a4ad8'], ['notice', 'おしらせ', 'bell', '#d8802a'], ['guide', 'はじめてガイド', 'check', '#2fa85a'], ['minna', 'なぞとみんな', 'search', '#5a4ad8'], ['bank', '銀行', 'bank', '#2a7a5a'], ['fuku', 'ふくびき', 'ticket', '#e8a020'], ['hobby', 'しゅみ', 'palette', '#d84a8a'], ['myshop', 'マイショップ', 'store', '#e8402a'],
-  ['recipe', 'レシピ', 'food', '#ff7a3a'], ['escape', '脱出', 'door', '#e8402a'], ['rail', '路線図', 'route', '#2a8a4a'], ['radar', 'お店レーダー', 'search', '#2a8ad8', 'radar'], ['stopwatch', 'ストップウォッチ', 'hourglass', '#e8a020', 'stopwatch'], ['steps', '歩数計', 'walk', '#2fbf7a', 'steps'], ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
+  ['recipe', 'レシピ', 'food', '#ff7a3a'], ['escape', '脱出', 'door', '#e8402a'], ['hwfare', '高速料金', 'ticket', '#1e8a4a'], ['rail', '路線図', 'route', '#2a8a4a'], ['radar', 'お店レーダー', 'search', '#2a8ad8', 'radar'], ['stopwatch', 'ストップウォッチ', 'hourglass', '#e8a020', 'stopwatch'], ['steps', '歩数計', 'walk', '#2fbf7a', 'steps'], ['ta', 'タイムアタック', 'flag', '#e8452a'], ['stamp', 'スタンプラリー', 'ticket', '#c84a3a'], ['ride', 'のりもの', 'boat', '#1a8ad8'],
   ['title', 'タイトルへ', 'title', '#c84a4a'],
 ];
 let watchTimer = null;
@@ -288,7 +288,7 @@ const APP_FN = {
   shop: openOnlineShop, camera: openCamera, outfit: openOutfit, friends: openFriends, home: openSmartHome, event: openEvents, note: openNotes,
   album: openAlbum, job: openJobs, bag: openBag, garage: openGarage, money: openMoney, book: openBook, taxi: openTaxi, weather: openWeather,
   settings: openSettings, nav: openNav, car: openCarApp, online: openOnline,
-  warp: openWarp, escape: openEscape, recipe: openRecipes, rail: () => openRouteMap(null), radar: openRadar, stopwatch: openStopwatch, steps: openSteps, notice: openNotice, guide: openGuide, savemenu: openSaveMenu, minna: () => openMinna(), ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
+  warp: openWarp, escape: openEscape, hwfare: () => openHwFare(), recipe: openRecipes, rail: () => openRouteMap(null), radar: openRadar, stopwatch: openStopwatch, steps: openSteps, notice: openNotice, guide: openGuide, savemenu: openSaveMenu, minna: () => openMinna(), ta: openTA, stamp: openStamps, ride: openRides, bank: openBank, fuku: openFuku, hobby: openHobby, myshop: () => openMyShop(true),
   goals: () => openGoals(), town: () => openTown(), pet: openPet, paper: openPaper, music: openMusic, minigame: openMiniGames, points: openPoints, calc: openCalc, timer: openTimer, flash: openFlashlight,
 };
 
@@ -499,7 +499,7 @@ export function openMap(pick) {
     b.style.padding = '8px';
     b.innerHTML = `<div class="map-wrap" id="mapWrap"><canvas id="mapC"></canvas>
       <div class="map-filter" id="mapF"></div>
-      <div class="map-tools"><button class="ibtn" id="mZin">${icon('plus')}</button><button class="ibtn" id="mZout">${icon('minus')}</button><button class="ibtn" id="mMe">${icon('nav')}</button><button class="ibtn" id="mAll">${icon('globe')}</button><button class="ibtn" id="mGuide" title="どこで売れる？">${icon('sell')}</button></div>
+      <div class="map-tools"><button class="ibtn" id="mZin">${icon('plus')}</button><button class="ibtn" id="mZout">${icon('minus')}</button><button class="ibtn" id="mMe">${icon('nav')}</button><button class="ibtn" id="mAll">${icon('globe')}</button><button class="ibtn" id="mFare" title="高速料金">${icon('ticket')}</button><button class="ibtn" id="mGuide" title="どこで売れる？">${icon('sell')}</button></div>
       <div class="map-search"><div class="ms-row">${icon('search', 16)}<input id="mQ" placeholder="場所をさがす（例：コンビニ、ひまわり駅、病院）" autocomplete="off"><button class="ibtn small hidden" id="mQx">${icon('close', 14)}</button></div><div class="ms-res hidden" id="mRes"></div></div>
       <button class="mapHw b3 ${S.settings.navAutoStart ? 'on' : ''}" id="mAuto">${icon('nav', 16)} 自動運転：${S.settings.navAutoStart ? 'ナビを決めたら自動で開始' : '自分で開始'}</button>
       <button class="mapHw b2 ${S.settings.navAutoPark ? 'on' : ''}" id="mPark">${icon('parking', 16)} 目的地で：${S.settings.navAutoPark ? '駐車場があれば駐車する' : '駐車しない'}</button>
@@ -572,6 +572,7 @@ export function openMap(pick) {
       box.style.maxHeight = '70%'; box.style.overflowY = 'auto';
       bind(box, '[data-g]', (el) => { const [n, ks] = G2[+el.dataset.g]; const f = G.nearestFacilities(api.P.x, api.P.z, f => ks.includes(f.kind), 1, 50)[0]; api.setNav(f.doorX, f.doorZ, f.name); closePanel(); toast(`${f.name} へ案内します`, 'good', 'route'); });
     };
+    $('mFare').onclick = () => openHwFare();
     $('mAll').onclick = () => { st.x = 0; st.z = 0; st.scale = Math.min(W0, H0) / 20500; draw(); };
     // 検索
     { const q = $('mQ'), res = $('mRes'), x = $('mQx'); let hits = [];
@@ -619,6 +620,23 @@ export function searchPlaces(q, px, pz) {
   const hits = [...extra, ...searchIndex()].filter(h => h.key.includes(k)).map(h => ({ ...h, d: Math.hypot(h.x - px, h.z - pz) }));
   hits.sort((a, b) => (a.key.startsWith(k) ? 0 : 1) - (b.key.startsWith(k) ? 0 : 1) || a.d - b.d);
   return hits.slice(0, 60);
+}
+// ---------- 高速料金の計算：入口と出口をえらぶだけ ----------
+export function openHwFare(from, to) {
+  const ics = [...G.HW_ICS].sort((a, b) => a.n.localeCompare(b.n, 'ja'));
+  const near = G.nearestIC(api.P.x, api.P.z), st = { a: from || near, b: to || (api.navExit && api.navExit()) || null };
+  const draw = (b) => {
+    const opt = (sel) => ics.map((ic, i) => `<option value="${i}" ${ic === sel ? 'selected' : ''}>${esc(ic.n)}</option>`).join('');
+    const f = st.a && st.b && st.a !== st.b ? G.hwFare(st.a, st.b) : null, disc = CI.licDisc();
+    b.innerHTML = `<div class="note">${icon('info', 16)} 料金はとてもかんたん：<b>通ったICの数 × ${G.FARE_IC}円</b>（ETCなら <b>× ${G.FARE_IC_ETC}円</b>）。入った所と出た所のICもかぞえます。とちゅうの本線料金所では、それまでの分を先に払います。${disc ? `免許割引 ${Math.round(disc * 100)}%。` : ''}${CI.hwPassToday() ? '今日は1日パスで無料！' : ''}</div>
+      <div class="grid" style="grid-template-columns:1fr 1fr;gap:8px;margin:10px 0"><label>入口<select id="fA" class="inp" style="width:100%"><option value="">えらぶ</option>${opt(st.a)}</select></label><label>出口<select id="fB" class="inp" style="width:100%"><option value="">えらぶ</option>${opt(st.b)}</select></label></div>
+      ${f ? `<div class="kv"><span>通るIC</span><b>${f.n}こ</b><span>道のり</span><b>約${(f.dist / 1000).toFixed(1)}km</b><span>一般レーン</span><b>${GM.yen(Math.max(1, Math.round(f.yen * (1 - disc))))}</b><span>ETCレーン</span><b>${GM.yen(Math.max(1, Math.round(f.etc * (1 - disc))))}</b></div>
+        <button class="btn primary big" id="fNav" style="margin-top:10px">${icon('route', 18)} ${esc(st.b.n)} までナビ（高速を使う）</button>` : st.a && st.b && st.a === st.b ? '<div class="empty">入口と出口がおなじです</div>' : st.a && st.b ? '<div class="empty">その2つのICは高速道路でつながっていません</div>' : '<div class="empty">入口と出口のICをえらんでね</div>'}`;
+    $('fA').onchange = (e) => { st.a = ics[+e.target.value] || null; draw(b); };
+    $('fB').onchange = (e) => { st.b = ics[+e.target.value] || null; draw(b); };
+    if ($('fNav')) $('fNav').onclick = () => { closeAll(); api.setNav(st.b.x, st.b.z, st.b.n, true); };
+  };
+  openPanel({ title: '高速料金けいさん', icon: 'ticket', color: '#1e8a4a', render: draw });
 }
 export function openSearch(onPick) {
   openPanel({ title: '場所をさがす', icon: 'search', color: '#3a9aff', render(b) {
@@ -2235,6 +2253,7 @@ Object.assign(SHOP_TABS, {
       ['hwpass', 'route', '高速道路1日パス', CI.hwPassToday() ? '今日は高速道路が乗りほうだい' : '500円で今日いっぱい高速道路の料金が無料', CI.hwPassToday() ? null : '買う'],
       ...(d.mo === 8 && d.d === 15 ? [['hanabi', 'fireworks', 'みなと花火大会', '今日の夜7時〜9時。海辺の会場まで送ります（無料・屋台の焼きそばつき）', CI.cityDone('hanabi') ? null : '会場へ行く']] : []),
       ...(d.mo === 10 && d.d === 10 ? [['undokai', 'flag', 'まちの運動会', '今日はスタジアムで運動会！いちばん近いスタジアムへナビします', '行く']] : []),
+      ['etc', 'ticket', 'ETCカード', S.city && S.city.etc ? '発行ずみ（もちものに入っています）' : '無料・高速料金が半額（1ICにつき1円）。車のカーナビの「ETC」で挿入', S.city && S.city.etc ? null : '作る（無料）'],
       ['passport', 'globe', 'パスポート', S.city && S.city.passport ? '発行ずみ：飛行機が半額' : '3,000円・飛行機がずっと半額', S.city && S.city.passport ? null : '発行'],
     ];
     b.innerHTML = `<div class="note">${icon('info', 16)} 市役所でできる手続きとサービス（${SV_.length}こ）</div>` + SV_.map(([k, ic, n, sub, btn]) => `<div class="li">${icon(ic, 26)}<div class="grow"><b>${n}</b><small>${esc(sub)}</small></div>${btn ? `<button class="btn primary" data-cs="${k}">${btn}</button>` : '<span class="chip">済</span>'}</div>`).join('');
@@ -2256,6 +2275,7 @@ Object.assign(SHOP_TABS, {
       hwpass: () => { if (!pay(500, '高速道路1日パス')) return; S.hwPass = GM.dateOf().day; AU.sfx('coin'); toast('今日は高速道路が乗りほうだい！', 'good', 'route'); re(); },
       hanabi: () => { CI.markCity('hanabi'); let best = null, bd = 1e12; for (let i = 0; i < 200; i += 2) for (let j = 0; j < 200; j += 2) { if (G.zoneAt(i, j) !== G.Z.BEACH) continue; const x = G.L(i) + 50, z = G.L(j) + 50, dd = (x - api.P.x) ** 2 + (z - api.P.z) ** 2; if (dd < bd) { bd = dd; best = [x, z]; } } if (!best) return toast('会場が見つかりませんでした', 'bad', 'warn'); closeAll(); api.warpTo(best[0], best[1], '花火大会の会場', 0); setTimeout(() => { const t = GM.dateOf(); if (t.h < 19) api.fastForward((19 - t.h) * 60 - t.mi + 5); GM.give('yakisoba', 1); statUp({ mood: 15 }); toast('花火大会の会場に着いた！夜空を見上げてね（焼きそばをもらった）', 'gold', 'fireworks'); }, 1500); },
       undokai: () => navTo(nearestOf('stadium'), 'スタジアムへナビをセットしました。運動会に参加しよう！'),
+      etc: () => { (S.city ||= {}).etc = true; GM.give('etc_card', 1); AU.sfx('fanfare'); toast('ETCカードを作りました（もちものに入りました）。車に乗って、カーナビの「ETC」で挿入してね', 'gold', 'ticket'); re(); },
       passport: () => { if (!pay(3000, 'パスポート')) return; (S.city ||= {}).passport = true; AU.sfx('fanfare'); toast('パスポートを発行しました。飛行機が半額に', 'gold', 'globe'); re(); },
     };
     bind(b, '[data-cs]', (el) => A[el.dataset.cs]());

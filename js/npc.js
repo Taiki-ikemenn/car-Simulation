@@ -336,6 +336,7 @@ function updateHW(dt, t, focus, player, now) {
     let target = c.maxV;
     const jam = inJam(c.ri, c.dir, c.s, now);
     if (jam) target = Math.min(target, 3 + 6 * (0.5 + 0.5 * Math.sin(t * 0.35 + c.s * 0.015)));   // のろのろ・ストップ＆ゴー
+    for (const tl of G.HW_TOLLS) { if (tl.run !== c.ri) continue; const dt2 = (tl.s - c.s) * c.dir; if (dt2 > -12 && dt2 < 170) target = Math.min(target, 9 + Math.max(0, dt2 - 8) * 0.22); }   // 本線料金所の前ではゆっくり
     const safe = jam ? 7 : 12;
     if (ahead < 90) target = Math.min(target, Math.max(0, (ahead - safe) * (jam ? 0.7 : 0.55)) + Math.min(aheadV, target) * (ahead < 40 ? 0.6 : 0.85));
     if (ahead < safe) target = Math.min(target, Math.max(0, aheadV - 1));

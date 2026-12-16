@@ -282,15 +282,6 @@ function addHighway(gb, mk, inst, ci, cj) {
       B(l0, l1, rp.sd * (qi + qo) / 2, qo - qi, Y - 1.2, 1.1, 0xa8a6a0);
       B(l0, l1, rp.sd * (qo + 0.15), 0.3, Y, 1.0, 0xdcdad4);
       { const [px, pz] = W((l0 + l1) / 2, rp.sd * RP.OFF); inst.add('plain', px, 0, pz, 1.2, Y - 1.2, 1.2, 0xb8b6ae); }
-      // 料金所（出口のランプの下のほう）と入口の看板
-      if (rp.kind === 'out') {
-        const sb = rp.g + (rp.t - rp.g) * 0.12, [bx, bz] = W(sb, o + rp.sd * (hh + 1.2)), yb = y(sb);
-        inst.add('plain', bx, yb, bz, 1.6, 2.4, 1.6, 0xf2efe6);
-        inst.add('plain', bx, yb + 2.4, bz, r.vert ? 1.8 : 1.8, 0.25, 1.8, 0x1e8a4a);
-        const [rx, rz] = W(sb, o); inst.add('plain', rx, yb + 4.2, rz, r.vert ? hh * 2 + 3 : 3, 0.4, r.vert ? 3 : hh * 2 + 3, 0x1e8a4a);
-        for (const side of [-1, 1]) { const [px, pz] = W(sb, o + side * (hh + 0.4)); inst.add('plain', px, yb, pz, 0.3, 4.2, 0.3, 0xdcdad4); }
-        const [gx, gz] = W(sb, o - rp.sd * 0.6); inst.add('plain', gx, yb + 0.9, gz, r.vert ? hh * 1.6 : 0.12, 0.12, r.vert ? 0.12 : hh * 1.6, 0xff5a3a);
-      }
     }
   });
   // ジャンクションのループ
