@@ -25,7 +25,7 @@ import * as TR from './transit.js';
 import { HELP_TABS } from './help.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.24.1';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.25.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -51,6 +51,7 @@ export function toast(msg, type = '', ic = 'info') {
 
 // ---------- パネル ----------
 let stack = [];
+export function isPauseMenu() { const t = stack[stack.length - 1]; return !!(t && t.cls === 'pause-sheet' && !$('panel').classList.contains('hidden')); }
 export function isBlocking() { return !$('panel').classList.contains('hidden') || !$('watch').classList.contains('hidden') || !$('dialog').classList.contains('hidden'); }
 export function openPanel(cfg) { stack.push(cfg); showPanel(cfg); AU.sfx('open'); }
 function showPanel(cfg) {
@@ -1094,7 +1095,8 @@ function openSettings() {
       ${row('現実の', '秒', `<input type="number" id="trR" min="0.1" max="60" step="0.1" value="${S.timeRate.real}" style="width:90px">`)}
       ${row('ゲームの', '分 進む', `<input type="number" id="trG" min="0.1" max="60" step="0.1" value="${S.timeRate.game}" style="width:90px">`)}
       <div class="grid" style="margin-top:10px"><button class="btn" data-pre="1,1">1秒で1分（標準）</button><button class="btn" data-pre="2,1">2秒で1分（ゆっくり）</button><button class="btn" data-pre="1,2">1秒で2分（はやい）</button><button class="btn" data-pre="60,1">1分で1分（リアル）</button></div>
-      ${row('24時間表示', '', tg('clock24'))}`;
+      ${row('24時間表示', '', tg('clock24'))}
+      ${row('画面を開いているあいだ時間を止める', 'オフ：スマートウォッチやお店の画面を見ていても時間が進みます（ポーズ画面のときは止まります）', tg('pauseOnUI'))}`;
     if (t === 'gfx') b.innerHTML = `${row('画質', '低いほど軽くなります', seg('quality', [['low', '低'], ['mid', '中'], ['high', '高']]))}${row('文字の大きさ', 'パネルやお知らせの文字', seg('uiSize', [['s', '小'], ['m', 'ふつう'], ['l', '大'], ['xl', '特大']]))}
       ${row('見える距離', `${st.viewDist}m（短いほど軽い）`, rg('viewDist', 500, 1600, 50))}
       ${row('影', '', tg('shadows'))}

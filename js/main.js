@@ -963,8 +963,17 @@ function frame(now) {
   if (mode === 'title') { titleCam(dt); render(); resetInputFrame(); input.pressed.clear(); return; }
   if (mode !== 'play') { render(); return; }
   handleButtons();
-  const blocking = UI.isBlocking() || paused || secCam.on;
-  if (!blocking) update(dt);
+  const uiOpen = UI.isBlocking();
+  // スマートウォッチやお店の画面を開いていても時間は進む（設定でとめられる）。ポーズ画面のときだけ止まる
+  const freeze = paused || secCam.on || (uiOpen && (S.settings.pauseOnUI || UI.isPauseMenu()));
+  if (!uiOpen && !freeze) update(dt);
+  else if (!freeze) {
+    // 画面を開いているあいだは、キャラや車をうごかす操作は効かない（文字を打っても歩かない）
+    const sv = { mx: input.mx, my: input.my, gas: input.gas, brake: input.brake, hand: input.hand, run: input.run, camDX: input.camDX, camDY: input.camDY, zoom: input.zoom };
+    Object.assign(input, { mx: 0, my: 0, gas: 0, brake: 0, hand: false, run: false, camDX: 0, camDY: 0, zoom: 0 }); input.pressed.clear();
+    update(dt);
+    Object.assign(input, sv);
+  }
   else if (curVeh) AU.engine(true, 800, 0, curVeh.def.ev, curVeh.def.type === 'bicycle');
   render();
   resetInputFrame(); input.pressed.clear();
