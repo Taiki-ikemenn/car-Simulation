@@ -133,3 +133,82 @@ export function rideTaxi(sx, sz, tx, tz, model, onDone, meter) {
     tick: (Rr) => { cur = taxiFare(Rr.s); meter && meter(cur); },
     onEnd: () => { GM.addMoney(-cur, 'タクシー'); meter && meter(null); onDone && onDone(cur, len); } });
 }
+
+// =====================================================================
+// 電車（線路を走る4両編成）と踏切（しゃだん機・警報灯・カンカン）
+// =====================================================================
+export function buildTrainCar(front) {
+  const g = new THREE.Group(), add = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); g.add(o); return o; };
+  add(2.9, 3.0, 18, M(0xf2f4f6, { roughness: 0.35, metalness: 0.2 }), 0, 2.1, 0);
+  add(2.92, 0.36, 18.02, M(0x2a8a4a), 0, 1.25, 0); add(2.92, 0.14, 18.02, M(0xf2a020), 0, 1.5, 0);
+  add(2.95, 0.95, 16.4, M(0x2a3a4a, { metalness: 0.5, roughness: 0.15 }), 0, 2.6, 0);
+  for (const z of [-5, 5]) for (const x of [-1.48, 1.48]) add(0.04, 2.0, 1.3, M(0x5a6a7a), x, 2.0, z);
+  add(2.4, 0.5, 14, M(0x8a8e94), 0, 3.75, 0);
+  if (front) { add(2.6, 1.3, 0.06, M(0x1a2a3a, { metalness: 0.5, roughness: 0.1 }), 0, 2.6, 9.02); add(0.4, 0.2, 0.05, M(0xffffff, { emissive: 0xffffee, emissiveIntensity: 1 }), -0.9, 1.6, 9.03); add(0.4, 0.2, 0.05, M(0xffffff, { emissive: 0xffffee, emissiveIntensity: 1 }), 0.9, 1.6, 9.03); add(1.2, 0.3, 0.05, M(0x1a1a1a, { emissive: 0xffa83a, emissiveIntensity: 0.8 }), 0, 3.3, 9.03); }
+  const pan = add(0.06, 0.9, 1.4, M(0x3a3a3e), 0, 4.4, -3); pan.rotation.x = 0.4;
+  return g;
+}
+function buildCrossing(cr) {
+  // 道路の両がわに、警報灯とさお（しゃだん機）
+  const g = new THREE.Group(), lamps = [], arms = [];
+  const hw = G.ROAD_HALF[cr.k] || 7, ra = cr.vert ? 0 : Math.PI / 2;   // 道路の向き
+  for (const side of [-1, 1]) {
+    const p = new THREE.Group(); p.rotation.y = ra + (side < 0 ? Math.PI : 0); g.add(p);
+    // 線路の手前 3.5m、道路の左はし
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.2, 8), M(0x1a1a1a)); post.position.set(-hw + 0.6, 1.6, -3.6); p.add(post);
+    for (let k = 0; k < 6; k++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.25, 8), M(k % 2 ? 0x1a1a1a : 0xf2d020)); st.position.set(-hw + 0.6, 0.15 + k * 0.25, -3.6); p.add(st); }
+    const xs = new THREE.Group(); xs.position.set(-hw + 0.6, 3.0, -3.6); p.add(xs); for (const a of [0.6, -0.6]) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, 0.04), M(0xf2d020)); b.rotation.z = a; xs.add(b); }
+    for (const dx of [-0.32, 0.32]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 12), M(0x3a0a0a, { emissive: 0xff2a1a, emissiveIntensity: 0 })); l.rotation.x = Math.PI / 2; l.position.set(-hw + 0.6 + dx, 2.4, -3.52); p.add(l); lamps.push(l); }
+    const arm = new THREE.Group(); arm.position.set(-hw + 0.9, 1.0, -3.9); p.add(arm);
+    const len = Math.max(3, hw - 0.6); for (let k = 0; k < Math.ceil(len / 0.5); k++) { const seg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.08), M(k % 2 ? 0x1a1a1a : 0xf2d020)); seg.position.set(0.25 + k * 0.5, 0, 0); arm.add(seg); }
+    arms.push(arm);
+  }
+  g.position.set(cr.x, 0, cr.z);
+  g.userData = { lamps, arms, a: 0 };
+  return g;
+}
+const crossObjs = new Map(), trainPool = [];
+let ringT = 0;
+export function updateRail(dt, px, pz, t, sfxBell) {
+  if (!scene || !G.RAIL.len) return;
+  // 踏切（近くだけ）
+  if (tick > 0.95) {
+    const want = new Set(); for (const c of G.RAIL.cross) if (Math.abs(c.x - px) < 330 && Math.abs(c.z - pz) < 330) want.add(c);
+    for (const [c, o] of crossObjs) if (!want.has(c)) { scene.remove(o); crossObjs.delete(c); }
+    for (const c of want) if (!crossObjs.has(c)) { const o = buildCrossing(c); scene.add(o); crossObjs.set(c, o); }
+  }
+  let ring = false;
+  for (const [c, o] of crossObjs) {
+    const closed = G.crossClosed(c, t), u = o.userData;
+    u.a += ((closed ? 1 : 0) - u.a) * Math.min(1, dt * 1.6);
+    u.arms.forEach(a => a.rotation.z = (1 - u.a) * 1.45);
+    const ph = Math.floor(t * 3) % 2; u.lamps.forEach((l, i) => l.material.emissiveIntensity = closed ? ((i % 2) === ph ? 2.2 : 0.05) : 0);
+    if (closed && Math.hypot(c.x - px, c.z - pz) < 90) ring = true;
+  }
+  ringT -= dt; if (ring && ringT <= 0) { ringT = 0.5; sfxBell && sfxBell(); }
+  // 走っている電車（近くだけ）
+  let used = 0;
+  for (const head of G.trainHeads(t)) {
+    const hp = G.railAt(head); if (Math.abs(hp.x - px) > 600 || Math.abs(hp.z - pz) > 600) continue;
+    for (let k = 0; k < 4; k++) {
+      const m = trainPool[used] ||= (() => { const o = buildTrainCar(used % 4 === 0); scene.add(o); return o; })(); used++;
+      const s = head - 9 - k * 19, a = G.railAt(s + 6), b = G.railAt(s - 6), p = G.railAt(s);
+      m.visible = s > 0 && s < G.RAIL.len; m.position.set(p.x, p.y + 0.4, p.z); m.rotation.set(0, Math.atan2(a.x - b.x, a.z - b.z), 0);
+    }
+    if (used >= 32) break;
+  }
+  for (let i = used; i < trainPool.length; i++) trainPool[i].visible = false;
+}
+// 電車に乗る：駅 a から 駅 b まで線路を走る（先頭車両はカメラが追いかける、うしろの車両もついてくる）
+export function rideTrain(a, b, back, onEnd) {
+  const sA = G.RAIL.stS[a], sB = G.RAIL.stS[b]; if (sA < 0 || sB < 0 || sA === sB) return false;
+  const dir = sB > sA ? 1 : -1, pts = [], len = Math.abs(sB - sA);
+  for (let d = 0; d <= len; d += 6) { const p = G.railAt(sA + d * dir); pts.push([p.x, p.y + 0.4, p.z]); }
+  { const p = G.railAt(sB); pts.push([p.x, p.y + 0.4, p.z]); }
+  const lead = buildTrainCar(true), tail = [1, 2, 3].map(() => { const o = buildTrainCar(false); scene.add(o); return o; });
+  const stops = G.RAIL.stS.filter(s => s >= 0 && (s - sA) * dir > 30 && (sB - s) * dir > 30).map(s => Math.abs(s - sA));
+  return D.startCustom({ id: 'train', n: `まちライフ鉄道（${G.STATIONS[b].name}ゆき）`, pts, speed: 26, model: lead, back, cam: [26, 7], dispose: true,
+    speedAt: (R) => { const left = R.path.len - R.s; let near = 1e9; for (const q of stops) near = Math.min(near, Math.abs(q - R.s)); return Math.max(3, Math.min(26, 3 + R.s * 0.35, 3 + left * 0.3, 7 + near * 0.35)); },
+    tick: (R) => { const s0 = sA + R.s * dir; tail.forEach((o, k) => { const s = s0 - (k + 1) * 19 * dir, p = G.railAt(s), q1 = G.railAt(s + 6 * dir), q2 = G.railAt(s - 6 * dir); o.position.set(p.x, p.y + 0.4, p.z); o.rotation.y = Math.atan2(q1.x - q2.x, q1.z - q2.z); }); },
+    onEnd: () => { tail.forEach(o => scene.remove(o)); onEnd && onEnd(); } });
+}

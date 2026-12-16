@@ -151,6 +151,8 @@ function updateCar(c, dt, t, player) {
     const stopAt = nh + 5.2;
     if (st !== 'g' && dn > stopAt - 1 && !(st === 'y' && dn < stopAt + 6)) target = Math.min(target, Math.max(0, (dn - stopAt) * 0.6));
   }
+  // 踏切：しまっていたら手前で止まる
+  { const cr = G.CROSS_AT.get(`${c.axis}${c.line}:${G.blockOf(c.s)}`); if (cr && G.crossClosed(cr, t)) { const dd = ((c.axis === 'v' ? cr.z : cr.x) - c.s) * c.dir; if (dd > 1 && dd < 45) target = Math.min(target, Math.max(0, (dd - 7) * 0.6)); } }
   // 前の車
   for (const o of traffic) {
     if (o === c || !o.active || o.turn) continue;

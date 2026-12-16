@@ -263,6 +263,7 @@ const POOL = {
   [Z.FOREST]: W({bugshop:1,park_shop:1,onsen:0.6,ski:1,jinja:0.4}),
 };
 const CHANCE = {[Z.DOWNTOWN]:0.72,[Z.COMMERCIAL]:0.66,[Z.RESIDENTIAL]:0.24,[Z.SUBURB]:0.16,[Z.FARM]:0.08,[Z.PORT]:0.32,[Z.BEACH]:0.24,[Z.PARK]:0.3,[Z.FOREST]:0.03};
+export const RAIL_RES = new Set();   // 電車の線路が通る土地（建物を建てない）
 export const HW_RES = new Set();   // 高速道路のランプ・ループ用の土地（建物を建てない）
 const FIXED = new Map();   // "bi,bj" -> chain
 const keyOf = (bi, bj) => bi + ',' + bj;
@@ -276,7 +277,7 @@ function faceOf(bi, bj) {
 }
 const facCache = new Map();
 export function facilityAt(bi, bj) {
-  if (HW_RES.has(keyOf(bi, bj))) return null;
+  if (HW_RES.has(keyOf(bi, bj)) || RAIL_RES.has(keyOf(bi, bj))) return null;
   const k = keyOf(bi, bj);
   if (facCache.has(k)) return facCache.get(k);
   let chain = FIXED.get(k) || null;
@@ -688,3 +689,59 @@ const HW_V_NAMES = ['みどり縦貫道', 'あおば縦貫道', 'ひかり縦貫
 const HW_H_NAMES = ['うみかぜ横断道', 'さくら横断道', 'かえで横断道', 'まちライフ環状線', 'つばさ横断道', 'ゆめが丘横断道', 'しらかば横断道'];
 export function hwName(ri) { const r = HW_RUNS[ri]; const k = HW_LINES.findIndex(([v, l]) => v === r.vert && l === r.line); return r.vert ? HW_V_NAMES[k % HW_V_NAMES.length] : HW_H_NAMES[(k - HW_LINES.filter(q => q[0]).length + 70) % HW_H_NAMES.length]; }
 export function nextIC(ri, s, dir) { const r = HW_RUNS[ri]; let best = null, bd = 1e9; for (const ic of HW_ICS) { if (ic.run !== ri) continue; const d = ((r.vert ? ic.z : ic.x) - s) * dir; if (d > 60 && d < bd) { bd = d; best = ic; } } return best; }
+
+// =====================================================================
+// 電車の線路（地上を走る。駅と駅をブロックの真ん中を通ってL字につなぐ。道路とは踏切で交差）
+// =====================================================================
+export const RAIL = { pts: [], cum: [], len: 0, stS: [], cross: [], segs: [], fails: 0 };
+{
+  const NS = STATIONS.length;
+  const railFree = (bi, bj) => { if (bi < 2 || bj < 2 || bi > N - 3 || bj > N - 3) return false; const k = keyOf(bi, bj); return !HOUSE_BLOCKS.has(k) && !FIXED.has(k) && !HW_RES.has(k) && zoneAt(bi, bj) !== Z.CAMP; };
+  const C = (bi, bj) => [L(bi) + 50, L(bj) + 50];
+  const info = STATIONS.map(st => { const f = facilityAt(st.bi, st.bj); if (!f) return null; const ax = [Math.round(Math.sin(f.rot)), Math.round(Math.cos(f.rot))], c = Math.cos(f.rot), s = Math.sin(f.rot), lx = f.w / 2 + 11; return { st, f, ax, p: [f.x + lx * c, f.z - lx * s] }; });
+  const lpath = (a, b, hFirst) => { const out = []; let [i, j] = a; out.push([i, j]); const stepI = () => { while (i !== b[0]) { i += Math.sign(b[0] - i); out.push([i, j]); } }, stepJ = () => { while (j !== b[1]) { j += Math.sign(b[1] - j); out.push([i, j]); } }; if (hFirst) { stepI(); stepJ(); } else { stepJ(); stepI(); } return out; };
+  const onAxis = (I, blk) => I.ax[0] ? [L(blk[0]) + 50, I.p[1]] : [I.p[0], L(blk[1]) + 50];   // 駅の線路の延長線上で、そのブロックの真ん中の深さ
+  const pts = [];
+  for (let k = 0; k < NS - 1; k++) {
+    const A = info[k], B = info[k + 1]; if (!A || !B) { RAIL.fails++; continue; }
+    let best = null;
+    for (const ea of [1, -1]) for (const eb of [1, -1]) for (const hf of [true, false]) {
+      const nA = [A.st.bi + A.ax[0] * ea, A.st.bj + A.ax[1] * ea], nB = [B.st.bi + B.ax[0] * eb, B.st.bj + B.ax[1] * eb];
+      const blocks = lpath(nA, nB, hf); if (!blocks.every(([i, j]) => railFree(i, j))) continue;
+      if (!best || blocks.length < best.blocks.length) best = { nA, nB, blocks };
+    }
+    const seg = [];
+    if (best) {
+      seg.push(A.p, onAxis(A, best.nA)); for (const b of best.blocks) seg.push(C(b[0], b[1])); seg.push(onAxis(B, best.nB), B.p);
+      best.blocks.forEach(([i, j]) => RAIL_RES.add(keyOf(i, j)));
+    } else {
+      // つなげられないところは高架（ジャンプ台のように上がって、まっすぐ行って、おりる）
+      RAIL.fails++; const dx = B.p[0] - A.p[0], dz = B.p[1] - A.p[1], dl = Math.hypot(dx, dz) || 1, ux = dx / dl, uz = dz / dl, r = Math.min(80, dl / 3);
+      seg.push(A.p, [A.p[0] + ux * r, A.p[1] + uz * r, 12], [B.p[0] - ux * r, B.p[1] - uz * r, 12], B.p);
+    }
+    // 同じ点がつづくのをのぞく（[x, z, 高さ]）
+    for (const q0 of seg) { const q = [q0[0], q0[1], q0[2] || 0], l = pts[pts.length - 1]; if (!l || Math.hypot(l[0] - q[0], l[1] - q[1]) > 0.5) pts.push(q); }
+    RAIL.segs.push({ k, ok: !!best });
+  }
+  // 1つ目の駅から最後の駅まで（環状にはしない）
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  Object.assign(RAIL, { pts, cum, len: cum[cum.length - 1] });
+  // 駅のホームの位置（線路のうえの距離）
+  for (const I of info) { if (!I) { RAIL.stS.push(-1); continue; } let bs = 0, bd = 1e9; for (let i = 0; i < pts.length; i++) { const d = Math.hypot(pts[i][0] - I.p[0], pts[i][1] - I.p[1]); if (d < bd) { bd = d; bs = cum[i]; } } RAIL.stS.push(bs); }
+  // 踏切：線路が道路の線をまたぐところ（道路があるところだけ）
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1], b = pts[i], dx = b[0] - a[0], dz = b[1] - a[1], segL = Math.hypot(dx, dz); if (segL < 1 || a[2] || b[2]) continue;
+    const lines = (p0, p1) => { const out = []; const i0 = Math.ceil((Math.min(p0, p1) + HALF) / P), i1 = Math.floor((Math.max(p0, p1) + HALF) / P); for (let q = i0; q <= i1; q++) out.push(q); return out; };
+    if (Math.abs(dx) > 0.5) for (const li of lines(a[0], b[0])) { const x = L(li), t = (x - a[0]) / dx; if (t <= 0 || t >= 1) continue; const z = a[1] + dz * t, bj = blockOf(z); if (vRoad(li, bj)) RAIL.cross.push({ x, z, vert: true, line: li, blk: bj, s: cum[i - 1] + segL * t, h: Math.atan2(dx, dz), k: vRoad(li, bj) }); }
+    if (Math.abs(dz) > 0.5) for (const lj of lines(a[1], b[1])) { const z = L(lj), t = (z - a[1]) / dz; if (t <= 0 || t >= 1) continue; const x = a[0] + dx * t, bi = blockOf(x); if (hRoad(lj, bi)) RAIL.cross.push({ x, z, vert: false, line: lj, blk: bi, s: cum[i - 1] + segL * t, h: Math.atan2(dx, dz), k: hRoad(lj, bi) }); }
+  }
+}
+for (const k of RAIL_RES) facCache.delete(k);
+// 電車のダイヤ：線路の上を V m/s で、GAP m ごとに1本（ずっと同じ向きに走る）
+export const TRAIN_V = 24, TRAIN_GAP = 4000, TRAIN_LEN = 4 * 19;
+export function trainHeads(t) { const out = [], base = ((t * TRAIN_V) % TRAIN_GAP + TRAIN_GAP) % TRAIN_GAP; for (let s = base; s < RAIL.len + TRAIN_LEN; s += TRAIN_GAP) out.push(s); return out; }
+// 踏切がしまっているか（電車が170m手前に来てから、通りすぎるまで）
+export function crossClosed(cr, t) { const u = (((cr.s - t * TRAIN_V) % TRAIN_GAP) + TRAIN_GAP) % TRAIN_GAP; return u < 170 || TRAIN_GAP - u < TRAIN_LEN + 40; }
+export function railAt(s) { const R = RAIL; s = Math.max(0, Math.min(R.len - 0.01, s)); let lo = 0, hi = R.cum.length - 1; while (lo < hi - 1) { const m = (lo + hi) >> 1; if (R.cum[m] <= s) lo = m; else hi = m; } const a = R.pts[lo], b = R.pts[hi], t = (s - R.cum[lo]) / ((R.cum[hi] - R.cum[lo]) || 1); return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, y: a[2] + (b[2] - a[2]) * t, h: Math.atan2(b[0] - a[0], b[1] - a[1]) }; }
+// 踏切の場所（道路の線・ブロック）からさがす
+export const CROSS_AT = new Map(RAIL.cross.map(c => [`${c.vert ? 'v' : 'h'}${c.line}:${c.blk}`, c]));

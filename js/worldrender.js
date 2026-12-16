@@ -375,6 +375,31 @@ function pushSign(ctx, text, bg, x, y, z, fx, fz, w, h) {
   const bx = x - fx * 0.06, bz = z - fz * 0.06;
   ctx.inst.add('plain', bx, y - h / 2 - 0.05, bz, Math.abs(rx) * (w + 0.1) + Math.abs(fx) * 0.05, h + 0.1, Math.abs(rz) * (w + 0.1) + Math.abs(fz) * 0.05, 0x6a6e74);
 }
+// 電車の線路（バラスト・まくら木・レール・架線）。高いところは高架橋
+function addRail(ctx, ci, cj) {
+  const R = G.RAIL; if (!R.pts.length) return;
+  const x0 = L(ci * CH), z0 = L(cj * CH), x1 = x0 + CH * P, z1 = z0 + CH * P, inst = ctx.inst;
+  for (let i = 1; i < R.pts.length; i++) {
+    const a = R.pts[i - 1], b = R.pts[i];
+    if (Math.max(a[0], b[0]) < x0 - 4 || Math.min(a[0], b[0]) > x1 + 4 || Math.max(a[1], b[1]) < z0 - 4 || Math.min(a[1], b[1]) > z1 + 4) continue;
+    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz); if (len < 0.5) continue;
+    const ux = dx / len, uz = dz / len, rot = Math.atan2(dx, dz), STEP = 4, s0 = R.cum[i - 1];
+    for (let s = 0; s < len; s += STEP) {
+      const l = Math.min(STEP, len - s), m = s + l / 2, cx = a[0] + ux * m, cz = a[1] + uz * m;
+      if (cx < x0 || cx >= x1 || cz < z0 || cz >= z1) continue;
+      const y = a[2] + (b[2] - a[2]) * m / len, road = y < 0.5 && G.roadAt(cx, cz), wet = y < 0.5 && !road && G.blockedWater(cx, cz), base = road ? 0.02 : 0.2;
+      if (y >= 0.5 || wet) { inst.add('plain', cx, y - 0.7 + (wet ? 1.2 : 0), cz, 4.4, 0.7, l + 0.05, 0xc8c4bc, rot); if (Math.floor((s0 + s) / 32) !== Math.floor((s0 + s + STEP) / 32)) inst.add('plain', cx, wet ? -2 : 0, cz, 1.4, Math.max(0.5, y + (wet ? 3.2 : 0) - 0.7), 1.4, 0xb8b4ac); }
+      const yy = y + (wet ? 1.2 : 0);
+      if (!road) inst.add('plain', cx, yy, cz, 3.2, 0.2, l + 0.05, 0x8a8478, rot);
+      inst.add('plain', cx, yy + base, cz, 2.4, 0.09, 0.28, 0x6a5040, rot);
+      if (l > 2.2) inst.add('plain', cx - ux * 1.6, yy + base, cz - uz * 1.6, 2.4, 0.09, 0.28, 0x6a5040, rot);
+      for (const o of [-0.72, 0.72]) inst.add('plain', cx + uz * o, yy + base + 0.09, cz - ux * o, 0.08, 0.13, l + 0.02, 0xa0a0a8, rot);
+      // 架線と電柱
+      inst.add('plain', cx, yy + 5.1, cz, 0.03, 0.03, l, 0x2a2a2e, rot);
+      if (!road && Math.floor((s0 + s) / 48) !== Math.floor((s0 + s + STEP) / 48)) { inst.add('plain', cx + uz * 2.4, yy, cz - ux * 2.4, 0.22, 5.6, 0.22, 0x8a8e94); inst.add('plain', cx + uz * 1.2, yy + 5.3, cz - ux * 1.2, 2.6, 0.12, 0.12, 0x8a8e94, rot); }
+    }
+  }
+}
 function addSigns(ctx, ci, cj) {
   const i0 = ci * CH, j0 = cj * CH, inst = ctx.inst;
   for (let i = i0; i < i0 + CH; i++) for (let j = j0; j < j0 + CH; j++) {
@@ -655,6 +680,8 @@ function blockContent(ctx, bi, bj) {
   const { gb, inst } = ctx;
   const bx0 = L(bi), bz0 = L(bj), bx1 = bx0 + P, bz1 = bz0 + P;
   const hkey = bi + ',' + bj;
+  // 電車の線路が通るブロック：建物なし（線路はチャンクごとにまとめて作る）
+  if (G.RAIL_RES.has(hkey) && !G.isWaterZone(zn)) { gb.quad(lr.x0, lr.z0, lr.x1, lr.z1, 0.06, COL.grass); return; }
   // 水
   if (zn === Z.SEA) {
     // 陸との境目：砂浜はなだらかな波打ちぎわ、それ以外は護岸
@@ -1366,6 +1393,7 @@ function buildChunk(ci, cj) {
   ctxMk = mk; addRoads(gb, mk, inst, ci, cj);
   addHighway(gb, mk, inst, ci, cj);
   addSigns(ctx, ci, cj);
+  addRail(ctx, ci, cj);
   const group = new THREE.Group();
   const detail = new THREE.Group(); group.add(detail);
   if (ctx.signs.pos.length) { const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(ctx.signs.pos, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(ctx.signs.uv, 2)); sg.computeBoundingSphere(); group.add(new THREE.Mesh(sg, signMatAtlas())); }

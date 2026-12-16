@@ -24,7 +24,7 @@ import * as CI from './civic.js';
 import * as TR from './transit.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.22.1';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.22.2';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

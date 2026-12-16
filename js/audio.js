@@ -32,6 +32,7 @@ export function sfx(name) {
   if (!started) return; const t = ac.currentTime;
   switch (name) {
     case 'click': tone(880, t, 0.06, 'triangle', 0.12); break;
+    case 'kan': tone(740, t, 0.22, 'square', 0.05); tone(1110, t, 0.22, 'triangle', 0.05); break;   // 踏切のカンカン
     case 'open': tone(520, t, 0.08, 'sine', 0.12); tone(780, t + 0.06, 0.1, 'sine', 0.12); break;
     case 'close': tone(700, t, 0.07, 'sine', 0.1); tone(460, t + 0.05, 0.09, 'sine', 0.1); break;
     case 'coin': tone(1320, t, 0.08, 'square', 0.08); tone(1760, t + 0.07, 0.25, 'square', 0.08); break;

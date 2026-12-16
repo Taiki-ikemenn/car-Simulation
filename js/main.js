@@ -671,6 +671,16 @@ function setNav(x, z, label = '目的地', useHw) {
   } else nav.route = findRoute(from[0], from[1], x, z);
   beam.visible = true; beam.position.set(x, 80, z);
 }
+// ---------- 電車：改札を通って、線路を走って行く ----------
+function trainGo(f) {
+  const st = PL.stationOf(f), tk = S.ticket; if (!st || !tk || !GM.has('kippu')) return;
+  const dest = PL.STATIONS[tk.to], sA = G.RAIL.stS[st.idx], sB = G.RAIL.stS[tk.to];
+  if (!dest || sA < 0 || sB < 0) { const r = PL.useGate(f); if (r === 'noticket') UI.toast('きっぷがありません', '', 'ticket'); return; }
+  GM.take('kippu', 1); S.ticket = null; AU.sfx('gate'); GM.emit('train', { n: tk.n });
+  const df = G.facilityAt(dest.bi, dest.bj), back = df ? { x: df.doorX + Math.sin(df.rot) * 2, z: df.doorZ + Math.cos(df.rot) * 2 } : { x: P.x, z: P.z };
+  UI.toast(`${dest.name}ゆきの電車に乗りました（${tk.n}駅）。「おりる」ですぐ着くこともできます`, 'good', 'train');
+  api.rideCustom(() => TR.rideTrain(st.idx, tk.to, back, () => UI.toast(`${dest.name}に着きました`, 'good', 'train')));
+}
 // ---------- パトカー：一般道で150km/hをこえるとスピード違反（高速道路はOK） ----------
 const chase = { on: false, m: null, over: 0, top: 0, lost: 0, x: 0, z: 0, h: 0, t: 0 };
 function updateChase(dt) {
@@ -1000,7 +1010,7 @@ function update(dt) {
     const playersForNPC = [{ x: fx, z: fz, car: !!curVeh, speed: curVeh ? Math.abs(curVeh.vf) : P.speed }];
     updateNPC(dt, gameT, { x: fx, z: fz }, playersForNPC, d.hour);
     updateChase(dt);
-    if (sub !== 'interior' && !shopRoom.f) TR.update(dt, fx, fz, gameT);
+    if (sub !== 'interior' && !shopRoom.f) { TR.update(dt, fx, fz, gameT); TR.updateRail(dt, fx, fz, gameT, () => AU.sfx('kan')); }
     { const ns = nearestSiren(fx, fz); const cv = chase.on ? 1 : 0, nv = ns ? Math.max(0, 1 - ns.d / 220) : 0; AU.siren(sub === 'interior' || shopRoom.f ? 0 : Math.max(cv, nv), cv >= nv ? 'police' : ns.kind); }
     if (sub !== 'drive') { ACT.updateBugs(dt, P.x, P.z, gameT); ACT.updateForage(dt, P.x, P.z); } else ACT.updateBugs(dt, fx, fz, gameT);
     updateRemotes(dt);
@@ -1330,7 +1340,7 @@ function walkPrompts() {
       if (lx < -4.6 && lz > -1.5 && lz < 3.5) p1 = ['券売機できっぷを買う', () => UI.openTicket(f)];
       else if (lx < -4.6 && lz >= 3.5 && lz < 7.4) p1 = ['コインロッカー', () => UI.openLocker(f)];
       else if (lx > 4.6 && lz > -1.5 && lz < 3.5) p1 = ['路線図を見る・駅をさがす', () => UI.openRouteMap(f)];
-      else if (lz < -0.6 && lz > -3.6 && Math.abs(lx) < 4.2) p1 = GM.has('kippu') && S.ticket ? [`改札にきっぷを入れる（${PL.STATIONS[S.ticket.to].name}まで）`, () => { const r = PL.useGate(f); if (r === 'noticket') UI.toast('きっぷがありません。券売機で買ってね', '', 'ticket'); }] : ['改札（先に券売機できっぷを買ってね）', () => UI.openTicket(f)];
+      else if (lz < -0.6 && lz > -3.6 && Math.abs(lx) < 4.2) p1 = GM.has('kippu') && S.ticket ? [`改札にきっぷを入れて電車に乗る（${PL.STATIONS[S.ticket.to].name}まで）`, () => trainGo(f)] : ['改札（先に券売機できっぷを買ってね）', () => UI.openTicket(f)];
       else if (P.z > R.z + 7.4) p1 = ['外に出る', () => exitShop()];
       showPrompt(p1 && p1[0], p1 && p1[1]); showPrompt2(null); return;
     }
