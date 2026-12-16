@@ -106,7 +106,7 @@ async function boot() {
   GM.setState(SV.loadLocal() || GM.newGame());
   await buildAround(S.pos.x, S.pos.z, 0.2, 0.75);
   setLoad(0.8, '街の人たちを呼んでいます…'); await tick();
-  const cnt = { low: [24, 20, 14], mid: [46, 34, 30], high: [68, 50, 44] }[S.settings.npcCount] || [46, 34, 30];
+  const cnt = { low: [36, 20, 16], mid: [72, 34, 32], high: [100, 50, 46] }[S.settings.npcCount] || [72, 34, 32];
   initNPC(scene, { cars: cnt[0], peds: cnt[1], hw: cnt[2] });
   setLoad(0.95, 'たいアカウントに接続しています…'); await tick();
   SV.initCloud((u) => UI.refreshTitle());

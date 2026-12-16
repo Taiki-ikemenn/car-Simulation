@@ -369,16 +369,21 @@ export function updateNPC(dt, t, focus, player, hour) {
   spawnTimer -= dt;
   const allowSpawn = spawnTimer <= 0; if (allowSpawn) spawnTimer = 0.15;
   let spawned = 0;
+  // 時間で車の数を変える：夜（22〜5時）は少なめ、朝夕はいちばん多い
+  const carRate = hour >= 22 || hour < 5 ? 0.3 : (hour < 7 || hour >= 20) ? 0.65 : (hour >= 7 && hour < 9) || (hour >= 17 && hour < 19) ? 1 : 0.85;
+  const carMax = Math.round(traffic.length * carRate); let activeC = 0;
   for (const c of traffic) {
     if (c.active) {
-      if (Math.hypot(c.x - focus.x, c.z - focus.z) > 480 || !segKind(c.axis, c.line, c.s) && !c.turn) { c.active = false; c.m.visible = false; continue; }
+      activeC++;
+      const far = Math.hypot(c.x - focus.x, c.z - focus.z);
+      if (far > 480 || !segKind(c.axis, c.line, c.s) && !c.turn || (!c.emerg && activeC > carMax && far > 200)) { c.active = false; c.m.visible = false; activeC--; continue; }
       updateCar(c, dt, t, player);
       if (c.emerg) {   // サイレンのON/OFFと、ランプの点滅
         c.sirenT -= dt; if (c.sirenT <= 0) { c.on = rnd() < 0.55; c.sirenT = 20 + rnd() * 40; }
         if (c.on) c.maxV = Math.max(c.maxV, SPEED[c.k] * 1.35);
         const L = c.m.userData.lights, ph = Math.floor(t * 6) % 2; if (L) { L[0].material.emissiveIntensity = c.on && ph ? 2.5 : 0.15; L[1].material.emissiveIntensity = c.on && !ph ? 2.5 : 0.15; }
       }
-    } else if (allowSpawn && spawned < 3) { if (spawnCar(c, focus.x, focus.z)) spawned++; }
+    } else if (allowSpawn && spawned < 3 && activeC < carMax) { if (spawnCar(c, focus.x, focus.z)) { spawned++; activeC++; } }
   }
   let activeP = 0;
   for (const p of peds) {
