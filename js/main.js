@@ -9,6 +9,7 @@ import * as GA from './gather.js';
 import * as PL from './places.js';
 import * as CI from './civic.js';
 import * as P3 from './play3d.js';
+import * as TR from './transit.js';
 import { registerPrint } from './furniture.js';
 import * as SI from './shopinterior.js';
 import * as CV from './conv.js';
@@ -20,7 +21,7 @@ import { S } from './game.js';
 import { CARS, CHAINS, HOUSES, ITEMS, CROPS, STARTER_CLOTHES, clothId } from './data.js';
 import { buildCar, buildPlayer, animateChar, buildTent, labelSprite, buildHeld, buildCritter } from './models.js';
 import { Vehicle, collideWalker } from './vehicle.js';
-import { initNPC, updateNPC, nearestPed, trafficCollide, hideAllNPC, setPedMood, pinPed, pins } from './npc.js';
+import { initNPC, updateNPC, nearestPed, trafficCollide, hideAllNPC, setPedMood, pinPed, pins, nearestSiren, decorateEmergency } from './npc.js';
 import { input, initInput, pollInput, consume, resetInputFrame, setSensitivity } from './input.js';
 import { interior, initInterior, buildRoom, animateInterior, nearestInteract, roomCollide, applyState, setGhost, addItem, removeItem, setMainLight } from './interior.js';
 import { FURN_BY_ID, POWER } from './furniture.js';
@@ -202,6 +203,7 @@ async function startGame(state) {
   if (player && player.parent) player.parent.remove(player);
   if (!S.starterClothes) { S.starterClothes = true; for (const [slot, style, col] of STARTER_CLOTHES) { const id = clothId(slot, style, col); if (id && !S.clothes.includes(id)) S.clothes.push(id); } setTimeout(() => UI.toast('服を15着もらいました（ウォッチの「コーデ」で着がえられます）', 'gold', 'shirt'), 2600); }
   player = buildPlayer(S.outfit); scene.add(player); attachHands(true);
+  TR.init(scene, D);
   P3.init({ scene, camera, get player() { return player; }, P, R: SHOP_ROOM, shopRoom, UI, input, consume, statUp: (o) => { for (const [k, v] of Object.entries(o)) S.stats[k] = Math.max(0, Math.min(100, (S.stats[k] ?? 0) + v)); }, emit: (e) => GM.emit(e), animate: animateChar });
   cam.fp = false; document.body.classList.remove('fp');
   P.x = S.pos.x; P.z = S.pos.z; P.h = S.pos.h;
@@ -669,6 +671,38 @@ function setNav(x, z, label = '目的地', useHw) {
   } else nav.route = findRoute(from[0], from[1], x, z);
   beam.visible = true; beam.position.set(x, 80, z);
 }
+// ---------- パトカー：一般道で150km/hをこえるとスピード違反（高速道路はOK） ----------
+const chase = { on: false, m: null, over: 0, top: 0, lost: 0, x: 0, z: 0, h: 0, t: 0 };
+function updateChase(dt) {
+  const v = curVeh;
+  if (v && v.def.type !== 'bicycle' && v.lvl === 'g' && !v.auto && v.speedKmh > 150) chase.over += dt; else chase.over = Math.max(0, chase.over - dt * 0.5);
+  if (!chase.on && v && chase.over > 1.5) {
+    chase.on = true; chase.top = v.speedKmh; chase.lost = 0; chase.t = 0;
+    if (!chase.m) { chase.m = buildCar('sedan', '#f4f4f4', { simple: true }); decorateEmergency(chase.m, 'police'); }
+    chase.x = v.x - Math.sin(v.h) * 45; chase.z = v.z - Math.cos(v.h) * 45; chase.h = v.h; chase.m.position.set(chase.x, 0, chase.z); scene.add(chase.m);
+    UI.toast('「そこの車、止まりなさい！」パトカーが追いかけてきた！（スピード違反）', 'bad', 'siren');
+  }
+  if (!chase.on) return;
+  chase.t += dt;
+  const tx = v ? v.x - Math.sin(v.h) * 8 : P.x, tz = v ? v.z - Math.cos(v.h) * 8 : P.z, dx = tx - chase.x, dz = tz - chase.z, dist = Math.hypot(dx, dz);
+  if (v) chase.top = Math.max(chase.top, v.speedKmh);
+  const sp = Math.max(18, (v ? Math.abs(v.vf) : 0) + 6);
+  if (dist > 1) { chase.h = Math.atan2(dx, dz); const st = Math.min(dist - 6, sp * dt); if (st > 0) { chase.x += Math.sin(chase.h) * st; chase.z += Math.cos(chase.h) * st; } }
+  chase.m.position.set(chase.x, 0, chase.z); chase.m.rotation.y = chase.h;
+  const L = chase.m.userData.lights, ph = Math.floor(gameT * 6) % 2; if (L) { L[0].material.emissiveIntensity = ph ? 2.5 : 0.2; L[1].material.emissiveIntensity = ph ? 0.2 : 2.5; }
+  const realD = v ? Math.hypot(v.x - chase.x, v.z - chase.z) : Math.hypot(P.x - chase.x, P.z - chase.z);
+  // つかまる：止まる・車をおりる
+  if ((!v || Math.abs(v.vf) < 2.2) && realD < 22) {
+    chase.on = false; scene.remove(chase.m);
+    let fine = Math.round((10000 + Math.max(0, chase.top - 150) * 300) / 100) * 100; const om = GM.has('omamori'); if (om) fine = Math.round(fine / 2);
+    GM.addMoney(-fine, 'スピード違反の反則金'); S.violations = (S.violations || 0) + 1; AU.sfx('error');
+    UI.dialog('警察官', `スピード違反です。一般道で ${Math.round(chase.top)}km/h 出ていました（150km/h まではOKの道です）。\n反則金 ${GM.yen(fine)} です${om ? '（お守りで半分になりました）' : ''}。安全運転でね！`, [['ごめんなさい', null]]);
+    return;
+  }
+  // にげきる：高速道路に入る・ずっと遠い
+  if (v && v.lvl !== 'g') chase.lost += dt * 3; else if (realD > 320) chase.lost += dt; else chase.lost = Math.max(0, chase.lost - dt);
+  if (chase.lost > 15 || chase.t > 240) { chase.on = false; scene.remove(chase.m); UI.toast('パトカーをまいた…。でも安全運転でね', '', 'siren'); }
+}
 // ---------- コインパーキング ----------
 function settlePark(uid) { const p = S.parked && S.parked[uid]; if (!p) return; const fee = CI.parkFee(p); delete S.parked[uid]; GM.addMoney(-fee, 'コインパーキング'); UI.toast(`パーキング料金 ${GM.yen(fee)} を払いました`, '', 'parking'); }
 function parkCar(v, f) {
@@ -965,6 +999,9 @@ function update(dt) {
     const sky = W.updateSky(d.hour, camera, { x: fx, z: fz }, wv, gameT, fw);
     const playersForNPC = [{ x: fx, z: fz, car: !!curVeh, speed: curVeh ? Math.abs(curVeh.vf) : P.speed }];
     updateNPC(dt, gameT, { x: fx, z: fz }, playersForNPC, d.hour);
+    updateChase(dt);
+    if (sub !== 'interior' && !shopRoom.f) TR.update(dt, fx, fz, gameT);
+    { const ns = nearestSiren(fx, fz); const cv = chase.on ? 1 : 0, nv = ns ? Math.max(0, 1 - ns.d / 220) : 0; AU.siren(sub === 'interior' || shopRoom.f ? 0 : Math.max(cv, nv), cv >= nv ? 'police' : ns.kind); }
     if (sub !== 'drive') { ACT.updateBugs(dt, P.x, P.z, gameT); ACT.updateForage(dt, P.x, P.z); } else ACT.updateBugs(dt, fx, fz, gameT);
     updateRemotes(dt);
     ACT.animateField(dt); D.animate(dt); GA.update(dt, fx, fz); PL.update(dt, W.loadedFacilities());
@@ -1314,6 +1351,8 @@ function walkPrompts() {
   // 駅の券売機と改札
   // 火事の現場
   if (fire.on && Math.hypot(fire.on.f.doorX - P.x, fire.on.f.doorZ - P.z) < 18) { showPrompt('消火を手伝う', () => UI.fireGame((ok) => endFire(ok))); showPrompt2(p2 && p2[0], p2 && p2[1]); return; }
+  // バス停
+  { const bs = TR.nearestStop(P.x, P.z); if (bs) { showPrompt(`バス停「${TR.nameOf(bs)}」（まちバス${bs.line.id}番・あと${TR.nextBus(bs)}分）`, () => UI.openBusStop(bs)); showPrompt2(p2 && p2[0], p2 && p2[1]); return; } }
   // 自動販売機
   { const nf = nearbyFacility(P.x, P.z, 40), vd = G.vendOf(nf); if (vd && Math.hypot(vd.x - P.x, vd.z - P.z) < 1.9) { showPrompt('自動販売機で飲み物を買う', () => UI.openVending()); showPrompt2(p2 && p2[0], p2 && p2[1]); return; } }
   // 施設の入口
@@ -1880,6 +1919,11 @@ const api = {
   parkedCall: (uid) => { const p = S.parked && S.parked[uid]; if (!p) return; const fee = CI.parkFee(p); if (S.money < fee) { UI.toast('お金が足りません', 'bad', 'warn'); return false; } delete S.parked[uid]; GM.addMoney(-fee, 'コインパーキング'); callCar(uid); UI.toast(`パーキングから車をよびました（${GM.yen(fee)}）`, 'good', 'parking'); return true; },
   startLesson: (f) => startLesson(f),
   startObserve: (f) => P3.startObserve(f),
+  // バス：待ってから乗る
+  busGo: (from, to) => { const w = TR.nextBus(from); fade(() => { api.fastForward(w); UI.toast(`バスが来ました（${w}分待ちました）`, '', 'bus'); }); setTimeout(() => api.rideCustom(() => TR.rideBus(from, to, TR.buildBus(from.line.col))), 1300); },
+  // タクシー：来るまで少し待って、目的地まで
+  taxiGo: (tx, tz) => { const w = 2 + Math.floor(Math.random() * 4); if (curVeh) exitCar(); fade(() => { api.fastForward(w); UI.toast(`タクシーが来ました（${w}分）`, '', 'taxi'); }); setTimeout(() => api.rideCustom(() => TR.rideTaxi(P.x, P.z, tx, tz, TR.buildTaxi(), (fare, len) => UI.toast(`タクシー料金 ${GM.yen(fare)}（${(len / 1000).toFixed(1)}km）`, '', 'taxi'), (v) => UI.taxiMeter(v))), 1300); },
+  navTarget: () => nav.target,
   // 食堂・カフェ：席にすわって食べる（空いている近くの席）
   eatIn: (id) => {
     if (!shopRoom.f || !shopRoom.seats || !shopRoom.seats.length) return false;
@@ -1917,6 +1961,6 @@ const api = {
   setCarWindow: (uid, open) => { const v = vehicles.get(uid); if (v && v.model.userData.glassMat) { v.model.userData.glassMat.opacity = open ? 0.12 : 0.92; } },
   setPedMood,
 };
-window.__game = { api, GM, G, W, UI, get S() { return S; }, P, cam, camera, scene, renderer, THREE, shopRoom, SHOP_ROOM };
+window.__game = { api, GM, G, W, UI, get S() { return S; }, P, cam, camera, scene, renderer, THREE, shopRoom, SHOP_ROOM, chase };
 initEditButtons(); initSecCamUI();
 boot().catch(e => { console.error(e); document.getElementById('loadText').textContent = 'エラーが発生しました：' + e.message; });

@@ -6,7 +6,7 @@ import { S } from './game.js';
 import { ITEMS, CHAINS, CARS, HOUSES, CAR_COLORS, CROPS, FISH, BUGS, CLAMS, EVENTS, JOB_TYPES, FUEL_PRICE, CLOTHES, RECIPES } from './data.js';
 import { FURNITURE, FURN_BY_ID, CAT_GROUPS, CAT_NAMES, POWER } from './furniture.js';
 import { icon, hydrateIcons } from './icons.js';
-import { drawMap, KIND_COLOR, KIND_NAMES, SELL_NAMES, routeLength } from './mapdraw.js';
+import { drawMap, KIND_COLOR, KIND_NAMES, SELL_NAMES, routeLength, findRoute as findRouteUI, routeLength as routeLenUI } from './mapdraw.js';
 import { runJob } from './jobs.js';
 import * as SV from './save.js';
 import * as AU from './audio.js';
@@ -21,9 +21,10 @@ import * as GA from './gather.js';
 import * as PL from './places.js';
 import * as CV from './conv.js';
 import * as CI from './civic.js';
+import * as TR from './transit.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.22.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.22.1';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -585,6 +586,8 @@ export function openMap(pick) {
 }
 function taxiFare(dist) { return Math.round((500 + Math.max(0, dist - 1000) / 1000 * 400) / 10) * 10; }
 function taxiTo(x, z, name) {
+  // 道路でつながっていて6kmまでなら、本当に走っていく（メーターつき）
+  { const r = findRouteUI(api.P.x, api.P.z, x, z), len = r ? routeLenUI(r) : 0; if (r && len < 6000 && G.islandOf(x, z) === G.islandOf(api.P.x, api.P.z)) { const f2 = TR.taxiFare(len); if (S.money < f2) { toast('お金が足りません', 'bad', 'warn'); return; } dialog('タクシー', `${name} まで だいたい ${yen(f2)}（${(len / 1000).toFixed(1)}km）です。乗りますか？\nタクシーが道路を走って連れていってくれます`, [['乗る', () => { closeAll(); toast('タクシーをよびました。少し待ってね', '', 'taxi'); api.taxiGo(x, z); }], ['やめる', null]]); return; } }
   const dist = Math.hypot(x - api.P.x, z - api.P.z), fare = taxiFare(dist);
   if (S.money < fare) { toast('お金が足りません', 'bad', 'warn'); return; }
   dialog('タクシー', `${name} まで ${yen(fare)} です。乗りますか？（${Math.max(5, Math.round(dist / 500))}分くらい）`, [['乗る', () => {
@@ -1006,8 +1009,9 @@ function openTaxi() {
     if (api.nav.target) dests.push([`ナビの目的地：${api.nav.label}`, api.nav.target[0], api.nav.target[1], 'flag']);
     if (S.field) dests.push(['マイ畑', S.field.loc.x + 6, S.field.loc.z + 6, 'sprout']);
     for (const k of ['fishmarket', 'dealer', 'realty', 'cityhall', 'home', 'bugshop']) { const f = G.nearestFacilities(api.P.x, api.P.z, f => f.kind === k, 1, 60)[0]; if (f) dests.push([f.name, f.doorX, f.doorZ, CHAINS[f.chain].ic]); }
-    b.innerHTML = `<div class="note" style="margin-bottom:10px">初乗り ${yen(500)}（1kmまで）、そのあと 1kmごとに ${yen(400)}。マップで好きな場所をタップしても呼べます。</div><div class="list">${dests.map((d, i) => { const dist = Math.hypot(d[1] - api.P.x, d[2] - api.P.z); return `<div class="li">${icon(d[3], 22)}<div class="grow"><b>${esc(d[0])}</b><small>約${(dist / 1000).toFixed(1)}km</small></div><button class="btn small primary" data-i="${i}">${yen(taxiFare(dist))}</button></div>`; }).join('')}</div>`;
+    b.innerHTML = `<div class="note" style="margin-bottom:10px">近く（6kmまで）はタクシーが本当に走って連れていってくれます（はじめの1km 500円、そのあと300mごとに100円）。遠くや島へは今までどおりすぐ着きます。</div><div class="acts" style="margin-bottom:10px"><button class="btn primary" id="txMap">${icon('map', 18)} 地図で行き先をえらぶ</button></div><div class="list">${dests.map((d, i) => { const dist = Math.hypot(d[1] - api.P.x, d[2] - api.P.z); return `<div class="li">${icon(d[3], 22)}<div class="grow"><b>${esc(d[0])}</b><small>約${(dist / 1000).toFixed(1)}km</small></div><button class="btn small primary" data-i="${i}">${yen(taxiFare(dist))}</button></div>`; }).join('')}</div>`;
     bind(b, '[data-i]', (el) => { const d = dests[+el.dataset.i]; taxiTo(d[1], d[2], d[0]); });
+    $('txMap').onclick = () => openTaxiMap();
   } });
 }
 // ---------- 天気 ----------
@@ -2700,5 +2704,38 @@ export function openLocker(f) {
     bind(b, '[data-li]', (el) => { const id = el.dataset.li, n = +el.dataset.n; const empty = !L[key] || !Object.values(L[key].items).some(v => v > 0); if (empty) { if (S.money < FEE) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-FEE, 'コインロッカー'); L[key] = { items: {}, at: Date.now() }; } if (!GM.take(id, n)) return; L[key].items[id] = (L[key].items[id] || 0) + n; AU.sfx('click'); toast(`${ITEMS[id].n} をあずけました`, 'good', 'box'); re(); });
     bind(b, '[data-lo]', (el) => { const id = el.dataset.lo, n = L[key].items[id]; GM.give(id, n); delete L[key].items[id]; AU.sfx('click'); re(); });
     if ($('lkAll')) $('lkAll').onclick = () => { for (const [id, n] of Object.entries(L[key].items)) if (n > 0) GM.give(id, n); L[key].items = {}; AU.sfx('coin'); toast('ぜんぶ取り出しました', 'good', 'box'); re(); };
+  } });
+}
+
+// ---------- 路線バス ----------
+export function openBusStop(s) {
+  const ln = s.line, N = ln.stops.length;
+  openPanel({ title: `バス停「${TR.nameOf(s)}」`, icon: 'bus', color: '#2a8ad8', render(b) {
+    const w = TR.nextBus(s);
+    b.innerHTML = `<div class="bankCard" style="background:linear-gradient(135deg,#1a5a9a,#2a8ad8)"><small>まちバス ${ln.id}番（ぐるっと回る循環バス）</small><b>つぎのバスまで ${w}分</b><small>${TR.BUS_HEAD}分ごとに来ます・運賃 ${yen(TR.BUS_FARE)}（どこまで乗っても同じ）</small></div>
+      <div class="sec">${icon('route', 16)} 行き先をえらんで乗る</div>
+      ${Array.from({ length: N - 1 }, (_, i) => ln.stops[(s.k + 1 + i) % N]).map((t, i) => `<div class="li">${icon('bus', 22)}<div class="grow"><b>${esc(TR.nameOf(t))}</b><small>${i + 1}つ先のバス停</small></div><button class="btn primary" data-bs="${t.k}">乗る</button></div>`).join('')}
+      <div class="note">${icon('info', 16)} バスが来るまで待ってから乗ります。乗っているあいだは窓から景色が見えます</div>`;
+    bind(b, '[data-bs]', (el) => { if (S.money < TR.BUS_FARE) return toast('お金が足りません', 'bad', 'warn'); const to = ln.stops[+el.dataset.bs]; closeAll(); api.busGo(s, to); });
+  } });
+}
+// ---------- タクシー ----------
+let meterEl = null;
+export function taxiMeter(v) { if (!meterEl) { meterEl = document.createElement('div'); meterEl.id = 'taxiMeter'; document.body.appendChild(meterEl); } if (v == null) { meterEl.classList.add('hidden'); return; } meterEl.classList.remove('hidden'); meterEl.innerHTML = `<small>料金メーター</small><b>${yen(v)}</b>`; }
+function openTaxiMap() {
+  const R = 3000, px = api.P.x, pz = api.P.z, st = { sel: api.navTarget() ? [...api.navTarget()] : null };
+  openPanel({ title: 'タクシーをよぶ', icon: 'taxi', color: '#e8b020', render(b) {
+    b.innerHTML = `<div class="note">${icon('info', 16)} 地図をタップして行き先をえらんでね（3km以内）。料金は はじめの1kmが500円、そのあと300mごとに100円です${api.navTarget() ? '。ナビの目的地がえらばれています' : ''}</div>
+      <div style="position:relative;width:100%;height:52vh;margin:8px 0;border-radius:14px;overflow:hidden"><canvas id="txCv" style="width:100%;height:100%;touch-action:none"></canvas></div>
+      <div style="display:flex;gap:8px;align-items:center"><div class="grow" id="txInfo" style="flex:1">行き先をえらんでください</div><button class="btn primary big" id="txGo" disabled>${icon('taxi', 20)} よぶ</button></div>`;
+    const cv = $('txCv'), g = cv.getContext('2d'); let scale = 1;
+    const draw = () => { const r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio); cv.width = r.width * dpr; cv.height = r.height * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); scale = Math.min(r.width, r.height) / (R * 2.1);
+      const RR = Math.hypot(r.width, r.height) / 2 / scale, facs = G.facilitiesIn(G.blockOf(px - RR), G.blockOf(pz - RR), G.blockOf(px + RR), G.blockOf(pz + RR));
+      const marks = [[px, pz, '#ff9f2d', 'circle', 9, 'いまここ']]; if (st.sel) marks.push([st.sel[0], st.sel[1], '#ff3a6a', 'pin', 12, '行き先']);
+      drawMap(g, px, pz, scale, r.width, r.height, 0, { facilities: facs, marks, labels: false });
+      if (st.sel) { const route = findRouteUI(px, pz, st.sel[0], st.sel[1]); if (route) { const len = routeLenUI(route); $('txInfo').innerHTML = `<b>${esc(G.areaName(st.sel[0], st.sel[1]))}</b><br><small>道のり ${(len / 1000).toFixed(1)}km・だいたい ${yen(TR.taxiFare(len))}</small>`; $('txGo').disabled = false; } else { $('txInfo').textContent = 'そこへは道路で行けません'; $('txGo').disabled = true; } } };
+    requestAnimationFrame(draw);
+    cv.onpointerdown = (e) => { const r = cv.getBoundingClientRect(), x = px + (e.clientX - r.left - r.width / 2) / scale, z = pz + (e.clientY - r.top - r.height / 2) / scale; if (Math.hypot(x - px, z - pz) > R) return toast('3kmより遠くはえらべません', 'bad', 'warn'); st.sel = [x, z]; AU.sfx('click'); draw(); };
+    $('txGo').onclick = () => { if (!st.sel) return; if (S.money < 500) return toast('お金が足りません', 'bad', 'warn'); closeAll(); toast('タクシーをよびました。少し待ってね', '', 'taxi'); api.taxiGo(st.sel[0], st.sel[1]); };
   } });
 }

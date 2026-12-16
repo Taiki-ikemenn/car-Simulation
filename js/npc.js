@@ -25,6 +25,18 @@ function segKind(axis, line, s) {
   return axis === 'v' ? G.vRoad(line, b) : G.hRoad(line, b);
 }
 
+// 緊急車両のかざり（赤いランプ・しま模様）
+export function decorateEmergency(m, kind) {
+  const d = m.userData.dims || { W: 1.8, H: 1.5, L: 4.4 }, W = d.W || 1.8, H = d.H || 1.5, Ln = d.L || 4.4;
+  const box = (w, h, l, c, x, y, z, e) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), new THREE.MeshStandardMaterial({ color: c, emissive: e ? c : 0, emissiveIntensity: e ? 0.2 : 0 })); b.position.set(x, y, z); m.add(b); return b; };
+  if (kind === 'police') { box(W + 0.02, 0.45, Ln * 0.98, 0x1a1a1e, 0, 0.55, 0); box(0.7, 0.18, 0.5, 0xffd23a, 0, 0.9, Ln * 0.42); }
+  if (kind === 'amb') { box(W + 0.03, 0.22, Ln * 0.95, 0xe83a3a, 0, 0.95, 0); }
+  if (kind === 'fire') { box(0.5, 0.3, Ln * 0.8, 0xd8d8d8, 0.4, H + 0.35, -0.2); box(W + 0.02, 0.12, Ln * 0.9, 0xffffff, 0, 0.75, 0); }
+  const lr = box(0.5, 0.16, 0.28, 0xff2a2a, -0.3, H + 0.12, 0.1, true), lb = box(0.5, 0.16, 0.28, kind === 'police' ? 0x2a5aff : 0xff2a2a, 0.3, H + 0.12, 0.1, true);
+  m.userData.lights = [lr, lb]; m.userData.emerg = kind;
+}
+// いちばん近い、サイレンを鳴らしている緊急車両
+export function nearestSiren(px, pz) { let best = null, bd = 1e9; for (const c of traffic) if (c.active && c.emerg && c.on) { const d = Math.hypot(c.m.position.x - px, c.m.position.z - pz); if (d < bd) { bd = d; best = c; } } return best ? { d: bd, kind: best.emerg } : null; }
 export function initNPC(sc, counts) {
   scene = sc;
   for (let k = 0; k < counts.cars; k++) {
@@ -32,6 +44,12 @@ export function initNPC(sc, counts) {
     const m = buildCar(type, CAR_COLORS[(k * 7) % CAR_COLORS.length], { simple: true });
     m.visible = false; scene.add(m);
     traffic.push({ m, active: false, len: m.userData.dims.L, lane: k % 2 });
+  }
+  // 緊急車両：パトカー2台・救急車1台・消防車1台（サイレンを鳴らして走ることがある）
+  for (const kind of ['police', 'police', 'amb', 'fire']) {
+    const m = kind === 'police' ? buildCar('sedan', '#f4f4f4', { simple: true }) : kind === 'amb' ? buildCar('minivan', '#f8f8f8', { simple: true }) : buildCar('van', '#d8241a', { simple: true });
+    decorateEmergency(m, kind); m.visible = false; scene.add(m);
+    traffic.push({ m, active: false, len: m.userData.dims.L, lane: 0, emerg: kind, sirenT: 0, on: false });
   }
   for (let k = 0; k < counts.peds; k++) {
     const human = k % 2 === 1;
@@ -247,6 +265,11 @@ export function updateNPC(dt, t, focus, player, hour) {
     if (c.active) {
       if (Math.hypot(c.x - focus.x, c.z - focus.z) > 480 || !segKind(c.axis, c.line, c.s) && !c.turn) { c.active = false; c.m.visible = false; continue; }
       updateCar(c, dt, t, player);
+      if (c.emerg) {   // サイレンのON/OFFと、ランプの点滅
+        c.sirenT -= dt; if (c.sirenT <= 0) { c.on = rnd() < 0.55; c.sirenT = 20 + rnd() * 40; }
+        if (c.on) c.maxV = Math.max(c.maxV, SPEED[c.k] * 1.35);
+        const L = c.m.userData.lights, ph = Math.floor(t * 6) % 2; if (L) { L[0].material.emissiveIntensity = c.on && ph ? 2.5 : 0.15; L[1].material.emissiveIntensity = c.on && !ph ? 2.5 : 0.15; }
+      }
     } else if (allowSpawn && spawned < 2) { if (spawnCar(c, focus.x, focus.z)) spawned++; }
   }
   let activeP = 0;

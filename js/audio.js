@@ -148,3 +148,15 @@ export function musicPlay(i = music.idx) {
 }
 export function musicStop() { music.on = false; clearInterval(music.timer); music.timer = null; }
 export function musicPos() { if (!music.on) return 0; return music.step / (8 * 64); }
+// サイレン（パトカー：ウーウー、救急車：ピーポー、消防車：ウーカンカン）。vol 0 で止まる
+let sir = null;
+export function siren(vol, kind = 'police') {
+  if (!started) return;
+  if (!sir) { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; g.gain.value = 0; o.connect(g); g.connect(sfxG); o.start(); sir = { o, g, t: 0 }; }
+  const t = ac.currentTime;
+  sir.g.gain.setTargetAtTime(Math.min(0.12, vol * 0.12), t, 0.1);
+  if (vol <= 0.001) return;
+  const ph = t % (kind === 'amb' ? 1.2 : 3);
+  const f = kind === 'amb' ? (ph < 0.6 ? 960 : 770) : kind === 'fire' ? 600 + Math.sin(t * 2) * 300 : 650 + Math.sin(t * Math.PI * 2 / 3 - Math.PI / 2) * 250 + 250;
+  sir.o.frequency.setTargetAtTime(f, t, kind === 'amb' ? 0.01 : 0.08);
+}
