@@ -24,7 +24,7 @@ import * as CI from './civic.js';
 import * as TR from './transit.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.22.2';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.22.3';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2183,6 +2183,8 @@ Object.assign(SHOP_TABS, {
       ['kyujin', 'briefcase', '求人情報', 'ハローワークの今日のおすすめのお仕事', '見る'],
       ['koe', 'chat', '市民の声ポスト', '意見を出すと、まちづくりの木材と石材がもらえる（1日1回）', CI.cityDone('koe') ? null : '出す'],
       ['hwpass', 'route', '高速道路1日パス', CI.hwPassToday() ? '今日は高速道路が乗りほうだい' : '500円で今日いっぱい高速道路の料金が無料', CI.hwPassToday() ? null : '買う'],
+      ...(d.mo === 8 && d.d === 15 ? [['hanabi', 'fireworks', 'みなと花火大会', '今日の夜7時〜9時。海辺の会場まで送ります（無料・屋台の焼きそばつき）', CI.cityDone('hanabi') ? null : '会場へ行く']] : []),
+      ...(d.mo === 10 && d.d === 10 ? [['undokai', 'flag', 'まちの運動会', '今日はスタジアムで運動会！いちばん近いスタジアムへナビします', '行く']] : []),
       ['passport', 'globe', 'パスポート', S.city && S.city.passport ? '発行ずみ：飛行機が半額' : '3,000円・飛行機がずっと半額', S.city && S.city.passport ? null : '発行'],
     ];
     b.innerHTML = `<div class="note">${icon('info', 16)} 市役所でできる手続きとサービス（${SV_.length}こ）</div>` + SV_.map(([k, ic, n, sub, btn]) => `<div class="li">${icon(ic, 26)}<div class="grow"><b>${n}</b><small>${esc(sub)}</small></div>${btn ? `<button class="btn primary" data-cs="${k}">${btn}</button>` : '<span class="chip">済</span>'}</div>`).join('');
@@ -2202,6 +2204,8 @@ Object.assign(SHOP_TABS, {
       kyujin: () => { const js = CI.specialJobs(); dialog('求人情報', `今日のおすすめ：\n${js.map(j => `・${j.n}（〜${yen(Math.round(j.pay * 1.3 / 10) * 10)}）`).join('\n')}\nハローワークで受けられます`, [['ハローワークへナビ', () => navTo(nearestOf('hellowork'))], ['とじる', null]]); },
       koe: () => { CI.markCity('koe'); GM.give('lumber', 2); GM.give('stoneblk', 2); AU.sfx('coin'); toast('ご意見ありがとう！木材2こ・石材2こ', 'good', 'chat'); re(); },
       hwpass: () => { if (!pay(500, '高速道路1日パス')) return; S.hwPass = GM.dateOf().day; AU.sfx('coin'); toast('今日は高速道路が乗りほうだい！', 'good', 'route'); re(); },
+      hanabi: () => { CI.markCity('hanabi'); let best = null, bd = 1e12; for (let i = 0; i < 200; i += 2) for (let j = 0; j < 200; j += 2) { if (G.zoneAt(i, j) !== G.Z.BEACH) continue; const x = G.L(i) + 50, z = G.L(j) + 50, dd = (x - api.P.x) ** 2 + (z - api.P.z) ** 2; if (dd < bd) { bd = dd; best = [x, z]; } } if (!best) return toast('会場が見つかりませんでした', 'bad', 'warn'); closeAll(); api.warpTo(best[0], best[1], '花火大会の会場', 0); setTimeout(() => { const t = GM.dateOf(); if (t.h < 19) api.fastForward((19 - t.h) * 60 - t.mi + 5); GM.give('yakisoba', 1); statUp({ mood: 15 }); toast('花火大会の会場に着いた！夜空を見上げてね（焼きそばをもらった）', 'gold', 'fireworks'); }, 1500); },
+      undokai: () => navTo(nearestOf('stadium'), 'スタジアムへナビをセットしました。運動会に参加しよう！'),
       passport: () => { if (!pay(3000, 'パスポート')) return; (S.city ||= {}).passport = true; AU.sfx('fanfare'); toast('パスポートを発行しました。飛行機が半額に', 'gold', 'globe'); re(); },
     };
     bind(b, '[data-cs]', (el) => A[el.dataset.cs]());
