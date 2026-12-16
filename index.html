@@ -44,7 +44,14 @@
     <button class="rbtn" data-tap="pause" title="ポーズ"><span data-icon="pause"></span></button>
   </div>
   <div id="navCard" class="hidden"></div>
-  <div id="carNav" class="hidden"><div class="cn-top"><span>NAVI</span><i></i></div><div class="cn-scr"></div></div>
+  <div id="carNav" class="hidden"><div class="cn-top"><span>NAVI</span><b id="cnMode">2D</b><i></i></div><div class="cn-scr"></div>
+    <div class="cn-btns">
+      <button data-tap="auto" id="bkA"><span data-icon="nav" data-size="18"></span><small>自動運転</small></button>
+      <button data-tap="cruise" id="bkC"><span data-icon="speed" data-size="18"></span><small>クルーズ</small></button>
+      <button data-tap="nav3d" id="bk3"><span data-icon="layers" data-size="18"></span><small>3D</small></button>
+      <button data-tap="apark" id="bkP"><span data-icon="parking" data-size="18"></span><small>自動駐車</small></button>
+      <button data-tap="navsearch" id="bkS"><span data-icon="search" data-size="18"></span><small>検索</small></button>
+    </div></div>
   <div id="minimap"><canvas id="mm" width="320" height="320"></canvas><div class="mm-arrow"></div><div class="mm-n" id="mmN">N</div><div class="hwBadge mm hidden" id="mmHw">高速利用</div></div>
   <div id="areaName"></div>
   <div id="objective" class="hidden"></div>
@@ -69,14 +76,12 @@
       <div class="blinks">
         <button class="sbtn" data-tap="blinkL" id="bkL"><span data-icon="blinkL" data-size="20"></span></button>
         <button class="sbtn" data-tap="hazard" id="bkH"><span data-icon="hazard" data-size="20"></span></button>
-        <button class="sbtn" data-tap="cruise" id="bkC"><span data-icon="speed" data-size="20"></span></button>
-        <button class="sbtn" data-tap="auto" id="bkA"><span data-icon="nav" data-size="20"></span></button>
         <button class="sbtn" data-tap="blinkR" id="bkR"><span data-icon="blinkR" data-size="20"></span></button>
       </div>
+      <div id="shifter"><div class="sh-gate" id="shGate"><span data-g="P">P</span><span data-g="R">R</span><span data-g="D">D</span><span data-g="S">S</span><span data-g="L">L</span><span data-g="B">B</span><span data-g="M">M</span><i class="sh-knob" id="shKnob"></i></div><div class="sh-man hidden" id="shMan"><span class="sh-up">＋</span><b id="shMg">1</b><span class="sh-dn">－</span></div></div>
       <div class="sbtns">
         <button class="sbtn" data-tap="horn"><span data-icon="horn" data-size="18"></span></button>
         <button class="sbtn" data-tap="lights"><span data-icon="headlight" data-size="18"></span></button>
-        <button class="sbtn" data-tap="gear"><b id="gearBtn">D</b></button>
         <button class="sbtn" data-tap="cam"><span data-icon="camera" data-size="18"></span></button>
         <button class="sbtn" data-tap="enter"><span data-icon="door" data-size="18"></span></button>
       </div>
@@ -169,7 +174,7 @@
     <div class="title-menu" id="titleMenu"></div>
     <div class="title-acc" id="titleAcc"></div>
   </div>
-  <div class="title-foot">v.3.22.3　・　たいアカウント対応</div>
+  <div class="title-foot">v.3.23.0　・　たいアカウント対応</div>
 </div>
 
 <!-- ===== 読み込み ===== -->

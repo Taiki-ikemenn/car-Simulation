@@ -28,11 +28,16 @@ function noise(dur, g = 0.2, freq = 1000, q = 1, t0 = ac.currentTime, dest = sfx
   const gn = ac.createGain(); gn.gain.setValueAtTime(g, t0); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   s.connect(f); f.connect(gn); gn.connect(dest); s.start(t0);
 }
+// 踏切のカンカン（金属っぽい音。v=大きさ 0..1）
+export function kan(v = 1) {
+  if (!started) return; const t = ac.currentTime, g = 0.05 + 0.2 * v;
+  tone(760, t, 0.32, 'triangle', g); tone(1140, t, 0.26, 'sine', g * 0.6); tone(1690, t, 0.16, 'sine', g * 0.35); tone(2480, t, 0.08, 'sine', g * 0.2); noise(0.03, g * 0.5, 3200, 2, t);
+}
 export function sfx(name) {
+  if (name === 'kan') return kan(1);
   if (!started) return; const t = ac.currentTime;
   switch (name) {
     case 'click': tone(880, t, 0.06, 'triangle', 0.12); break;
-    case 'kan': tone(740, t, 0.22, 'square', 0.05); tone(1110, t, 0.22, 'triangle', 0.05); break;   // 踏切のカンカン
     case 'open': tone(520, t, 0.08, 'sine', 0.12); tone(780, t + 0.06, 0.1, 'sine', 0.12); break;
     case 'close': tone(700, t, 0.07, 'sine', 0.1); tone(460, t + 0.05, 0.09, 'sine', 0.1); break;
     case 'coin': tone(1320, t, 0.08, 'square', 0.08); tone(1760, t + 0.07, 0.25, 'square', 0.08); break;

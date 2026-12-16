@@ -148,23 +148,43 @@ export function buildTrainCar(front) {
   const pan = add(0.06, 0.9, 1.4, M(0x3a3a3e), 0, 4.4, -3); pan.rotation.x = 0.4;
   return g;
 }
+// 赤いランプの光（スプライト）
+let glowTex = null;
+function glowSprite() {
+  if (!glowTex) { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,80,60,0.9)'); gr.addColorStop(1, 'rgba(255,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); glowTex = new THREE.CanvasTexture(c); }
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff3a2a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+  sp.scale.set(1.3, 1.3, 1); sp.visible = false; return sp;
+}
 function buildCrossing(cr) {
-  // 道路の両がわに、警報灯とさお（しゃだん機）
-  const g = new THREE.Group(), lamps = [], arms = [];
+  // 道路の両がわに：警報機（赤いランプ2つ・×の看板・黄色と黒の柱）としゃだん機（黄色と黒のさお）
+  const g = new THREE.Group(), lamps = [], glows = [], arms = [], armLamps = [];
   const hw = G.ROAD_HALF[cr.k] || 7, ra = cr.vert ? 0 : Math.PI / 2;   // 道路の向き
+  const YEL = 0xf8d018, BLK = 0x141414;
   for (const side of [-1, 1]) {
     const p = new THREE.Group(); p.rotation.y = ra + (side < 0 ? Math.PI : 0); g.add(p);
-    // 線路の手前 3.5m、道路の左はし
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.2, 8), M(0x1a1a1a)); post.position.set(-hw + 0.6, 1.6, -3.6); p.add(post);
-    for (let k = 0; k < 6; k++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.25, 8), M(k % 2 ? 0x1a1a1a : 0xf2d020)); st.position.set(-hw + 0.6, 0.15 + k * 0.25, -3.6); p.add(st); }
-    const xs = new THREE.Group(); xs.position.set(-hw + 0.6, 3.0, -3.6); p.add(xs); for (const a of [0.6, -0.6]) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, 0.04), M(0xf2d020)); b.rotation.z = a; xs.add(b); }
-    for (const dx of [-0.32, 0.32]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.1, 12), M(0x3a0a0a, { emissive: 0xff2a1a, emissiveIntensity: 0 })); l.rotation.x = Math.PI / 2; l.position.set(-hw + 0.6 + dx, 2.4, -3.52); p.add(l); lamps.push(l); }
-    const arm = new THREE.Group(); arm.position.set(-hw + 0.9, 1.0, -3.9); p.add(arm);
-    const len = Math.max(3, hw - 0.6); for (let k = 0; k < Math.ceil(len / 0.5); k++) { const seg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.08), M(k % 2 ? 0x1a1a1a : 0xf2d020)); seg.position.set(0.25 + k * 0.5, 0, 0); arm.add(seg); }
+    const px = -hw + 0.6, pz = -3.6;   // 線路の手前、道路の左はし
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.6, 8), M(0xe8e8e8)); post.position.set(px, 1.8, pz); p.add(post);
+    for (let k = 0; k < 6; k++) { const st = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.25, 8), M(k % 2 ? BLK : YEL)); st.position.set(px, 0.15 + k * 0.25, pz); p.add(st); }
+    // ×の看板（黄色に黒のふち）
+    const xs = new THREE.Group(); xs.position.set(px, 3.25, pz + 0.05); p.add(xs);
+    for (const a of [0.62, -0.62]) { const bb = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.26, 0.04), M(BLK)); bb.rotation.z = a; xs.add(bb); const b = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.18, 0.06), M(YEL)); b.rotation.z = a; xs.add(b); }
+    // ランプ（黒い板・ひさし・赤いレンズ）。道路側から見えるように前向き
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.5, 0.04), M(BLK)); plate.position.set(px, 2.5, pz + 0.02); p.add(plate);
+    for (const dx of [-0.33, 0.33]) {
+      const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.2, 14, 1, true, -Math.PI / 2, Math.PI), M(BLK, { side: THREE.DoubleSide })); hood.rotation.x = Math.PI / 2; hood.position.set(px + dx, 2.5, pz + 0.12); p.add(hood);
+      const l = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.06, 16), M(0x4a0c08, { emissive: 0xff2a1a, emissiveIntensity: 0 })); l.rotation.x = Math.PI / 2; l.position.set(px + dx, 2.5, pz + 0.06); p.add(l); lamps.push(l);
+      const gl = glowSprite(); gl.position.set(px + dx, 2.5, pz + 0.25); p.add(gl); glows.push(gl);
+    }
+    // しゃだん機の箱と、さお（黄色と黒のしま。先に赤い反射）
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.8, 0.45), M(0xe8e8e8)); box.position.set(px + 0.1, 0.6, pz - 0.5); p.add(box);
+    const arm = new THREE.Group(); arm.position.set(px + 0.35, 1.0, pz - 0.5); p.add(arm);
+    const len = Math.max(3, hw - 0.4), n = Math.ceil(len / 0.5);
+    for (let k = 0; k < n; k++) { const seg = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.13, 0.13), M(k % 2 ? BLK : YEL, { emissive: k % 2 ? 0 : YEL, emissiveIntensity: k % 2 ? 0 : 0.12 })); seg.position.set(0.25 + k * 0.5, 0, 0); arm.add(seg); }
+    for (const t of [0.45, 0.85]) { const al = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.16), M(0x4a0c08, { emissive: 0xff2a1a, emissiveIntensity: 0 })); al.position.set(len * t, 0.1, 0); arm.add(al); armLamps.push(al); }
     arms.push(arm);
   }
   g.position.set(cr.x, 0, cr.z);
-  g.userData = { lamps, arms, a: 0 };
+  g.userData = { lamps, glows, arms, armLamps, a: 0 };
   return g;
 }
 const crossObjs = new Map(), trainPool = [];
@@ -177,15 +197,19 @@ export function updateRail(dt, px, pz, t, sfxBell) {
     for (const [c, o] of crossObjs) if (!want.has(c)) { scene.remove(o); crossObjs.delete(c); }
     for (const c of want) if (!crossObjs.has(c)) { const o = buildCrossing(c); scene.add(o); crossObjs.set(c, o); }
   }
-  let ring = false;
+  let ring = 0;
   for (const [c, o] of crossObjs) {
     const closed = G.crossClosed(c, t), u = o.userData;
     u.a += ((closed ? 1 : 0) - u.a) * Math.min(1, dt * 1.6);
     u.arms.forEach(a => a.rotation.z = (1 - u.a) * 1.45);
-    const ph = Math.floor(t * 3) % 2; u.lamps.forEach((l, i) => l.material.emissiveIntensity = closed ? ((i % 2) === ph ? 2.2 : 0.05) : 0);
-    if (closed && Math.hypot(c.x - px, c.z - pz) < 90) ring = true;
+    // 赤いランプは左右こうごに点滅（1秒に約1.5回ずつ）
+    const ph = Math.floor(performance.now() / 333) % 2;
+    u.lamps.forEach((l, i) => { const on = closed && (i % 2) === ph; l.material.emissiveIntensity = on ? 4 : 0.04; u.glows[i].visible = on; });
+    u.armLamps.forEach(l => l.material.emissiveIntensity = closed ? 2.5 : 0);
+    const d = Math.hypot(c.x - px, c.z - pz); if (closed && d < 160) ring = Math.max(ring || 0, 1 - d / 160);
   }
-  ringT -= dt; if (ring && ringT <= 0) { ringT = 0.5; sfxBell && sfxBell(); }
+  // カンカン（近いほど大きく）
+  ringT -= dt; if (ring && ringT <= 0) { ringT = 0.42; sfxBell && sfxBell(ring); }
   // 走っている電車（近くだけ）
   let used = 0;
   for (const head of G.trainHeads(t)) {

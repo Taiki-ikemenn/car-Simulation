@@ -72,6 +72,15 @@ export function drawMap(ctx, cx, cz, scale, w, h, rot = 0, o = {}) {
   };
   // 電車の線路（グレーに白い点線）
   if (G.RAIL && G.RAIL.pts.length) { const R = G.RAIL.pts; for (const [w, c, dash] of [[Math.max(10, 3.4 / scale), '#5a5d66', null], [Math.max(4, 1.4 / scale), '#ffffff', [Math.max(16, 6 / scale), Math.max(16, 6 / scale)]]]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(R[0][0], R[0][1]); for (let i = 1; i < R.length; i++) ctx.lineTo(R[i][0], R[i][1]); ctx.stroke(); } ctx.setLineDash([]); }
+  // 踏切（黄色に黒の×）
+  if (G.RAIL && G.RAIL.cross.length && scale > 0.22) {
+    const R2 = Math.hypot(w, h) / 2 / scale, r = (scale > 0.6 ? 6 : 5) / scale;
+    for (const c of G.RAIL.cross) {
+      if (Math.abs(c.x - cx) > R2 || Math.abs(c.z - cz) > R2) continue;
+      ctx.fillStyle = '#ffd21a'; ctx.strokeStyle = '#1a1a1a'; ctx.lineWidth = r * 0.28; ctx.beginPath(); ctx.arc(c.x, c.z, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      const q = r * 0.55; ctx.beginPath(); ctx.moveTo(c.x - q, c.z - q); ctx.lineTo(c.x + q, c.z + q); ctx.moveTo(c.x + q, c.z - q); ctx.lineTo(c.x - q, c.z + q); ctx.stroke();
+    }
+  }
   // 高速道路
   ctx.lineCap = 'round';
   for (const [w, c] of [[Math.max(22, 6 / scale), '#0f5a32'], [Math.max(14, 3.6 / scale), '#2fbf7a']]) { ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); for (const r of G.HW_RUNS) { if (r.vert) { ctx.moveTo(r.c, r.a); ctx.lineTo(r.c, r.b); } else { ctx.moveTo(r.a, r.c); ctx.lineTo(r.b, r.c); } } ctx.stroke(); }

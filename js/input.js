@@ -10,7 +10,7 @@ const keys = new Set();
 const touchBtns = new Map();   // id -> pressed
 export function press(name) { input.pressed.add(name); }
 export function consume(name) { const h = input.pressed.has(name); input.pressed.delete(name); return h; }
-const KEYMAP = { KeyE: 'act', Enter: 'act', KeyF: 'enter', KeyH: 'horn', KeyC: 'cam', KeyL: 'lights', KeyM: 'map', Escape: 'pause', KeyP: 'pause', Tab: 'watch', KeyQ: 'watch', KeyR: 'gear', KeyB: 'shop', KeyI: 'bag', KeyK: 'photo', KeyV: 'fp', KeyZ: 'blinkL', KeyX: 'blinkR', KeyG: 'hazard', KeyK: 'cruise', KeyJ: 'auto' };
+const KEYMAP = { KeyE: 'act', Enter: 'act', KeyF: 'enter', KeyH: 'horn', KeyC: 'cam', KeyL: 'lights', KeyM: 'map', Escape: 'pause', KeyP: 'pause', Tab: 'watch', KeyQ: 'watch', KeyR: 'gear', KeyB: 'shop', KeyI: 'bag', KeyK: 'photo', KeyV: 'fp', KeyZ: 'blinkL', KeyX: 'blinkR', KeyG: 'hazard', KeyK: 'cruise', KeyJ: 'auto', KeyT: 'lever', Equal: 'gUp', Period: 'gUp', NumpadAdd: 'gUp', Minus: 'gDn', Comma: 'gDn', NumpadSubtract: 'gDn', KeyN: 'nav3d' };
 
 export function initInput(canvas) {
   window.addEventListener('keydown', (e) => {

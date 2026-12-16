@@ -318,3 +318,5 @@ export function trafficCollide(x, z, r) {
 }
 export function hideAllNPC() { for (const c of traffic) { c.active = false; c.m.visible = false; } for (const p of peds) { p.active = false; p.m.visible = false; } }
 export function trafficList() { return traffic; }
+export function pedList() { return peds; }
+export function emergList() { const out = []; for (const c of traffic) if (c.active && c.emerg) out.push({ x: c.m.position.x, z: c.m.position.z, h: c.m.rotation.y, kind: c.emerg, on: c.on }); return out; }

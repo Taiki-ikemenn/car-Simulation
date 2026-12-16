@@ -22,9 +22,10 @@ import * as PL from './places.js';
 import * as CV from './conv.js';
 import * as CI from './civic.js';
 import * as TR from './transit.js';
+import { HELP_TABS } from './help.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.22.3';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.23.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -498,6 +499,7 @@ export function openMap(pick) {
     b.innerHTML = `<div class="map-wrap" id="mapWrap"><canvas id="mapC"></canvas>
       <div class="map-filter" id="mapF"></div>
       <div class="map-tools"><button class="ibtn" id="mZin">${icon('plus')}</button><button class="ibtn" id="mZout">${icon('minus')}</button><button class="ibtn" id="mMe">${icon('nav')}</button><button class="ibtn" id="mAll">${icon('globe')}</button><button class="ibtn" id="mGuide" title="どこで売れる？">${icon('sell')}</button></div>
+      <div class="map-search"><div class="ms-row">${icon('search', 16)}<input id="mQ" placeholder="場所をさがす（例：コンビニ、ひまわり駅、病院）" autocomplete="off"><button class="ibtn small hidden" id="mQx">${icon('close', 14)}</button></div><div class="ms-res hidden" id="mRes"></div></div>
       <button class="mapHw ${S.settings.navHighway ? 'on' : ''}" id="mHw">${icon('route', 16)} 高速：${S.settings.navHighway ? 'できるだけ使う' : '使わない'}</button><div class="hwBadge map ${api.nav.target && api.nav.hw ? '' : 'hidden'}" id="mHwB">高速利用</div>
       <div class="map-legend">${[[3, '都心'], [4, '商業地'], [5, '住宅街'], [7, '農地'], [8, '森'], [9, '公園'], [2, '砂浜'], [10, '港']].map(([z, n]) => `<span><i style="background:${G.ZONE_COLORS[z]}"></i>${n}</span>`).join('')}</div>
       <div class="map-info hidden" id="mapInfo" style="top:auto;bottom:44px"></div></div>`;
@@ -566,6 +568,11 @@ export function openMap(pick) {
       bind(box, '[data-g]', (el) => { const [n, ks] = G2[+el.dataset.g]; const f = G.nearestFacilities(api.P.x, api.P.z, f => ks.includes(f.kind), 1, 50)[0]; api.setNav(f.doorX, f.doorZ, f.name); closePanel(); toast(`${f.name} へ案内します`, 'good', 'route'); });
     };
     $('mAll').onclick = () => { st.x = 0; st.z = 0; st.scale = Math.min(W0, H0) / 20500; draw(); };
+    // 検索
+    { const q = $('mQ'), res = $('mRes'), x = $('mQx'); let hits = [];
+      const run = () => { const t = q.value.trim(); x.classList.toggle('hidden', !t); if (!t) { res.classList.add('hidden'); return; } hits = searchPlaces(t, api.P.x, api.P.z); res.classList.remove('hidden'); res.innerHTML = hits.length ? hits.map((h, i) => `<div class="li" data-h="${i}">${icon(h.ic, 18)}<div class="grow"><b>${esc(h.n)}</b><small>${esc(h.sub)}　約${(h.d / 1000).toFixed(1)}km</small></div></div>`).join('') : `<div class="empty" style="padding:14px">見つかりませんでした</div>`; bind(res, '[data-h]', (el) => { const h = hits[+el.dataset.h]; res.classList.add('hidden'); q.blur(); st.x = h.x; st.z = h.z; st.scale = Math.max(st.scale, 0.45); draw(); showInfo(h.f || null, h.x, h.z); }); };
+      q.oninput = run; q.onfocus = run; x.onclick = () => { q.value = ''; run(); };
+      q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && hits[0]) res.querySelector('[data-h]')?.dispatchEvent(new Event('click')); }); }
     const showInfo = (f, wx, wz) => {
       const box = $('mapInfo'); box.classList.remove('hidden');
       const tx = f ? f.doorX : wx, tz = f ? f.doorZ : wz;
@@ -582,6 +589,40 @@ export function openMap(pick) {
       $('miPin').onclick = () => { const n = prompt('ピンの名前', f ? f.name : G.areaName(tx, tz)); if (n === null) return; CV.addPin(tx, tz, n || 'ピン'); toast('お気に入りの場所にピンを立てました（ワープアプリから行けます）', 'good', 'pin'); draw(); };
       if ($('miClear')) $('miClear').onclick = () => { api.clearNav(); draw(); showInfo(f, wx, wz); };
     };
+  } });
+}
+// ---------- 場所の検索（地図アプリ・カーナビ） ----------
+let SEARCH_IDX = null;
+const normQ = (t) => String(t).toLowerCase().replace(/[\u30a1-\u30f6]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60)).replace(/[\s　・]/g, '');
+function searchIndex() {
+  if (SEARCH_IDX) return SEARCH_IDX;
+  const out = [];
+  for (const f of G.facilitiesIn(0, 0, G.N - 1, G.N - 1)) out.push({ n: f.name, sub: `${KIND_NAMES[f.kind] || ''}　${G.areaName(f.doorX, f.doorZ).replace(/（.*）/, '')}`, x: f.doorX, z: f.doorZ, f, ic: f.kind === 'station' ? 'train' : 'store', key: normQ(f.name + (KIND_NAMES[f.kind] || '') + (f.kind === 'station' ? 'えき駅' : '')) });
+  for (const ln of TR.LINES) for (const st of ln.stops) { const n = TR.nameOf(st); out.push({ n: `バス停 ${n}`, sub: `${ln.id}番 循環バス`, x: st.sx, z: st.sz, ic: 'bus', key: normQ('バス停ばすてい' + n) }); }
+  for (const ic of G.HW_ICS) out.push({ n: ic.n, sub: '高速道路のインターチェンジ', x: ic.x, z: ic.z, ic: 'route', key: normQ(ic.n + 'IC インター 高速') });
+  for (const I of G.ISLANDS) out.push({ n: I.n, sub: '島', x: I.x, z: I.z, ic: 'anchor', key: normQ(I.n + 'しま島') });
+  const seen = new Set();
+  for (let j = 2; j < G.N - 1; j += 4) for (let i = 2; i < G.N - 1; i += 4) { const x = G.L(i), z = G.L(j); if (!G.islandOf(x, z)) continue; const a = G.areaName(x, z).replace(/（.*）/, ''); if (!a || seen.has(a)) continue; seen.add(a); out.push({ n: a, sub: 'まちの名前', x, z, ic: 'map', key: normQ(a) }); }
+  return SEARCH_IDX = out;
+}
+export function searchPlaces(q, px, pz) {
+  const k = normQ(q); if (!k) return [];
+  const extra = [];
+  for (const hid of S.houses) { const l = G.HOUSE_LOTS[hid]; if (l) extra.push({ n: hid === 'tent' ? 'テント' : (GM.houseDef(hid)?.n || '家'), sub: '自分の家', x: l.doorX, z: l.doorZ, ic: 'house', key: normQ('家いえうちじぶん自分 ' + (hid === 'tent' ? 'テント' : GM.houseDef(hid)?.n || '')) }); }
+  for (const pn of CV.pins()) extra.push({ n: pn.n, sub: 'ピン（お気に入り）', x: pn.x, z: pn.z, ic: 'pin', key: normQ(pn.n + 'ぴん') });
+  for (const v of api.vehicles.values()) if (v !== api.curVeh) extra.push({ n: GM.carDef(v.data)?.n || 'マイカー', sub: '自分の車', x: v.x, z: v.z, ic: 'car', key: normQ('くるま車マイカー' + (GM.carDef(v.data)?.n || '')) });
+  const hits = [...extra, ...searchIndex()].filter(h => h.key.includes(k)).map(h => ({ ...h, d: Math.hypot(h.x - px, h.z - pz) }));
+  hits.sort((a, b) => (a.key.startsWith(k) ? 0 : 1) - (b.key.startsWith(k) ? 0 : 1) || a.d - b.d);
+  return hits.slice(0, 60);
+}
+export function openSearch(onPick) {
+  openPanel({ title: '場所をさがす', icon: 'search', color: '#3a9aff', render(b) {
+    b.innerHTML = `<div class="ms-row big">${icon('search', 18)}<input id="sQ" placeholder="お店・駅・バス停・まちの名前など" autocomplete="off"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0">${['コンビニ', 'ガソリン', 'スーパー', '駅', '病院', '駐車場', 'レストラン', '自分の家'].map(w => `<button class="btn small" data-w="${w}">${w}</button>`).join('')}</div><div id="sRes" style="display:flex;flex-direction:column;gap:6px"></div>`;
+    let hits = [];
+    const run = () => { const t = $('sQ').value.trim(); if (!t) { $('sRes').innerHTML = `<div class="empty">${icon('search', 30)}ことばを入れると、近い順に出てきます</div>`; return; } hits = searchPlaces(t, api.P.x, api.P.z); $('sRes').innerHTML = hits.length ? hits.map((h, i) => `<div class="li" data-h="${i}">${icon(h.ic, 20)}<div class="grow"><b>${esc(h.n)}</b><small>${esc(h.sub)}　約${(h.d / 1000).toFixed(1)}km</small></div><button class="btn small primary">${icon('route', 15)} ここへ</button></div>`).join('') : `<div class="empty">${icon('search', 30)}見つかりませんでした</div>`; bind($('sRes'), '[data-h]', (el) => { const h = hits[+el.dataset.h]; closePanel(); onPick(h.x, h.z, h.n, h.f); }); };
+    $('sQ').oninput = run; bind(b, '[data-w]', (el) => { $('sQ').value = el.dataset.w === 'ガソリン' ? 'ガソリンスタンド' : el.dataset.w === 'レストラン' ? '食堂' : el.dataset.w === '駐車場' ? 'パーキング' : el.dataset.w; run(); });
+    run(); setTimeout(() => $('sQ')?.focus(), 60);
   } });
 }
 function taxiFare(dist) { return Math.round((500 + Math.max(0, dist - 1000) / 1000 * 400) / 10) * 10; }
@@ -608,7 +649,7 @@ export function openHelp(tab) {
     start: `<h3>${icon('sparkle', 20)} ようこそ、まちライフ ドライブへ！</h3><p>20km四方の大きな街で、自由にくらすゲームです。最初は <b>テント</b>・<b>釣りセット</b>・<b>50万円</b> だけ。</p>
       <ol><li>まずはキャンプ場の目の前の <b>川で釣り</b>（水の近くで「釣りをする」）。</li><li>釣った魚は <b>魚市場</b> や <b>釣具店</b> で売れます。</li><li>おなかがすいたら <b>コンビニ</b> でごはん。眠くなったら <b>テントで寝る</b>。</li><li>お金がたまったら <b>カーディーラー</b> で車（中古車なら38万円〜、自転車は1万9800円）。</li><li>いろいろなお店で <b>バイト</b> したり、<b>家</b> を買って <b>家具（全部無料）</b> を置いたり。</li></ol>
       <p>画面下の <b>スマートウォッチ</b> から、マップ・ナビ・ショップ・家電の遠隔操作などができます。</p>`,
-    ctrl: `<h3>${icon('gamepad', 20)} 操作方法</h3><div class="kv"><span>移動・ハンドル</span><b>左のスティック / WASD / 矢印キー / コントローラーの左スティック</b><span>視点</span><b>画面をドラッグ / 右スティック / 2本指でズーム</b><span>アクセル・ブレーキ</span><b>右のペダル / W・S / ZR・ZL</b><span>バック</span><b>止まってブレーキを押し続ける、または D/R ボタン（R キー）</b><span>サイドブレーキ（ドリフト）</span><b>サイド / スペース / R</b><span>調べる・入る・話す</span><b>白いボタン / E キー / A ボタン</b><span>乗る・降りる</span><b>オレンジのボタン / F キー / X ボタン</b><span>ライト・ホーン・カメラ切替</span><b>小さいボタン / L・H・C キー</b><span>マップ</span><b>M キー</b><span>スマートウォッチ</span><b>画面下の時計 / Q・Tab キー / − ボタン</b><span>ポーズ</span><b>P・Esc キー / ＋ ボタン</b></div>`,
+    ctrl: `<h3>${icon('gamepad', 20)} 操作方法</h3><div class="kv"><span>移動・ハンドル</span><b>左のスティック / WASD / 矢印キー / コントローラーの左スティック</b><span>視点</span><b>画面をドラッグ / 右スティック / 2本指でズーム</b><span>アクセル・ブレーキ</span><b>右のペダル / W・S / ZR・ZL</b><span>ギア（シフトレバー）</span><b>右下のレバーで P・R・D・S・L・B・M（くわしくは「車の運転」）。R キーで D ⇔ R、T キーで順番に</b><span>バック</span><b>R に入れてアクセル。D のまま止まってブレーキを押し続けてもバックできます</b><span>サイドブレーキ（ドリフト）</span><b>サイド / スペース / R</b><span>調べる・入る・話す</span><b>白いボタン / E キー / A ボタン</b><span>乗る・降りる</span><b>オレンジのボタン / F キー / X ボタン</b><span>ライト・ホーン・カメラ切替</span><b>小さいボタン / L・H・C キー</b><span>マップ</span><b>M キー</b><span>スマートウォッチ</span><b>画面下の時計 / Q・Tab キー / − ボタン</b><span>ポーズ</span><b>P・Esc キー / ＋ ボタン</b></div>`,
     life: `<h3>${icon('wallet', 20)} お金とくらし</h3><ul><li>お金は日本円。バイト・釣り・虫取り・潮干狩り・畑で稼げます。</li><li><b>おなか</b>：食べ物で回復。0に近いと走れません。</li><li><b>眠気</b>：寝ると回復（家のベッド、テントの寝袋、ホテル）。</li><li><b>清潔</b>：お風呂（家・銭湯）と洗濯で回復。</li><li><b>気分</b>：ほうっておくと少しずつ下がります。1日に1回楽しいこと（テレビ・おふろ・ドライブなど）をすればOK。NPCにも気分があります。</li><li>毎月1日に <b>電気・水道・ガス代、税金、家賃</b> の請求書が家のポストにとどきます（とても安め）。10日以内にポストで払ってね。ポストからフレンドに手紙やプレゼントも送れます。</li><li>ゲーム内の時間は、最初は <b>現実の1秒 = ゲームの1分</b>。設定で変えられます。</li></ul>`,
     outdoor: `<h3>${icon('fish', 20)} 釣り・虫取り・潮干狩り・畑</h3><ul><li><b>釣り</b>：川・海・池の近くで水の方を向いて「釣りをする」。ウキが沈んだら「引く」、緑のゾーンでタイミングよくタップ。季節と時間で釣れる魚が変わります（全${FISH.filter(f => !f.junk).length}種）。エサ・ルアー・クーラーボックスがあると有利。</li><li><b>虫取り</b>：森・公園・田んぼ・川の近くで、キラキラ光る虫に近づいて「捕まえる」（虫取り網が必要。かんたんに捕まえられます）。夜はカブトムシやクワガタ（全${BUGS.length}種）。</li><li><b>潮干狩り</b>：海辺の砂浜の波打ちぎわで、熊手（またはスコップ）を持って「潮干狩りをする」。</li><li><b>森の幸</b>：森・公園・野原の地面に、いちご・くり・キノコ・タケノコなどがキラキラ光って生えています。近づいて「ひろう」。いちご類はそのまま、キノコなどは焼くと食べられます（毒キノコに注意）。直売所・スーパーで売れます。</li><li><b>畑</b>：直売所で畑を借りる（月1,000円）か古民家を買う。クワ → 種 → 毎日水やり → 収穫。</li><li>売り先：魚・貝は魚市場（高い）や釣具店、虫は昆虫ショップ、作物は直売所やスーパー。</li></ul>`,
     house: `<h3>${icon('house', 20)} 家と家具</h3><ul><li>不動産屋で家を買う・借りる。買った家の玄関で「家に入る」。</li><li>家の中で「家具をおく・動かす」→ カタログから選んで「置く」。家具は <b>${FURNITURE.length}種類以上、全部無料</b>。</li><li>電気・ベッド・エアコン・洗濯機・テレビ・冷蔵庫・コンロ・お風呂・ピアノ・水槽など、ほとんどの家具が実際に使えます。</li><li>スマートウォッチの <b>ホーム</b> アプリで、外からエアコンや電気を操作できます。</li><li>家電をつけっぱなしにすると電気代が少し上がります。</li></ul>`,
@@ -616,10 +657,12 @@ export function openHelp(tab) {
     acc: `<h3>${icon('user', 20)} たいアカウントとセーブ</h3><ul><li>タイトル画面の「たいアカウント」からログイン（たいアカウントセンターと同じアカウント）。</li><li>お金・持ち物・家・家具の配置・車・設定・メモなど、全部がクラウドに保存されます。</li><li>自動保存：端末内は30秒ごと。クラウドは使用量を抑えるため、変更があるときだけ3分に1回まで（ポーズ画面の「セーブする」ですぐ保存）。</li><li>写真（アルバム）は容量を使わないよう、この端末の中に保存されます。</li><li>フレンドアプリでフレンドコードを交換すると、おたがいの様子が見られます。</li></ul>`,
     ipad: `<h3>${icon('phone', 20)} ホーム画面に追加</h3><p>Safari の共有ボタン → 「ホーム画面に追加」で、アプリのように遊べます（アイコンつき）。</p><p>ステージマネージャで上の方が見にくいときは、設定 → 画面 → <b>上の余白</b> で調整できます。</p>`,
   };
-  openPanel({ title: 'ヘルプ', icon: 'help', color: '#6a7a8a', tab: tab || 'start', tabs: [['start', 'はじめに', 'sparkle'], ['ctrl', '操作', 'gamepad'], ['life', 'くらし', 'wallet'], ['outdoor', '釣り・虫・畑', 'fish'], ['house', '家と家具', 'house'], ['job', 'バイト', 'briefcase'], ['acc', 'アカウント', 'user'], ['ipad', 'iPad', 'phone'], ['find', 'さがす', 'search']], render(b, t) {
+  const NAMES = { start: 'はじめに', ctrl: '操作', life: 'くらし', outdoor: '釣り・虫・畑', house: '家と家具', job: 'バイト', acc: 'アカウント', ipad: 'iPad' };
+  for (const [id, n, , fn] of HELP_TABS) { T[id] = fn(); NAMES[id] = n; }
+  openPanel({ title: 'ヘルプ', icon: 'help', color: '#6a7a8a', tab: tab || 'start', tabs: [['start', 'はじめに', 'sparkle'], ['ctrl', '操作', 'gamepad'], ...HELP_TABS.slice(0, 2).map(([id, n, ic]) => [id, n, ic]), ['life', 'くらし', 'wallet'], ...HELP_TABS.slice(2).map(([id, n, ic]) => [id, n, ic]), ['outdoor', '釣り・虫・畑', 'fish'], ['house', '家と家具', 'house'], ['job', 'バイト', 'briefcase'], ['acc', 'アカウント', 'user'], ['ipad', 'iPad', 'phone'], ['find', 'さがす', 'search']], render(b, t) {
     if (t === 'find') {
       b.innerHTML = `<input id="hq" placeholder="さがしたいことば（例：釣り、高速、ナビ、セーブ）" style="width:100%;margin-bottom:10px"><div id="hres"></div>`;
-      const box = document.createElement('div'), run = () => { const q = $('hq').value.trim(); if (!q) { $('hres').innerHTML = ''; return; } const out = []; for (const [k, html] of Object.entries(T)) { box.innerHTML = html; box.querySelectorAll('li, p, .kv > *').forEach(el => { const tx = el.textContent; if (tx.includes(q)) out.push(`<div class="li"><div class="grow"><small>${esc(({ start: 'はじめに', ctrl: '操作', life: 'くらし', outdoor: '釣り・虫・畑', house: '家と家具', job: 'バイト', acc: 'アカウント', ipad: 'iPad' })[k] || k)}</small><div>${esc(tx).replaceAll(esc(q), `<mark>${esc(q)}</mark>`)}</div></div></div>`); }); } $('hres').innerHTML = out.length ? out.slice(0, 40).join('') : `<div class="empty">${icon('search', 30)}見つかりませんでした</div>`; };
+      const box = document.createElement('div'), run = () => { const q = $('hq').value.trim(); if (!q) { $('hres').innerHTML = ''; return; } const out = []; for (const [k, html] of Object.entries(T)) { box.innerHTML = html; box.querySelectorAll('li, p, .kv > *').forEach(el => { const tx = el.textContent; if (tx.includes(q)) out.push(`<div class="li"><div class="grow"><small>${esc(NAMES[k] || k)}</small><div>${esc(tx).replaceAll(esc(q), `<mark>${esc(q)}</mark>`)}</div></div></div>`); }); } $('hres').innerHTML = out.length ? out.slice(0, 40).join('') : `<div class="empty">${icon('search', 30)}見つかりませんでした</div>`; };
       $('hq').oninput = run; setTimeout(() => $('hq')?.focus(), 50); return;
     }
     b.innerHTML = `<div class="note" style="font-size:14.5px;line-height:1.85">${T[t]}</div>`; } });

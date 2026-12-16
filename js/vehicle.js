@@ -4,11 +4,13 @@ import * as G from './worldgen.js';
 import { collidersNear } from './worldrender.js';
 
 export class Vehicle {
+  static GEARS = [0, 0.18, 0.32, 0.5, 0.68, 0.85, 1.05];
   constructor(def, model) {
     this.def = def; this.model = model;
     this.x = 0; this.z = 0; this.h = 0;          // 位置と向き（+Z が 0）
     this.vx = 0; this.vz = 0; this.vf = 0;
-    this.steer = 0; this.rpm = 800; this.gear = 1; this.dir = 1; // dir: 1=D, -1=R
+    this.steer = 0; this.rpm = 800; this.gear = 1; this.dir = 1; // dir: 1=前, -1=うしろ
+    this.shift = 'D'; this.mgear = 1;               // シフトレバー P R D S L B M と、M のときのギア
     this.vmax = def.spd / 3.6;
     this.a0 = def.type === 'bicycle' ? 1.8 : 27.8 / def.acc * 1.9;
     this.wb = model.userData.dims.wb || 2.5;
@@ -30,14 +32,32 @@ export class Vehicle {
     let vf = this.vx * f[0] + this.vz * f[1], vr = this.vx * r[0] + this.vz * r[1];
     const noFuel = d.fuel > 0 && state.fuel <= 0;
     let throttle = noFuel ? 0 : inp.gas, brake = inp.brake;
-    // 止まっているときにブレーキを押し続けるとバック
-    if (Math.abs(vf) < 0.4 && brake > 0.5 && throttle < 0.1) { this.brakeT += dt; if (this.brakeT > 0.35) this.dir = -1; }
+    const bike = d.type === 'bicycle', sh = bike ? 'D' : this.shift;
+    const GR = Vehicle.GEARS;
+    if (sh === 'R') this.dir = -1;
+    else if (sh !== 'D') this.dir = 1;
+    // D のときだけ：止まってブレーキを押し続けるとバック（むかしからの操作）
+    else if (Math.abs(vf) < 0.4 && brake > 0.5 && throttle < 0.1) { this.brakeT += dt; if (this.brakeT > 0.35) this.dir = -1; }
     else if (throttle > 0.1 && Math.abs(vf) < 0.6 && this.dir === -1 && !inp.forceR) { this.dir = 1; }
+    this.revOnly = 0;
+    if (sh === 'P') { this.revOnly = throttle; throttle = 0; }
     if (brake < 0.1) this.brakeT = 0;
     let acc = 0;
     this.onRoad = (this.y || 0) > 0.2 || G.roadAt(this.x, this.z) ? 1 : 0;
     const surf = this.onRoad ? 1 : (G.zoneAtPos(this.x, this.z) === G.Z.BEACH ? 0.45 : 0.62);
-    const a0 = this.a0Now, vmax = this.vmaxNow * (this.onRoad ? 1 : (d.type === 'suv' ? 0.75 : 0.45));
+    let a0 = this.a0Now, vmax = this.vmaxNow * (this.onRoad ? 1 : (d.type === 'suv' ? 0.75 : 0.45));
+    // ギアごとのちがい
+    let eb = 0;   // エンジンブレーキ（アクセルをはなしたときの減速）
+    if (sh === 'S') { a0 *= 1.22; eb = 0.6; }
+    else if (sh === 'L') { vmax = Math.min(vmax, 45 / 3.6); a0 *= 1.15; eb = 2.4; }
+    else if (sh === 'B') { eb = 2.0; }
+    else if (sh === 'M') {
+      const g = this.mgear, top = this.vmaxNow * GR[g];
+      vmax = Math.min(vmax, top * 1.03);
+      const fr = Math.max(0, vf) / this.vmaxNow;
+      a0 *= [0, 1.55, 1.35, 1.15, 1.0, 0.9, 0.8][g] * (fr < GR[g - 1] * 0.55 && g > 2 ? 0.45 : 1);   // 速度にくらべてギアが高すぎると加速しない
+      eb = 0.35 + (6 - g) * 0.45;
+    }
     // クルーズコントロール：抵抗の分をちょうど打ち消すアクセルを計算して速度をキープ
     if (inp.cruise > 0 && this.dir === 1 && !noFuel) {
       const err = inp.cruise - vf, need = this.dragOf(vf, surf) + err * 1.2;
@@ -45,7 +65,16 @@ export class Vehicle {
       throttle = Math.max(0, Math.min(1, need / k));
       if (need < 0) brake = Math.min(0.4, -need / (9.5 * surf));
     }
-    if (this.dir === 1) {
+    if (sh === 'R') {
+      // R：アクセルでうしろへ、ブレーキで止まる
+      const rmax = 6;
+      if (throttle > 0) acc -= 3.8 * throttle * Math.max(0, 1 - Math.max(0, -vf) / rmax) * (0.6 + 0.4 * surf);
+      if (brake > 0 && Math.abs(vf) > 0.05) acc -= Math.sign(vf) * 9.5 * brake * surf;
+      if (brake > 0 && Math.abs(vf) <= 0.05) vf *= Math.max(0, 1 - dt * 8);
+    } else if (sh === 'P') {
+      vf *= Math.exp(-dt * 6); if (Math.abs(vf) < 0.3) vf = 0;   // パーキング：うごかない
+    } else if (this.dir === 1) {
+      if (eb && throttle < 0.05 && vf > 1.5 && !(inp.cruise > 0)) acc -= eb * Math.min(1, vf / 8);
       if (throttle > 0) acc += a0 * throttle * Math.max(0, 1 - Math.pow(Math.max(0, vf) / vmax, 2)) * (0.6 + 0.4 * surf);
       if (brake > 0 && vf > 0.05) acc -= 9.5 * brake * surf;
       if (brake > 0 && vf <= 0.05 && this.brakeT <= 0.35) vf *= Math.max(0, 1 - dt * 8);
@@ -62,6 +91,7 @@ export class Vehicle {
     const prev = vf;
     vf += acc * dt;
     if (this.onHw) vf = Math.min(vf, Math.max(300 / 3.6, this.vmax));
+    if (sh === 'M' && vf > this.vmaxNow * GR[this.mgear] * 1.03) vf = Math.max(prev - 1.5 * dt, this.vmaxNow * GR[this.mgear] * 1.03);   // レブリミット
     if (Math.sign(prev) !== Math.sign(vf) && throttle === 0 && Math.abs(vf) < 0.3) vf = 0;
     if (Math.abs(vf) < 0.05 && throttle === 0 && brake === 0) vf = 0;
     // ハンドル
@@ -116,17 +146,35 @@ export class Vehicle {
     if (u.tail) u.tail.emissiveIntensity = (brake > 0.1 || this.dir === -1) ? 2.2 : (this.lightsOn ? 0.9 : 0.15);
     if (u.head) u.head.emissiveIntensity = this.lightsOn ? 2.5 : 0.2;
     // 回転数とギア（表示と音）
-    if (d.type === 'bicycle' || d.ev) { this.gear = this.dir === -1 ? 'R' : 1; this.rpm = 1000 + spd * 120; }
+    if (bike) { this.gear = this.dir === -1 ? 'R' : 1; this.rpm = 1000 + spd * 120; }
+    else if (sh === 'P') { this.gear = 'P'; this.rpm = 800 + this.revOnly * 5200; }
+    else if (sh === 'M') {
+      const g = this.mgear, fr = spd / this.vmaxNow; this.gear = g;
+      this.rpm = Math.min(7400, 850 + (fr / GR[g]) * 6400 * (0.5 + 0.5 * Math.max(throttle, 0.35)));
+      if (spd < 0.5) this.rpm = 800 + throttle * 2500;
+    } else if (d.ev) { this.gear = this.dir === -1 ? 'R' : 1; this.rpm = 1000 + spd * 120; }
     else {
-      const gears = [0, 0.18, 0.32, 0.5, 0.68, 0.85, 1.05];
+      const gears = GR, lim = sh === 'L' ? 2 : 6, late = sh === 'S' ? 0.78 : 1;
       let g = 1; const fr = spd / this.vmaxNow;
-      while (g < 6 && fr > gears[g]) g++;
+      while (g < lim && fr > gears[g] * late) g++;
       this.gear = this.dir === -1 ? 'R' : g;
-      const lo = gears[g - 1], hi = gears[g];
+      const lo = gears[g - 1] * late, hi = gears[g] * late;
       this.rpm = this.dir === -1 ? 1500 + spd * 300 : 850 + ((fr - lo) / (hi - lo)) * 5200 * (0.4 + 0.6 * Math.max(throttle, 0.3));
       if (spd < 0.5) this.rpm = 800 + throttle * 2500;
     }
     return { acc, yaw };
+  }
+  // 自動駐車など：物理を使わずに、決めた位置へ動かす（見た目も更新）
+  scripted(x, z, h, vf, dt) {
+    const dh = Math.atan2(Math.sin(h - this.h), Math.cos(h - this.h));
+    this.steer += ((Math.abs(vf) > 0.05 ? THREE.MathUtils.clamp(dh / Math.max(0.02, Math.abs(vf) * dt) * this.wb * Math.sign(vf), -0.6, 0.6) : this.steer) - this.steer) * Math.min(1, dt * 6);
+    this.x = x; this.z = z; this.h = h; this.vf = vf; this.vx = Math.sin(h) * vf; this.vz = Math.cos(h) * vf;
+    const m = this.model; m.position.set(x, this.y || 0, z); m.rotation.set(0, h, 0);
+    const u = m.userData; this.wheelRot += vf / (u.dims.wr || 0.3) * dt; for (const w of u.wheels) w.rotation.x = this.wheelRot; for (const p of u.steer) p.rotation.y = this.steer;
+    if (u.tail) u.tail.emissiveIntensity = vf < 0 ? 2.2 : (this.lightsOn ? 0.9 : 0.15);
+    this.blinkOn = !!this.blinker && (performance.now() % 760) < 380;
+    if (u.ind && u.ind.L) { const b = this.blinker, on = this.blinkOn; u.ind.L.emissiveIntensity = on && (b === 'L' || b === 'H') ? 3 : 0.15; u.ind.R.emissiveIntensity = on && (b === 'R' || b === 'H') ? 3 : 0.15; }
+    this.gear = vf < 0 ? 'R' : 1; this.rpm = 900 + Math.abs(vf) * 200; this.fuelUse = 0; this.impact = 0;
   }
   place(x, z, h) { this.x = x; this.z = z; this.h = h; this.vx = this.vz = this.vf = 0; this.model.position.set(x, 0, z); this.model.rotation.set(0, h, 0); }
 }
