@@ -245,8 +245,9 @@ export function updateNature(dt, cam, px, pz, weather, facs, indoor, onTour) {
   aurora.visible = showAur;
   if (showAur) { aurora.position.set(cam.position.x, 0, cam.position.z); aurora.userData.mat.uniforms.t.value += dt; const key = 'aur' + d.day; if (!N().seen[key]) { N().seen[key] = 1; S().stats.mood = Math.min(100, S().stats.mood + 10); notify('オーロラが見える！', 'gold', 'sparkle'); GM.emit('aurora'); } }
   // 花火（夏祭りの夜）
-  if (feat('decor') && d.mo === 8 && d.d <= 20 && d.h >= 19 && d.h < 22 && !indoor && clear) {
-    fwT -= dt; if (fwT <= 0) { fwT = 0.8 + rnd() * 1.6; const fwd = new THREE.Vector3(); cam.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); const c = cam.position.clone().addScaledVector(fwd, 500 + rnd() * 300); fireworkBurst(c.x + (rnd() - 0.5) * 300, cam.position.y + 70 + rnd() * 70, c.z + (rnd() - 0.5) * 300); }
+  const taikai = d.mo === 8 && d.d === 15, nenmatsu = d.mo === 1 && d.d === 1 && d.h === 0;
+  if (feat('decor') && ((d.mo === 8 && d.d <= 20 && d.h >= 19 && d.h < 22) || nenmatsu) && !indoor && (clear || taikai)) {
+    fwT -= dt; if (fwT <= 0) { fwT = taikai || nenmatsu ? 0.12 + rnd() * 0.3 : 0.8 + rnd() * 1.6; /* 花火大会・年越しはたくさん */ const fwd = new THREE.Vector3(); cam.getWorldDirection(fwd); fwd.y = 0; fwd.normalize(); const c = cam.position.clone().addScaledVector(fwd, 500 + rnd() * 300); fireworkBurst(c.x + (rnd() - 0.5) * 300, cam.position.y + 70 + rnd() * 70, c.z + (rnd() - 0.5) * 300); }
     const key = 'fw' + d.day; if (!N().seen[key]) { N().seen[key] = 1; S().stats.mood = Math.min(100, S().stats.mood + 8); notify('花火が上がっている！', 'gold', 'sparkle'); }
   }
   for (let i = fwPts.length - 1; i >= 0; i--) {

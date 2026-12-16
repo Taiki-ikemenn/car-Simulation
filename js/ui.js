@@ -23,7 +23,7 @@ import * as CV from './conv.js';
 import * as CI from './civic.js';
 import { registerPrint } from './furniture.js';
 
-export const APP_VERSION = '3.21.0';   // バージョン（ここだけ変えればOK）
+export const APP_VERSION = '3.22.0';   // バージョン（ここだけ変えればOK）
 let api;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -300,7 +300,7 @@ export function openShop(f, startTab) {
   if (c.kind === 'realty') tabs.unshift(['houses', '家を買う・借りる', 'house']);
   if (c.kind === 'cityhall') { tabs.unshift(['tax', '税金と料金', 'receipt']); tabs.unshift(['build', 'まちづくり', 'house']); tabs.unshift(['city', '手続き・サービス', 'receipt2']); }
   if (c.kind === 'sento') tabs.unshift(['sento', 'お風呂', 'bath']);
-  const PT = { hospital: ['clinic', '診察', 'pill'], post: ['postoffice', '窓口', 'mail'], bank: ['bankdesk', '窓口', 'bank'], library: ['library', '本を読む', 'book'], salon: ['salon', 'カット', 'sparkle'], koban: ['koban', '交番', 'user'], cinema: ['cinema', '映画を見る', 'eye'], arcade: ['crane', 'クレーンゲーム', 'gamepad'], karaoke: ['karaoke', 'うたう', 'music'], bowling: ['bowling', 'ボウリング', 'target'], aquarium: ['aquarium', '水族館', 'fish'], zoo: ['zoo', '動物園', 'paw'], amusement: ['amuse', 'のりもの', 'star'], pool: ['sports', 'プール・ジム', 'drop'], petshop: ['petadopt', 'ペットをむかえる', 'paw'], airport: ['flight', '飛行機', 'wind'], ferry: ['ferry', 'フェリー', 'boat'], school: ['school', '教習', 'car'], coinpark: ['coinpark', 'パーキング', 'parking'], evcharge: ['evc', '急速充電', 'bolt'], laundry: ['laundry', '洗濯', 'washer'], hellowork: ['hellowork', 'お仕事', 'briefcase'], moving: ['moving', '引っ越し', 'truck'], cleancenter: ['clean', 'ゴミを出す', 'trash'], mobile: ['mobile', 'アップグレード', 'phone'], photostudio: ['photo', 'プリント', 'camera'], firestation: ['fire', '消防署', 'flame'], kishodai: ['forecast', '予報', 'cloud'] }[c.kind];
+  const PT = { hospital: ['clinic', '診察', 'pill'], post: ['postoffice', '窓口', 'mail'], bank: ['bankdesk', '窓口', 'bank'], library: ['library', '本を読む', 'book'], salon: ['salon', 'カット', 'sparkle'], koban: ['koban', '交番', 'user'], cinema: ['cinema', '映画を見る', 'eye'], arcade: ['crane', 'クレーンゲーム', 'gamepad'], karaoke: ['karaoke', 'うたう', 'music'], bowling: ['bowling', 'ボウリング', 'target'], aquarium: ['aquarium', '水族館', 'fish'], zoo: ['zoo', '動物園', 'paw'], amusement: ['amuse', 'のりもの', 'star'], pool: ['sports', 'プール・ジム', 'drop'], petshop: ['petadopt', 'ペットをむかえる', 'paw'], airport: ['flight', '飛行機', 'wind'], ferry: ['ferry', 'フェリー', 'boat'], school: ['school', '教習', 'car'], coinpark: ['coinpark', 'パーキング', 'parking'], evcharge: ['evc', '急速充電', 'bolt'], laundry: ['laundry', '洗濯', 'washer'], hellowork: ['hellowork', 'お仕事', 'briefcase'], moving: ['moving', '引っ越し', 'truck'], cleancenter: ['clean', 'ゴミを出す', 'trash'], mobile: ['mobile', 'アップグレード', 'phone'], photostudio: ['photo', 'プリント', 'camera'], firestation: ['fire', '消防署', 'flame'], kishodai: ['forecast', '予報', 'cloud'], jinja: ['jinja', 'お参り', 'gift'], rentacar: ['rentacar', 'レンタカー', 'car'], onsen: ['onsen', '温泉', 'bath'], takarakuji: ['lotto', '宝くじ', 'ticket'], observ: ['observ', '展望台', 'eye'], stadium: ['stadium', '観戦', 'trophy'], golf: ['golf', '打ちっぱなし', 'flag'], ski: ['ski', 'スキー', 'snow'], batting: ['batting', 'バッティング', 'target'] }[c.kind];
   if (PT) tabs.unshift(PT);
   if (c.kind === 'hotel') tabs.unshift(['hotel', '泊まる', 'bed']);
   if (c.kind === 'farmstand') tabs.push(['field', '畑を借りる', 'sprout']);
@@ -501,7 +501,7 @@ export function openMap(pick) {
       <div class="map-legend">${[[3, '都心'], [4, '商業地'], [5, '住宅街'], [7, '農地'], [8, '森'], [9, '公園'], [2, '砂浜'], [10, '港']].map(([z, n]) => `<span><i style="background:${G.ZONE_COLORS[z]}"></i>${n}</span>`).join('')}</div>
       <div class="map-info hidden" id="mapInfo" style="top:auto;bottom:44px"></div></div>`;
     const wrap = $('mapWrap'), cv = $('mapC'), ctx = cv.getContext('2d');
-    const kinds = ['station', 'conv', 'super', 'home', 'gas', 'dealer', 'realty', 'fishmarket', 'tackle', 'farmstand', 'bugshop', 'delivery', 'sento', 'hotel', 'cloth', 'diner', 'hospital', 'post', 'bank', 'library', 'salon', 'koban', 'cinema', 'arcade', 'karaoke', 'bowling', 'aquarium', 'zoo', 'amusement', 'pool', 'petshop', 'florist', 'airport', 'ferry', 'cityhall', 'school', 'coinpark', 'evcharge', 'laundry', 'hellowork', 'moving', 'cleancenter', 'mobile', 'photostudio', 'firestation', 'kishodai'];
+    const kinds = ['station', 'conv', 'super', 'home', 'gas', 'dealer', 'realty', 'fishmarket', 'tackle', 'farmstand', 'bugshop', 'delivery', 'sento', 'hotel', 'cloth', 'diner', 'hospital', 'post', 'bank', 'library', 'salon', 'koban', 'cinema', 'arcade', 'karaoke', 'bowling', 'aquarium', 'zoo', 'amusement', 'pool', 'petshop', 'florist', 'airport', 'ferry', 'cityhall', 'school', 'coinpark', 'evcharge', 'laundry', 'hellowork', 'moving', 'cleancenter', 'mobile', 'photostudio', 'firestation', 'kishodai', 'jinja', 'rentacar', 'onsen', 'takarakuji', 'observ', 'stadium', 'golf', 'ski', 'batting'];
     const fb = $('mapF');
     fb.innerHTML = `<button data-k="" class="on">すべて</button>` + kinds.map(k => `<button data-k="${k}"><i style="width:8px;height:8px;border-radius:50%;background:${KIND_COLOR[k]};display:inline-block"></i>${KIND_NAMES[k]}</button>`).join('');
     bind(fb, '[data-k]', (el) => { st.filter = el.dataset.k || null; fb.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === el)); draw(); });
@@ -1760,6 +1760,7 @@ Object.assign(SHOP_TABS, {
     $('clGo').onclick = () => { if (S.money < 3000) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-3000, '診察'); api.fastForward(30); statUp({ mood: 30, sleep: -30, hyg: 10 }); AU.sfx('bell'); GM.emit('clinic'); toast('診察が終わりました。すっきり！', 'good', 'pill'); re(); };
   },
   postoffice(b, f, c, re) {
+    if (GM.dateOf().mo === 12) setTimeout(() => { if (b.querySelector('#ngBtn')) return; const d = document.createElement('div'); d.className = 'li'; d.style.border = '2px solid #e8402a'; d.innerHTML = `${icon('mail', 26)}<div class="grow"><b>年賀状を出す（1まい ${yen(85)}）</b><small>仲よしの人に出すと、1月1日にお返事の年賀状がとどきます（お年玉くじつき）</small></div><button class="btn primary" id="ngBtn">書く</button>`; b.prepend(d); $('ngBtn').onclick = () => openNenga(); }, 0);
     const got = ['kitte_1', 'kitte_2', 'kitte_3', 'kitte_4', 'kitte_5'].filter(id => S.inv[id] || (S.kitteSeen || {})[id]);
     b.innerHTML = `<div class="li">${icon('mail', 26)}<div class="grow"><b>手紙・プレゼントを送る</b><small>フレンドに手紙やアイテムを送れます（たいアカウント）</small></div><button class="btn primary" id="poSend">送る</button></div>
       <div class="li">${icon('mail', 26)}<div class="grow"><b>切手コレクション ${got.length} / 5</b><small>「買う」タブで切手が買えます。ぜんぶ集めると記念品</small></div></div>
@@ -2473,4 +2474,231 @@ function drawMemo() {
   memoEl.querySelector('#mfBody').innerHTML = lines.map((l, i) => /^[□☑]/.test(l) ? `<button class="mfLine ${l[0] === '☑' ? 'done' : ''}" data-ml="${i}">${l[0] === '☑' ? '☑' : '□'} <span>${esc(l.slice(1).trim())}</span></button>` : `<div class="mfText">${esc(l) || '&nbsp;'}</div>`).join('') + `<button class="mfEdit" id="mfEdit">${icon('pencil', 14)} 書きなおす</button>`;
   memoEl.querySelectorAll('[data-ml]').forEach(e => e.onclick = () => { const i = +e.dataset.ml, l = lines[i]; lines[i] = (l[0] === '☑' ? '□' : '☑') + l.slice(1); n.text = lines.join('\n'); n.t = Date.now(); AU.sfx('click'); drawMemo(); });
   memoEl.querySelector('#mfEdit').onclick = () => { const body = memoEl.querySelector('#mfBody'); body.innerHTML = `<textarea id="mfTx" style="width:100%;height:180px;resize:vertical">${esc(n.text)}</textarea><button class="mfEdit" id="mfDone">${icon('check', 14)} できた</button>`; body.querySelector('#mfTx').oninput = (e) => { n.text = e.target.value; n.t = Date.now(); }; body.querySelector('#mfDone').onclick = () => drawMemo(); };
+}
+
+// =====================================================================
+// 現実にあるもの（v3.22.0）：神社・レンタカー・温泉・宝くじ・展望台・スタジアム・ゴルフ・スキー・バッティング
+// =====================================================================
+function openNenga() {
+  const names = Object.entries(S.npc || {}).filter(([, r]) => r.f >= 1).map(([k]) => k.split('_')[0]);
+  const y = GM.dateOf().y; S.nengaSent ||= [];
+  openPanel({ title: '年賀状を出す', icon: 'mail', color: '#e8402a', render(b, t, re) {
+    const sent = new Set(S.nengaSent.map(x => x.to));
+    b.innerHTML = names.length ? `<div class="note">${icon('info', 16)} 出した人からは、1月1日にお返事がとどきます。1まい ${yen(85)}</div>` + names.map(n => `<div class="li">${icon('user', 24)}<div class="grow"><b>${esc(n)}さん</b></div>${sent.has(n) ? '<span class="chip acc">出した</span>' : `<button class="btn primary" data-ng="${esc(n)}">出す</button>`}</div>`).join('') : `<div class="empty">${icon('users', 44)}まだ仲よしの人がいません<div class="note">まちの人とおしゃべりして、仲よくなってね</div></div>`;
+    bind(b, '[data-ng]', (el) => { if (S.money < 85) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-85, '年賀はがき'); S.nengaSent.push({ to: el.dataset.ng, y }); const r = S.npc && Object.entries(S.npc).find(([k]) => k.startsWith(el.dataset.ng)); if (r) r[1].f = Math.min(20, (r[1].f || 0) + 1); AU.sfx('coin'); toast(`${el.dataset.ng}さんに年賀状を出しました`, 'good', 'mail'); re(); });
+  } });
+}
+Object.assign(SHOP_TABS, {
+  // ---- 神社 ----
+  jinja(b, f, c, re) {
+    const d = GM.dateOf(), hatsu = d.mo === 1 && d.d <= 7, prayed = CI.cityDone('pray'), hd = S.hatsumode === d.y;
+    b.innerHTML = `${hatsu ? `<div class="bankCard" style="background:linear-gradient(135deg,#c8302a,#e8a040)"><small>初詣</small><b>あけましておめでとう</b><small>${hd ? '今年の初詣はすみました' : 'お参りすると気分 +25・甘酒がもらえます'}</small></div>` : ''}
+      <div class="item"><div class="row"><div class="ic">${icon('gift', 24)}</div><div><div class="nm">お参りする（おさいせん ${yen(100)}・1日1回）</div><div class="pr">気分 +${hatsu && !hd ? 25 : 8}</div></div></div><div class="acts"><button class="btn primary big" id="jjPray" ${prayed ? 'disabled' : ''}>${prayed ? '今日はお参りしました' : 'お参りする'}</button></div></div>
+      <div class="item"><div class="row"><div class="ic">${icon('note', 24)}</div><div><div class="nm">おみくじ ${yen(100)}</div><div class="pr">今日の運だめし</div></div></div><div class="acts"><button class="btn primary" id="jjKuji">ひく</button></div></div>`;
+    $('jjPray').onclick = () => { if (S.money < 100) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-100, 'おさいせん'); CI.markCity('pray'); AU.sfx('bell'); if (hatsu && !hd) { S.hatsumode = d.y; statUp({ mood: 25 }); GM.give('amazake', 1); dialog('初詣', 'パンパン！今年もいい年になりますように。\n甘酒をいただきました', [['ありがとう', null]]); } else { statUp({ mood: 8 }); toast('パンパン。いいことがありますように', 'good', 'gift'); } re(); };
+    $('jjKuji').onclick = () => { if (S.money < 100) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-100, 'おみくじ'); const K = [['大吉', 'さいこうの一日になりそう！', 10], ['中吉', 'いいことがありそう', 6], ['小吉', 'ちいさな幸せが見つかるかも', 4], ['吉', 'おだやかな一日', 3], ['末吉', 'あとからいいことがあるよ', 2], ['凶', 'きをつけて。でも笑顔でいれば大丈夫', 0]]; const k = K[Math.floor(Math.random() * K.length)]; statUp({ mood: k[2] }); AU.sfx(k[2] >= 6 ? 'fanfare' : 'click'); dialog('おみくじ', `${k[0]}\n${k[1]}`, [['ありがとう', null]]); };
+  },
+  // ---- レンタカー ----
+  rentacar(b, f, c, re) {
+    const mine = S.cars.filter(x => x.rental), day = GM.dateOf().day;
+    const list = CARS.filter(d => d.type !== 'bicycle' && d.p > 0).sort((a, b2) => a.p - b2.p);
+    b.innerHTML = `${mine.length ? `<div class="sec">${icon('car', 16)} 借りている車</div>` + mine.map(x => `<div class="li">${icon('car', 24)}<div class="grow"><b>${esc(GM.carDef(x).n)}</b><small>返す日：あと${Math.max(0, x.rental.until - day)}日</small></div><button class="btn" data-rr="${x.uid}">返す</button></div>`).join('') : ''}
+      <div class="note">${icon('info', 16)} 1日いくらで車を借りられます。借りた車はマイカーと同じように使えて、期限になると自動でお店に返ります（どのレンタカー屋でも返せます）。ナンバーは「わ」</div>
+      <div class="grid">${list.map(d => itemCard({ name: d.n, ic: d.ev ? 'bolt' : 'car', price: `${yen(CI.rentPrice(d))} / 日`, desc: `${d.spd}km/h・${d.seats || 4}人乗り`, acts: `<button class="btn small primary" data-rt="${d.id}" data-days="1">1日</button><button class="btn small" data-rt="${d.id}" data-days="3">3日</button>` })).join('')}</div>`;
+    bind(b, '[data-rt]', (el) => {
+      const d = CARS.find(x => x.id === el.dataset.rt), days = +el.dataset.days, p = CI.rentPrice(d) * days;
+      if (S.money < p) return toast('お金が足りません', 'bad', 'warn');
+      GM.addMoney(-p, `レンタカー（${d.n}）`);
+      const uid = 'r' + Date.now().toString(36), car = { uid, id: d.id, color: '#f2f2f2', fuel: d.fuel || 0, cond: 100, plate: 'わ ' + (10 + Math.floor(Math.random() * 89)) + '-' + (10 + Math.floor(Math.random() * 89)), odo: 1200, rental: { until: day + days } };
+      const fx = f.doorX + Math.sin(f.rot) * 6, fz = f.doorZ + Math.cos(f.rot) * 6; car.pos = { x: fx, z: fz, h: f.rot };
+      S.cars.push(car); api.spawnOwnedCar(car); AU.sfx('fanfare'); closeAll(); toast(`${d.n} を${days}日借りました。お店の前にあります`, 'good', 'car');
+    });
+    bind(b, '[data-rr]', (el) => { const x = S.cars.find(y => y.uid === el.dataset.rr); if (!x) return; if (api.curVeh && api.curVeh.uid === x.uid) return toast('車からおりてから返してね', 'bad', 'warn'); S.cars = S.cars.filter(y => y !== x); api.removeCar(x.uid); AU.sfx('click'); toast('レンタカーを返しました。ありがとうございました', 'good', 'car'); re(); });
+  },
+  // ---- 温泉旅館 ----
+  onsen(b, f, c, re) {
+    b.innerHTML = `<div class="item"><div class="row"><div class="ic">${icon('bath', 24)}</div><div><div class="nm">日帰り温泉 ${yen(900)}</div><div class="pr">40分・清潔 +70・気分 +15・ねむけ −10</div></div></div><div class="ds">露天風呂につかって、のんびり</div><div class="acts"><button class="btn primary big" id="osDay">入る</button></div></div>
+      <div class="item"><div class="row"><div class="ic">${icon('bed', 24)}</div><div><div class="nm">1泊2食つき ${yen(6000)}</div><div class="pr">次の日の朝7時まで・ぜんぶのゲージがまんたん</div></div></div><div class="ds">夕ごはんは豪華な会席料理、朝ごはんつき。温泉にも何回でも入れます</div><div class="acts"><button class="btn primary big" id="osStay">泊まる</button></div></div>`;
+    $('osDay').onclick = () => { if (S.money < 900) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-900, '日帰り温泉'); closePanel(); api.fade(() => { api.fastForward(40); statUp({ hyg: 70, mood: 15, sleep: -10 }); toast('いいお湯だった〜', 'gold', 'bath'); AU.sfx('splash'); }); };
+    $('osStay').onclick = () => { if (S.money < 6000) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-6000, '温泉旅館'); closePanel(); api.fade(() => { const d = GM.dateOf(); let mins = ((24 - d.h) * 60 - d.mi) + 7 * 60; if (d.h < 4) mins -= 24 * 60; api.fastForward(Math.max(60, mins)); Object.assign(S.stats, { hunger: 95, sleep: 0, hyg: 100 }); statUp({ mood: 30 }); dialog('湯けむりの宿', 'おはようございます。よく眠れましたか？\nおなかも気分もまんたん！', [['また来ます', null]]); AU.sfx('bell'); }); };
+  },
+  // ---- 宝くじ ----
+  lotto(b, f, c, re) {
+    const mine = (S.lotto || []).filter(t => !t.done);
+    b.innerHTML = `<div class="item"><div class="row"><div class="ic">${icon('ticket', 24)}</div><div><div class="nm">ジャンボ宝くじ 1まい ${yen(CI.JUMBO)}</div><div class="pr">1等 1,000,000円！</div></div></div><div class="ds">毎月1日に、その前に買ったくじの抽選があります。結果はポストにとどきます（いま ${mine.length}まい持っています）</div>
+      <div class="acts"><button class="btn primary" data-jb="1">1まい</button><button class="btn" data-jb="10">10まい</button></div></div>
+      <div class="item"><div class="row"><div class="ic">${icon('star', 24)}</div><div><div class="nm">スクラッチ 1まい ${yen(CI.SCRATCH)}</div><div class="pr">その場でけずって当たりがわかる</div></div></div><div class="ds">★★★ 100,000円・７７７ 10,000円・￥￥￥ 1,000円・♣♣♣ 200円</div><div class="acts"><button class="btn primary big" id="scBuy">買ってけずる</button></div></div>`;
+    bind(b, '[data-jb]', (el) => { const n = +el.dataset.jb, p = CI.JUMBO * n; if (S.money < p) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-p, 'ジャンボ宝くじ'); const d = GM.dateOf(), draw = d.day - d.d + 1 + 30; for (let k = 0; k < n; k++) (S.lotto ||= []).push({ n: Math.floor(Math.random() * 1e9), no: `${String.fromCharCode(65 + Math.floor(Math.random() * 26))}組 ${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`, draw, done: false }); AU.sfx('coin'); toast(`ジャンボ宝くじを${n}まい買いました。来月1日に抽選！`, 'good', 'ticket'); re(); });
+    $('scBuy').onclick = () => { if (S.money < CI.SCRATCH) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-CI.SCRATCH, 'スクラッチ'); scratchGame(re); };
+  },
+  // ---- 展望タワー ----
+  observ(b, f, c, re) {
+    b.innerHTML = `<div class="item"><div class="row"><div class="ic">${icon('eye', 24)}</div><div><div class="nm">展望台（高さ150m） ${yen(1000)}</div><div class="pr">気分 +12</div></div></div><div class="ds">エレベーターで一気に上へ。ドラッグやジョイスティックでまわりを見わたせて、望遠鏡でズームもできます。夜景もきれい！</div><div class="acts"><button class="btn primary big" id="obGo">${icon('eye', 20)} のぼる</button></div></div>`;
+    $('obGo').onclick = () => { if (S.money < 1000) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-1000, '展望台'); closeAll(); api.startObserve(f); };
+  },
+  // ---- スタジアム ----
+  stadium(b, f, c, re) {
+    const d = GM.dateOf(), undo = d.mo === 10 && d.d === 10;
+    b.innerHTML = `${undo ? `<div class="item" style="border:2px solid #e8402a"><div class="row"><div class="ic">${icon('flag', 24)}</div><div><div class="nm">まちの運動会（今日だけ・無料）</div><div class="pr">かけっこ・玉入れ</div></div></div><div class="acts"><button class="btn primary big" id="udGo" ${CI.cityDone('undokai') ? 'disabled' : ''}>${CI.cityDone('undokai') ? '参加しました' : '参加する'}</button></div></div>` : ''}
+      <div class="item"><div class="row"><div class="ic">${icon('trophy', 24)}</div><div><div class="nm">プロ野球の観戦 ${yen(1800)}</div><div class="pr">気分 +15〜30</div></div></div><div class="ds">まちライフ・スターズ vs みなとオーシャンズ。応援するとチームが強くなる！</div><div class="acts"><button class="btn primary" data-wt="base">観戦する</button></div></div>
+      <div class="item"><div class="row"><div class="ic">${icon('trophy', 24)}</div><div><div class="nm">サッカーの観戦 ${yen(1600)}</div><div class="pr">気分 +15〜30</div></div></div><div class="ds">まちライフFC vs ほしぞらユナイテッド</div><div class="acts"><button class="btn primary" data-wt="soc">観戦する</button></div></div>`;
+    bind(b, '[data-wt]', (el) => { const base = el.dataset.wt === 'base', p = base ? 1800 : 1600; if (S.money < p) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-p, base ? '野球観戦' : 'サッカー観戦'); watchGame(b, base, re); });
+    if ($('udGo')) $('udGo').onclick = () => { CI.markCity('undokai'); undokaiGame(b, re); };
+  },
+  golf(b, f, c, re) { b.innerHTML = `<div class="item"><div class="row"><div class="ic">${icon('flag', 24)}</div><div><div class="nm">ボール20球 ${yen(600)}</div><div class="pr">気分 +10〜</div></div></div><div class="ds">パワーと方向をタイミングよく決めて、遠くのグリーンをねらおう。ベスト ${S.golfBest ? S.golfBest + 'ヤード' : 'なし'}</div><div class="acts"><button class="btn primary big" id="gfGo">打つ</button></div></div>`; $('gfGo').onclick = () => { if (S.money < 600) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-600, 'ゴルフ練習場'); golfGame(b, re); }; },
+  batting(b, f, c, re) { b.innerHTML = `<div class="item"><div class="row"><div class="ic">${icon('target', 24)}</div><div><div class="nm">1ゲーム（15球） ${yen(300)}</div><div class="pr">ホームランで賞品！</div></div></div><div class="ds">ボールがホームベースに来た瞬間にタップ！ちょうどいいとホームラン。ベスト ${S.batBest != null ? S.batBest + '本' : 'なし'}</div><div class="acts"><button class="btn primary big" id="btGo">打席に立つ</button></div></div>`; $('btGo').onclick = () => { if (S.money < 300) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-300, 'バッティングセンター'); battingGame(b, re); }; },
+  ski(b, f, c, re) {
+    const mo = GM.dateOf().mo, open = [12, 1, 2, 3].includes(mo);
+    b.innerHTML = open ? `<div class="item"><div class="row"><div class="ic">${icon('snow', 24)}</div><div><div class="nm">リフト券（1回すべる） ${yen(1200)}</div><div class="pr">気分 +12〜</div></div></div><div class="ds">左右でよけながら、旗の間を通ってすべりおりよう。木にぶつかると転ぶよ。ベスト ${S.skiBest ? S.skiBest + '点' : 'なし'}</div><div class="acts"><button class="btn primary big" id="skGo">すべる</button></div></div>` : `<div class="empty">${icon('snow', 44)}シーズンオフです<div class="note">スキー場は12月〜3月だけオープンします。冬になったら来てね</div></div>`;
+    if ($('skGo')) $('skGo').onclick = () => { if (S.money < 1200) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-1200, 'スキー場'); skiGame(b, re); };
+  },
+});
+
+// ---------- ミニゲーム共通：キャンバスとループ ----------
+function gameCanvas(b, h = 360) { b.innerHTML = `<div style="position:relative"><canvas id="mgCv" style="width:100%;height:${h}px;border-radius:16px;touch-action:none;display:block"></canvas><div id="mgHud" style="position:absolute;left:10px;top:8px;right:10px;display:flex;justify-content:space-between;font-weight:800;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none"></div></div><div class="phBtns" id="mgBtns" style="margin-top:10px"></div>`; const cv = $('mgCv'), r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio); cv.width = r.width * dpr; cv.height = h * dpr; const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); return { cv, g, W: r.width, H: h }; }
+function loop(fn) { let last = performance.now(), on = true; const tick = (t) => { if (!on) return; const dt = Math.min(0.05, (t - last) / 1000); last = t; if (fn(dt) === false) { on = false; return; } requestAnimationFrame(tick); }; requestAnimationFrame(tick); const s = stack[stack.length - 1]; if (s) { const prev = s.onClose; s.onClose = () => { on = false; prev && prev(); }; } return () => { on = false; }; }
+
+// ---------- スクラッチ ----------
+function scratchGame(re) {
+  const res = CI.scratchDraw();
+  openPanel({ title: 'スクラッチ', icon: 'star', color: '#e8b020', render(b) {
+    b.innerHTML = `<div class="note">${icon('info', 16)} 銀色のところを指でけずってね。3つそろったら当たり！</div><div style="position:relative;width:100%;max-width:420px;margin:10px auto;aspect-ratio:3/1"><div style="position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${res.cells.map(s => `<div style="background:#fff8d8;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:52px;font-weight:900;color:#d8402a">${s === '¥' ? '￥' : s}</div>`).join('')}</div><canvas id="scCv" style="position:absolute;inset:0;width:100%;height:100%;border-radius:14px;touch-action:none"></canvas></div><div id="scRes" class="phTip" style="color:var(--text)"></div>`;
+    const cv = $('scCv'), r = cv.getBoundingClientRect(); cv.width = r.width; cv.height = r.height; const g = cv.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, r.width, r.height); gr.addColorStop(0, '#c8ccd2'); gr.addColorStop(0.5, '#f2f4f6'); gr.addColorStop(1, '#a8acb2'); g.fillStyle = gr; g.fillRect(0, 0, r.width, r.height);
+    g.fillStyle = '#8a8e94'; g.font = 'bold 20px sans-serif'; g.textAlign = 'center'; g.fillText('ここをけずってね', r.width / 2, r.height / 2 + 7);
+    g.globalCompositeOperation = 'destination-out'; let down = false, done = false;
+    const scrape = (e) => { const q = cv.getBoundingClientRect(); g.beginPath(); g.arc(e.clientX - q.left, e.clientY - q.top, 22, 0, 7); g.fill(); };
+    const check = () => { if (done) return; const d = g.getImageData(0, 0, cv.width, cv.height).data; let clear = 0; for (let i = 3; i < d.length; i += 64) if (d[i] === 0) clear++; if (clear / (d.length / 64) > 0.6) { done = true; cv.style.transition = 'opacity .4s'; cv.style.opacity = 0; const t = $('scRes'); if (res.prize) { GM.addMoney(res.prize, 'スクラッチ'); AU.sfx('fanfare'); t.innerHTML = `当たり！ ${yen(res.prize)}`; } else { AU.sfx('error'); t.textContent = 'ざんねん、はずれ…'; } setTimeout(() => { if ($('scRes')) $('scRes').insertAdjacentHTML('afterend', `<div class="acts" style="justify-content:center"><button class="btn primary" id="scMore">もう1まい（${yen(CI.SCRATCH)}）</button></div>`); if ($('scMore')) $('scMore').onclick = () => { if (S.money < CI.SCRATCH) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-CI.SCRATCH, 'スクラッチ'); closePanel(); scratchGame(re); }; }, 300); } };
+    cv.onpointerdown = (e) => { down = true; cv.setPointerCapture(e.pointerId); scrape(e); }; cv.onpointermove = (e) => { if (down) { scrape(e); AU.sfx && 0; } }; cv.onpointerup = () => { down = false; check(); };
+  } });
+}
+
+// ---------- スポーツ観戦 ----------
+function watchGame(b, base, re) {
+  const T = base ? ['まちライフ・スターズ', 'みなとオーシャンズ'] : ['まちライフFC', 'ほしぞらユナイテッド'], sc = [0, 0], log = [];
+  let step = 0, cheer = 0, timer = null; const N = base ? 9 : 2;
+  const draw = () => { b.innerHTML = `<div class="bankCard" style="background:linear-gradient(135deg,#1a5a2a,#2a8a4a)"><small>${base ? `${Math.min(N, Math.floor(step / 2) + 1)}回${step % 2 ? '裏' : '表'}` : step < N ? `${step ? '後半' : '前半'}` : '試合終了'}</small><b style="font-size:34px">${sc[0]} - ${sc[1]}</b><small>${T[0]}（応援中）　vs　${T[1]}</small></div>
+    <div class="list" style="max-height:180px;overflow:auto">${log.slice(-6).reverse().map(l => `<div class="li"><small>${l}</small></div>`).join('')}</div>
+    <div class="acts" style="margin-top:8px"><button class="btn primary big" id="wgCheer" ${step >= (base ? N * 2 : N) ? 'disabled' : ''}>${icon('heart', 20)} 応援する！（${cheer}）</button></div>`; if ($('wgCheer')) $('wgCheer').onclick = () => { cheer++; AU.sfx('click'); const e = $('wgCheer'); e.innerHTML = `${icon('heart', 20)} 応援する！（${cheer}）`; }; };
+  const end = () => { clearInterval(timer); const win = sc[0] > sc[1], md = 15 + (win ? 15 : 0); statUp({ mood: md }); GM.emit('watch'); AU.sfx(win ? 'fanfare' : 'bell'); log.push(win ? `<b>${T[0]}の勝ち！</b>` : sc[0] === sc[1] ? '<b>引き分け</b>' : `<b>${T[1]}の勝ち…</b>`); draw(); b.insertAdjacentHTML('beforeend', `<div class="note">試合終了！ 気分 +${md}</div><div class="acts"><button class="btn" id="wgBack">もどる</button></div>`); $('wgBack').onclick = () => re(); };
+  const tick = () => {
+    const my = base ? step % 2 === 1 : true, boost = Math.min(0.25, cheer * 0.01);
+    if (base) { const ev = Math.random(); const t = step % 2 ? 0 : 1, p = t === 0 ? 0.3 + boost : 0.28; if (ev < p) { const r = 1 + (Math.random() < 0.25 ? Math.floor(Math.random() * 3) : 0); sc[t] += r; log.push(`${T[t]}、${r > 1 ? `${r}点のタイムリー！` : 'ホームラン！'.slice(0, Math.random() < 0.3 ? 6 : 0) || 'ヒットで1点！'}`); } else log.push(`${T[t]}、三者凡退`); step++; if (step >= N * 2) return end(); }
+    else { for (let k = 0; k < 3; k++) { const ev = Math.random(); if (ev < 0.18 + boost) { sc[0]++; log.push(`${T[0]} ゴール！！`); } else if (ev > 0.84) { sc[1]++; log.push(`${T[1]} にゴールをきめられた…`); } else log.push(['おしいシュート！', 'キーパーのナイスセーブ', 'コーナーキック', 'ドリブル突破！'][Math.floor(Math.random() * 4)]); } step++; if (step >= N) return end(); }
+    cheer = Math.floor(cheer * 0.5); draw();
+  };
+  draw(); timer = setInterval(() => { if (!$('wgCheer')) { clearInterval(timer); return; } tick(); }, base ? 2200 : 3500);
+}
+
+// ---------- 運動会：連打でかけっこ ----------
+function undokaiGame(b, re) {
+  const { g, W, H } = gameCanvas(b, 260); let me = 0, cpu = [0, 0, 0], t = 0, done = false;
+  $('mgBtns').innerHTML = `<button class="btn primary big" id="udTap" style="min-width:60%">はしる！（れんだ）</button>`;
+  $('udTap').onpointerdown = (e) => { e.preventDefault(); if (!done) me += 2.6; };
+  loop((dt) => {
+    t += dt; if (!done) cpu = cpu.map((c, i) => c + dt * (11 + i * 1.5 + Math.random() * 3));
+    g.fillStyle = '#c8784a'; g.fillRect(0, 0, W, H); for (let i = 0; i < 4; i++) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, 40 + i * 55); g.lineTo(W, 40 + i * 55); g.stroke(); }
+    g.fillStyle = '#fff'; g.fillRect(W - 40, 20, 6, H - 40);
+    const pos = (v) => 20 + Math.min(1, v / 100) * (W - 80);
+    [me, ...cpu].forEach((v, i) => { g.font = '30px sans-serif'; g.fillText(i === 0 ? '🏃' : '🏃‍♂️', pos(v), 60 + i * 55); });
+    g.fillStyle = '#fff'; g.font = 'bold 14px sans-serif'; g.fillText('あなた', 8, 30);
+    if (!done && (me >= 100 || cpu.some(c => c >= 100))) {
+      done = true; const rank = 1 + cpu.filter(c => c > me).length; const prize = [0, 5000, 2000, 1000, 500][rank];
+      GM.addMoney(prize, '運動会の賞品'); statUp({ mood: 20 - rank * 3 }); AU.sfx(rank === 1 ? 'fanfare' : 'bell');
+      setTimeout(() => { b.innerHTML = `<div class="empty">${icon('trophy', 48)}<h2>${rank}位！</h2><div>賞品 ${yen(prize)}・気分 +${20 - rank * 3}</div><button class="btn primary big" id="udOk">とじる</button></div>`; $('udOk').onclick = () => re(); }, 600); return false;
+    }
+  });
+}
+
+// ---------- ゴルフ：パワーと方向 ----------
+function golfGame(b, re) {
+  const { g, W, H } = gameCanvas(b, 320); let ball = 0, best = 0, phase = 'pow', pow = 0, dir = 0, t = 0, fly = null, shots = [];
+  const btns = () => { $('mgBtns').innerHTML = `<button class="btn primary big" id="gfHit" style="min-width:60%">${phase === 'pow' ? 'パワーを決める' : phase === 'dir' ? '方向を決める' : '…'}</button><button class="btn" id="gfQ">おわる</button>`; $('gfHit').onpointerdown = (e) => { e.preventDefault(); press(); }; $('gfQ').onclick = () => finish(); };
+  const press = () => { if (phase === 'pow') { phase = 'dir'; AU.sfx('click'); } else if (phase === 'dir') { phase = 'fly'; const carry = 60 + pow * 220 * (1 - Math.abs(dir) * 0.5), side = dir * 60; fly = { t: 0, carry, side }; AU.sfx('chop'); } btns(); };
+  const finish = () => { const md = 10 + Math.round(best / 30); statUp({ mood: md }); if (best > (S.golfBest || 0)) S.golfBest = best; b.innerHTML = `<div class="empty">${icon('flag', 48)}<h2>ベスト ${best}ヤード</h2><div>気分 +${md}</div><button class="btn primary big" id="gfOk">とじる</button></div>`; $('gfOk').onclick = () => re(); return false; };
+  btns();
+  loop((dt) => {
+    t += dt; if (phase === 'pow') pow = 0.5 - Math.cos(t * 3.2) * 0.5; if (phase === 'dir') dir = Math.sin(t * 4);
+    // 横から見た打ちっぱなし
+    const sky = g.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#8ac8ff'); sky.addColorStop(1, '#d8f0ff'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#5ab84a'; g.fillRect(0, H - 60, W, 60); const px = (y) => 40 + y / 300 * (W - 80);
+    for (let y = 50; y <= 300; y += 50) { g.fillStyle = '#fff'; g.fillRect(px(y), H - 64, 2, 8); g.font = '11px sans-serif'; g.fillText(y + 'y', px(y) - 10, H - 40); }
+    g.font = '26px sans-serif'; g.fillText('🏌️', 14, H - 64);
+    if (fly) { fly.t += dt * 1.2; const k = Math.min(1, fly.t), x = px(fly.carry * k), y = H - 60 - Math.sin(k * Math.PI) * (fly.carry * 0.55); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill(); if (k >= 1) { const yd = Math.round(fly.carry); shots.push(yd); best = Math.max(best, yd); ball++; fly = null; AU.sfx(yd > 230 ? 'fanfare' : 'coin'); toast(`${yd}ヤード！${Math.abs(dir) < 0.15 ? ' まっすぐ！' : dir > 0 ? ' 右に曲がった' : ' 左に曲がった'}`, yd > 230 ? 'gold' : '', 'flag'); if (ball >= 20) return finish(); phase = 'pow'; t = 0; btns(); } }
+    // メーター
+    g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(W - 40, 20, 18, 140); g.fillStyle = '#ffd23a'; const pv = phase === 'pow' ? pow : (fly || phase === 'dir') ? pow : 0; g.fillRect(W - 40, 160 - pv * 140, 18, pv * 140);
+    if (phase === 'dir') { g.strokeStyle = '#ff4a3a'; g.lineWidth = 4; g.beginPath(); g.moveTo(W / 2, 40); g.lineTo(W / 2 + dir * 80, 40 - 22); g.stroke(); g.fillStyle = '#fff'; g.fillText('↑', W / 2 - 6, 70); }
+    $('mgHud') && ($('mgHud').innerHTML = `<span>${ball + 1} / 20球</span><span>ベスト ${best}y</span>`);
+  });
+}
+
+// ---------- バッティング：タイミング ----------
+function battingGame(b, re) {
+  const { g, W, H } = gameCanvas(b, 340); let n = 0, hr = 0, hits = 0, ball = null, wait = 1, msg = '', msgT = 0;
+  $('mgBtns').innerHTML = `<button class="btn primary big" id="btSw" style="min-width:60%">打つ！</button>`;
+  $('btSw').onpointerdown = (e) => { e.preventDefault(); swing(); };
+  const swing = () => { if (!ball || ball.hit) return; const d = ball.z - 1; AU.sfx('chop'); const a = Math.abs(d);
+    if (a < 0.05) { hr++; hits++; msg = 'ホームラン！！'; AU.sfx('fanfare'); } else if (a < 0.12) { hits++; msg = 'ヒット！'; AU.sfx('coin'); } else if (a < 0.2) { msg = 'ファウル'; } else { msg = d < 0 ? 'はやすぎ！' : 'おそい！'; }
+    ball.hit = msg; msgT = 1.1; };
+  loop((dt) => {
+    g.fillStyle = '#1a3a2a'; g.fillRect(0, 0, W, H); g.fillStyle = '#2a5a3a'; g.beginPath(); g.moveTo(W / 2 - 30, 60); g.lineTo(W / 2 + 30, 60); g.lineTo(W, H); g.lineTo(0, H); g.fill();
+    g.fillStyle = '#ffd23a'; g.beginPath(); g.arc(W / 2, 40, 16, 0, 7); g.fill(); g.fillStyle = '#1a1a1a'; g.font = 'bold 10px sans-serif'; g.fillText('HR', W / 2 - 8, 44);
+    g.fillStyle = '#fff'; g.beginPath(); g.moveTo(W / 2 - 34, H - 30); g.lineTo(W / 2 + 34, H - 30); g.lineTo(W / 2 + 34, H - 14); g.lineTo(W / 2, H - 4); g.lineTo(W / 2 - 34, H - 14); g.fill();
+    if (!ball) { wait -= dt; if (wait <= 0) { if (n >= 15) { statUp({ mood: 8 + hr * 3 + hits }); if (hr > (S.batBest ?? -1)) S.batBest = hr; b.innerHTML = `<div class="empty">${icon('target', 48)}<h2>ホームラン ${hr}本・ヒット ${hits}本</h2><div>気分 +${8 + hr * 3 + hits}${hr >= 5 ? '　賞品 3,000円！' : ''}</div><button class="btn primary big" id="btOk">とじる</button></div>`; if (hr >= 5) GM.addMoney(3000, 'ホームラン賞'); $('btOk').onclick = () => re(); return false; } n++; ball = { z: 0, v: 0.55 + Math.random() * 0.45, curve: (Math.random() - 0.5) * 0.4 }; } }
+    else { ball.z += ball.v * dt; const z = ball.z, x = W / 2 + Math.sin(z * Math.PI) * ball.curve * 60, y = 70 + z * (H - 110), r = 3 + z * 16;
+      if (ball.hit && /ヒット|ホームラン/.test(ball.hit)) { ball.fly = (ball.fly || 0) + dt; g.fillStyle = '#fff'; g.beginPath(); g.arc(W / 2, H - 40 - ball.fly * 300, Math.max(2, 14 - ball.fly * 14), 0, 7); g.fill(); if (ball.fly > 1) { ball = null; wait = 0.8; } }
+      else { g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); if (z > 1.25) { if (!ball.hit) { msg = '見のがし…'; msgT = 0.9; } ball = null; wait = 0.8; } } }
+    if (msgT > 0) { msgT -= dt; g.fillStyle = '#ffd23a'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.fillText(msg, W / 2, H / 2); g.textAlign = 'left'; }
+    $('mgHud') && ($('mgHud').innerHTML = `<span>${n} / 15球</span><span>HR ${hr}・ヒット ${hits}</span>`);
+  });
+}
+
+// ---------- スキー：よけながら旗の間を通る ----------
+function skiGame(b, re) {
+  const { g, W, H } = gameCanvas(b, 400); let x = W / 2, v = 120, t = 0, score = 0, fall = 0, objs = [], spawn = 0, dist = 0, L = false, R = false;
+  $('mgBtns').innerHTML = `<button class="btn big" id="skL" style="min-width:30%">◀ 左</button><button class="btn big" id="skR" style="min-width:30%">右 ▶</button>`;
+  const hold = (id, set) => { const e = $(id); e.onpointerdown = (ev) => { ev.preventDefault(); set(true); }; e.onpointerup = e.onpointerleave = () => set(false); };
+  hold('skL', (v2) => L = v2); hold('skR', (v2) => R = v2);
+  loop((dt) => {
+    t += dt; if (fall > 0) fall -= dt; else { v = Math.min(330, v + dt * 9); dist += v * dt; }
+    const steer = (R ? 1 : 0) - (L ? 1 : 0) + (api.inputMx ? api.inputMx() : 0); x = Math.max(20, Math.min(W - 20, x + steer * 240 * dt));
+    spawn -= dt * v / 120; if (spawn <= 0) { spawn = 0.55; if (Math.random() < 0.55) { const gx = 60 + Math.random() * (W - 120); objs.push({ k: 'gate', x: gx, y: H + 20 }); } else objs.push({ k: 'tree', x: 20 + Math.random() * (W - 40), y: H + 20 }); }
+    g.fillStyle = '#f4f8fc'; g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 12; i++) { g.fillStyle = 'rgba(160,190,220,0.25)'; g.fillRect((i * 97 + t * 30) % W, (i * 53 + dist * 0.6) % H, 40, 2); }
+    for (const o of objs) { o.y -= (fall > 0 ? 0 : v) * dt;
+      if (o.k === 'tree') { g.font = '30px sans-serif'; g.fillText('🌲', o.x - 15, o.y + 10); if (!o.hit && Math.abs(o.x - x) < 18 && Math.abs(o.y - 90) < 18) { o.hit = true; fall = 1.2; v = 80; AU.sfx('error'); toast('ころんだ！', 'bad', 'snow'); } }
+      else { g.fillStyle = '#e8402a'; g.fillRect(o.x - 34, o.y - 14, 4, 22); g.fillStyle = '#2a6ad8'; g.fillRect(o.x + 30, o.y - 14, 4, 22); if (!o.pass && o.y < 90) { o.pass = true; if (Math.abs(o.x - x) < 32) { score += 10; AU.sfx('coin'); } } } }
+    objs = objs.filter(o => o.y > -40);
+    g.font = '30px sans-serif'; g.save(); g.translate(x, 90); if (fall > 0) g.rotate(fall * 6); g.fillText('⛷️', -15, 10); g.restore();
+    $('mgHud') && ($('mgHud').innerHTML = `<span>${Math.round(v / 3)}km/h</span><span>${Math.round(score)}点・のこり ${Math.max(0, Math.ceil(45 - t))}秒</span>`);
+    if (t >= 45) { const md = 12 + Math.round(score / 20); statUp({ mood: md }); if (score > (S.skiBest || 0)) S.skiBest = score; AU.sfx('fanfare'); b.innerHTML = `<div class="empty">${icon('snow', 48)}<h2>${score}点！</h2><div>気分 +${md}</div><button class="btn primary big" id="skOk">とじる</button></div>`; $('skOk').onclick = () => re(); return false; }
+  });
+}
+
+// ---------- 自動販売機（当たりつき） ----------
+export function openVending() {
+  const D = [['water', 110], ['tea', 140], ['sports', 150], ['juice', 150], ['coffee_s', 130], ['milk_tea', 150], ['energy', 210], ['coffee_milk', 140]].filter(([id]) => ITEMS[id]);
+  openPanel({ title: '自動販売機', icon: 'bottle', color: '#d8302a', render(b, t, re) {
+    b.innerHTML = `<div class="note">${icon('star', 16)} 当たりが出たら、もう1本！（15本に1本くらい）</div><div class="grid">${D.map(([id, p]) => itemCard({ name: ITEMS[id].n, ic: ITEMS[id].ic, price: yen(p), desc: effectText(ITEMS[id]), acts: `<button class="btn small primary" data-vb="${id}" data-vp="${p}">買う</button>` })).join('')}</div><div id="vdRes" class="phTip" style="color:var(--text)"></div>`;
+    bind(b, '[data-vb]', (el) => {
+      const id = el.dataset.vb, p = +el.dataset.vp; if (S.money < p) return toast('お金が足りません', 'bad', 'warn');
+      GM.addMoney(-p, '自動販売機'); GM.give(id, 1); AU.sfx('buy');
+      const lucky = Math.random() < 1 / 15, r = $('vdRes');
+      if (lucky) { GM.give(id, 1); AU.sfx('fanfare'); r.innerHTML = `ピピピピ…７７７７！<b>当たり！</b> もう1本 ${esc(ITEMS[id].n)} をもらった`; }
+      else r.innerHTML = `ガコン。${esc(ITEMS[id].n)} が出てきた（ピピピ…はずれ）`;
+    });
+  } });
+}
+// ---------- コインロッカー（駅ごと） ----------
+export function openLocker(f) {
+  const st = PL.stationOf(f); if (!st) return; const L = (S.lockers ||= {}), key = st.idx, FEE = 300;
+  openPanel({ title: `コインロッカー（${st.name}）`, icon: 'box', color: '#4a8ad8', render(b, t, re) {
+    const box = L[key] || { items: {} }, inBox = Object.entries(box.items).filter(([, n]) => n > 0), bag = Object.entries(S.inv || {}).filter(([id, n]) => n > 0 && ITEMS[id] && id !== 'kippu');
+    b.innerHTML = `<div class="note">${icon('info', 16)} 1回 ${yen(FEE)}（あずけ始めるとき）。荷物はこの駅のロッカーに入っています。いつでも取り出せます</div>
+      <div class="sec">${icon('box', 16)} ロッカーの中（${inBox.length}種類）</div>${inBox.length ? `<div class="acts" style="margin-bottom:6px"><button class="btn primary" id="lkAll">ぜんぶ取り出す</button></div>` + inBox.map(([id, n]) => `<div class="li">${icon(ITEMS[id].ic || 'box', 22)}<div class="grow"><b>${esc(ITEMS[id].n)} ×${n}</b></div><button class="btn" data-lo="${id}">取り出す</button></div>`).join('') : '<div class="note">からっぽです</div>'}
+      <div class="sec" style="margin-top:10px">${icon('bag', 16)} バッグの中</div>${bag.map(([id, n]) => `<div class="li">${icon(ITEMS[id].ic || 'box', 22)}<div class="grow"><b>${esc(ITEMS[id].n)} ×${n}</b></div><button class="btn" data-li="${id}" data-n="1">1こ</button>${n > 1 ? `<button class="btn" data-li="${id}" data-n="${n}">ぜんぶ</button>` : ''}</div>`).join('') || '<div class="note">バッグはからっぽです</div>'}`;
+    bind(b, '[data-li]', (el) => { const id = el.dataset.li, n = +el.dataset.n; const empty = !L[key] || !Object.values(L[key].items).some(v => v > 0); if (empty) { if (S.money < FEE) return toast('お金が足りません', 'bad', 'warn'); GM.addMoney(-FEE, 'コインロッカー'); L[key] = { items: {}, at: Date.now() }; } if (!GM.take(id, n)) return; L[key].items[id] = (L[key].items[id] || 0) + n; AU.sfx('click'); toast(`${ITEMS[id].n} をあずけました`, 'good', 'box'); re(); });
+    bind(b, '[data-lo]', (el) => { const id = el.dataset.lo, n = L[key].items[id]; GM.give(id, n); delete L[key].items[id]; AU.sfx('click'); re(); });
+    if ($('lkAll')) $('lkAll').onclick = () => { for (const [id, n] of Object.entries(L[key].items)) if (n > 0) GM.give(id, n); L[key].items = {}; AU.sfx('coin'); toast('ぜんぶ取り出しました', 'good', 'box'); re(); };
+  } });
 }

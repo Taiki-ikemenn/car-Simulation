@@ -36,6 +36,9 @@ export function buildDecor(kind, chain, color) {
     floor = 0xd8d4cc; wall = 0xf2f0ea;
     for (let k = 0; k < 3; k++) { const z = -0.6 + k * 1.5; box(0.7, 1.9, 1.2, 0x2a6a3a, -6.6, 0, z, true); box(0.05, 0.6, 0.9, M(0x9ad8ff, { e: 0x3a8ad8, ei: 0.5 }), -6.24, 1.25, z); box(0.06, 0.18, 0.9, 0xf2c21d, -6.24, 0.8, z); }
     poster(-6.9, 2.5, 1.0, 4.2, 0.5, 0x2a6a3a, 'x');                                   // 「きっぷうりば」
+    // コインロッカー
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) { box(0.6, 0.48, 0.62, r === 3 ? 0xd8a020 : 0x4a8ad8, -6.6, r * 0.5, 4.2 + k * 0.64, r === 0 && k === 0); box(0.02, 0.1, 0.1, 0x1a1a1a, -6.28, r * 0.5 + 0.25, 4.2 + k * 0.64 + 0.18); }
+    boxes.push([-6.95, 3.85, -6.25, 6.65]);
     // 路線図（右のかべ）
     const rm = box(0.05, 1.8, 4.2, M(0xffffff, { e: 0xffffff, ei: 0.15 }), 6.92, 1.0, 1.0);
     for (let k = 0; k < 14; k++) { box(0.06, 0.05, 0.28, 0x2a8a4a, 6.88, 1.9 - Math.sin(k * 0.7) * 0.4, -0.8 + k * 0.28); sph(0.05, k % 4 ? 0xffffff : 0xe84a3a, 6.86, 1.9 - Math.sin(k * 0.7) * 0.4, -0.8 + k * 0.28); }

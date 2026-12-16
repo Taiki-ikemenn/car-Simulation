@@ -137,3 +137,63 @@ export const cityCard = () => !!(S.city && S.city.card);
 export const cardDisc = (p) => cityCard() ? Math.round(p * 0.8) : p;   // マイナンバーカードで市の施設が2割引
 export const hwPassToday = () => S.hwPass === today();
 export const flightFee = (base) => S.city && S.city.passport ? Math.round(base / 2) : base;
+
+// =====================================================================
+// v3.22.0：レンタカー・宝くじ・年賀状・クリスマス（毎日のチェック）
+// =====================================================================
+export const rentPrice = (def) => Math.max(800, Math.round(def.p * 0.03 / 100) * 100);
+const post = (m) => { (S.post ||= []).unshift({ id: 'p' + Date.now() + Math.random().toString(36).slice(2, 6), read: false, at: Date.now(), ...m }); };
+// ジャンボ宝くじ：毎月1日に、前の月に買ったくじの抽選
+export const JUMBO = 300, JUMBO_PRIZES = [[1000000, 1 / 20000, '1等'], [100000, 1 / 2000, '2等'], [10000, 1 / 200, '3等'], [1000, 1 / 30, '4等'], [300, 1 / 10, '5等']];
+function jumboResult(t) { const r = G.hash(t.n, t.draw, 707); let acc = 0; for (const [p, pr, nm] of JUMBO_PRIZES) { acc += pr; if (r < acc) return [p, nm]; } return [0, 'はずれ']; }
+// スクラッチ：3つそろうと当たり
+export const SCRATCH = 200, SCR_SYM = [['★', 100000, 0.0003], ['7', 10000, 0.006], ['¥', 1000, 0.04], ['♣', 200, 0.15]];
+export function scratchDraw() {
+  const r = Math.random(); let acc = 0;
+  for (const [s, p, pr] of SCR_SYM) { acc += pr; if (r < acc) return { cells: [s, s, s], prize: p, sym: s }; }
+  const all = SCR_SYM.map(x => x[0]); let c; do { c = [0, 1, 2].map(() => all[Math.floor(Math.random() * all.length)]); } while (c[0] === c[1] && c[1] === c[2]);
+  return { cells: c, prize: 0 };
+}
+export function daily(d, notify, api) {
+  const day = d.day;
+  // レンタカーの返却期限
+  for (const c of [...S.cars]) if (c.rental && day >= c.rental.until && !(api.curVeh && api.curVeh.uid === c.uid)) {
+    S.cars = S.cars.filter(x => x !== c); api.removeCar(c.uid); notify(`レンタカー（${GM.carDef(c) ? GM.carDef(c).n : '車'}）の期限になったので、お店に返しました`, '', 'car');
+  }
+  // ジャンボ宝くじの抽選
+  const due = (S.lotto || []).filter(t => !t.done && day >= t.draw);
+  if (due.length) {
+    let total = 0; const wins = [];
+    for (const t of due) { t.done = true; const [p, nm] = jumboResult(t); if (p) { total += p; wins.push(`${t.no} … ${nm} ${GM.yen(p)}`); } }
+    if (total) GM.addMoney(total, 'ジャンボ宝くじ');
+    post({ kind: 'letter', from: '宝くじ売り場 チャンスセンター', title: `ジャンボ宝くじの結果（${due.length}枚）`, text: total ? `おめでとうございます！\n${wins.join('\n')}\n合計 ${GM.yen(total)} を入金しました` : `ざんねん、今回はぜんぶはずれでした。\nまたのチャレンジをお待ちしています` });
+    notify(total ? `ジャンボ宝くじが当たった！ ${GM.yen(total)}` : 'ジャンボ宝くじの結果がポストにとどきました', total ? 'gold' : '', 'ticket');
+    S.lotto = (S.lotto || []).filter(t => !t.done).concat(due.slice(-20));
+  }
+  // 年賀状（1月1日）：仲よしのNPC・出した相手から
+  if (d.mo === 1 && d.d === 1 && S.nengaYear !== d.y) {
+    S.nengaYear = d.y; const names = Object.entries(S.npc || {}).filter(([, r]) => r.f >= 3).map(([k]) => k.split('_')[0]);
+    const sent = (S.nengaSent || []).filter(x => x.y === d.y - 1 || x.y === d.y).map(x => x.to);
+    const from = [...new Set([...sent, ...names])].slice(0, 12); if (!from.length) from.push('まちライフ郵便局', '市長');
+    S.nengaNums = [];
+    for (const n of from) { const no = String(Math.floor(G.hash(d.y, n.length, n.charCodeAt(0)) * 1e6)).padStart(6, '0'); S.nengaNums.push(no);
+      post({ kind: 'letter', from: n, title: `${n}さんからの年賀状`, text: `あけましておめでとうございます！\n今年もよろしくお願いします。\n\nお年玉くじ番号：${no}（1月15日に発表）` }); }
+    S.nengaSent = []; notify(`年賀状が ${from.length}まい とどきました！`, 'gold', 'mail');
+  }
+  // お年玉くじの発表（1月15日）
+  if (d.mo === 1 && d.d === 15 && S.nengaNums && S.nengaNums.length) {
+    const win1 = String(Math.floor(G.hash(d.y, 1, 15) * 1e6)).padStart(6, '0'), win2 = win1.slice(-4), win3 = String(Math.floor(G.hash(d.y, 3, 15) * 100)).padStart(2, '0');
+    let prize = 0; const res = [];
+    for (const no of S.nengaNums) { if (no === win1) { prize += 30000; res.push(`${no} 1等 30,000円`); } else if (no.slice(-4) === win2) { prize += 5000; res.push(`${no} 2等 5,000円`); } else if (no.slice(-2) === win3) { prize += 500; res.push(`${no} 3等（切手シート）500円`); } }
+    if (prize) GM.addMoney(prize, 'お年玉くじ');
+    post({ kind: 'letter', from: 'まちライフ郵便局', title: 'お年玉くじの当選番号', text: `1等 ${win1}\n2等 下4けた ${win2}\n3等 下2けた ${win3}\n\n${res.length ? `あたり！\n${res.join('\n')}` : 'ざんねん、はずれでした'}` });
+    notify(prize ? `お年玉くじが当たった！ ${GM.yen(prize)}` : 'お年玉くじの当選番号がとどきました', prize ? 'gold' : '', 'ticket');
+    S.nengaNums = [];
+  }
+  // クリスマス（12月25日の朝、サンタからのプレゼント）
+  if (d.mo === 12 && d.d === 25 && S.xmasYear !== d.y) {
+    S.xmasYear = d.y; const gifts = ['cake', 'plush_bear', 'gift_sweets', 'choco'].filter(id => ITEMS[id]); const g = gifts[Math.floor(Math.random() * gifts.length)] || 'cake';
+    post({ kind: 'gift', from: 'サンタクロース', title: 'メリークリスマス！', text: 'いい子にしていたきみへ。\nサンタより', item: { id: g, n: ITEMS[g].n, ic: ITEMS[g].ic || 'gift' }, got: false });
+    notify('サンタさんからプレゼントがとどいています！', 'gold', 'gift');
+  }
+}

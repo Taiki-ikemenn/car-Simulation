@@ -321,3 +321,32 @@ export function startEat(name, seat, onDone) {
   };
   return true;
 }
+
+// =====================================================================
+// 展望台：高さ150mからまちを見わたす（ドラッグ・ジョイスティックで回る、ズーム）
+// =====================================================================
+export function startObserve(f) {
+  const P = C.P, H = 150 + (f.h || 12), st = { yaw: f.rot + Math.PI, pitch: -0.25, fov: 60, t: 0, up: 0 };
+  const pl = C.player; pl.visible = false;
+  showHud(`<div class="phTip">${icon('eye', 18)} ドラッグかジョイスティックで見わたそう　<b id="obH">0</b>m</div><div class="phBtns"><button class="btn" id="obZ">望遠鏡でズーム</button><button class="btn primary big" id="obD">おりる</button></div>`);
+  onBtn('obZ', () => { st.fov = st.fov > 40 ? 22 : 60; sfx('click'); });
+  onBtn('obD', () => out());
+  const out = () => { C.camera.fov = 60; C.camera.updateProjectionMatrix(); pl.visible = true; stop(`展望台からおりました。気分 +12`); S.stats.mood = Math.min(100, S.stats.mood + 12); C.emit('observ'); };
+  sfx('bell');
+  PLAY.on = {
+    kind: 'observ',
+    update(dt) {
+      if (C.consume('act')) { out(); return; }
+      st.t += dt; st.up = Math.min(1, st.up + dt / 4);       // エレベーターで上がる
+      const inp = C.input;
+      st.yaw -= (inp.camDX || 0) * 0.005 + inp.mx * dt * 1.2; st.pitch = THREE.MathUtils.clamp(st.pitch - (inp.camDY || 0) * 0.004 - inp.my * dt * 0.6, -1.1, 0.4);
+      const y = 2 + (H - 2) * (st.up < 1 ? st.up * st.up * (3 - 2 * st.up) : 1);
+      const e = $h('obH'); if (e) e.textContent = Math.round(y);
+      C.camera.position.set(f.x + Math.sin(st.yaw) * 9, y, f.z + Math.cos(st.yaw) * 9);
+      C.camera.lookAt(C.camera.position.x + Math.sin(st.yaw) * Math.cos(st.pitch) * 10, y + Math.sin(st.pitch) * 10, C.camera.position.z + Math.cos(st.yaw) * Math.cos(st.pitch) * 10);
+      const fv = THREE.MathUtils.lerp(C.camera.fov, st.fov, Math.min(1, dt * 5)); if (Math.abs(fv - C.camera.fov) > 0.01) { C.camera.fov = fv; C.camera.updateProjectionMatrix(); }
+      P.x = f.doorX; P.z = f.doorZ;
+    },
+  };
+  return true;
+}

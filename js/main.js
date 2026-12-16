@@ -588,6 +588,7 @@ function checkCalendar() {
     const ev = GM.activeEvents(d).filter(e => e.d1 === d.d);
     for (const e of ev) UI.toast(`イベント：${e.n}　${e.desc}`, 'gold', e.ic);
     const se = GM.seasonKey(d.mo); W.setSeason(se);
+    CI.daily(d, (msg, kind, ic) => UI.toast(msg, kind, ic), api);
   }
   if (d.mo !== lastMonth) {
     const prev = lastMonth; lastMonth = d.mo;
@@ -1138,6 +1139,7 @@ function updateDrive(dt) {
   // 給油などのプロンプト
   const near = nearbyFacility(v.x, v.z, 20);
   if (near && near.kind === 'gas' && v.speedKmh < 5) showPrompt('給油・洗車する', () => UI.openShop(near), null);
+  else if (near && (near.kind === 'burger' || near.kind === 'cafe') && v.speedKmh < 6 && v.def.type !== 'bicycle') showPrompt('ドライブスルーで注文する', () => { UI.toast('いらっしゃいませ！ご注文をどうぞ', '', 'food'); UI.openShop(near, 'buy'); }, null);
   else if (near && near.kind === 'evcharge' && v.speedKmh < 5) showPrompt(v.def.ev ? '急速充電する' : 'EV充電（電気自動車用）', () => UI.openShop(near), null);
   else if (near && near.kind === 'coinpark' && v.speedKmh < 5 && v.def.type !== 'bicycle') showPrompt('パーキングに車をあずける', () => parkCar(v, near), null);
   else if (near && v.speedKmh < 3) showPrompt(`${near.name} に入る（降ります）`, () => { exitCar(); UI.openShop(near); }, null);
@@ -1289,6 +1291,7 @@ function walkPrompts() {
     if (c.kind === 'station') {
       const st = PL.stationOf(f);
       if (lx < -4.6 && lz > -1.5 && lz < 3.5) p1 = ['券売機できっぷを買う', () => UI.openTicket(f)];
+      else if (lx < -4.6 && lz >= 3.5 && lz < 7.4) p1 = ['コインロッカー', () => UI.openLocker(f)];
       else if (lx > 4.6 && lz > -1.5 && lz < 3.5) p1 = ['路線図を見る・駅をさがす', () => UI.openRouteMap(f)];
       else if (lz < -0.6 && lz > -3.6 && Math.abs(lx) < 4.2) p1 = GM.has('kippu') && S.ticket ? [`改札にきっぷを入れる（${PL.STATIONS[S.ticket.to].name}まで）`, () => { const r = PL.useGate(f); if (r === 'noticket') UI.toast('きっぷがありません。券売機で買ってね', '', 'ticket'); }] : ['改札（先に券売機できっぷを買ってね）', () => UI.openTicket(f)];
       else if (P.z > R.z + 7.4) p1 = ['外に出る', () => exitShop()];
@@ -1311,9 +1314,11 @@ function walkPrompts() {
   // 駅の券売機と改札
   // 火事の現場
   if (fire.on && Math.hypot(fire.on.f.doorX - P.x, fire.on.f.doorZ - P.z) < 18) { showPrompt('消火を手伝う', () => UI.fireGame((ok) => endFire(ok))); showPrompt2(p2 && p2[0], p2 && p2[1]); return; }
+  // 自動販売機
+  { const nf = nearbyFacility(P.x, P.z, 40), vd = G.vendOf(nf); if (vd && Math.hypot(vd.x - P.x, vd.z - P.z) < 1.9) { showPrompt('自動販売機で飲み物を買う', () => UI.openVending()); showPrompt2(p2 && p2[0], p2 && p2[1]); return; } }
   // 施設の入口
   const f = nearbyFacility(P.x, P.z, 4.5);
-  if (f) { p1 = [f.kind === 'station' ? `${f.name} に入る（きっぷ・改札）` : `${f.name} に入る`, () => { AU.sfx('door'); if (['gas', 'camp', 'field', 'house', 'hotel', 'airport', 'ferry', 'amusement', 'coinpark', 'evcharge'].includes(CHAINS[f.chain].kind) || f.chain === 'camp') UI.openShop(f); else enterShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
+  if (f) { p1 = [f.kind === 'station' ? `${f.name} に入る（きっぷ・改札）` : `${f.name} に入る`, () => { AU.sfx('door'); if (['gas', 'camp', 'field', 'house', 'hotel', 'airport', 'ferry', 'amusement', 'coinpark', 'evcharge', 'jinja', 'rentacar', 'onsen', 'takarakuji', 'observ', 'stadium', 'golf', 'ski', 'batting'].includes(CHAINS[f.chain].kind) || f.chain === 'camp') UI.openShop(f); else enterShop(f); }]; doorRing.visible = true; doorRing.position.set(f.doorX, 0.2, f.doorZ); }
   // 家
   for (const hid of HOUSES.map(h => h.id)) {
     const lot = G.HOUSE_LOTS[hid]; if (!lot) continue;
@@ -1874,6 +1879,7 @@ const api = {
   visitFriend: (p) => visitFriend(p), warpTo,
   parkedCall: (uid) => { const p = S.parked && S.parked[uid]; if (!p) return; const fee = CI.parkFee(p); if (S.money < fee) { UI.toast('お金が足りません', 'bad', 'warn'); return false; } delete S.parked[uid]; GM.addMoney(-fee, 'コインパーキング'); callCar(uid); UI.toast(`パーキングから車をよびました（${GM.yen(fee)}）`, 'good', 'parking'); return true; },
   startLesson: (f) => startLesson(f),
+  startObserve: (f) => P3.startObserve(f),
   // 食堂・カフェ：席にすわって食べる（空いている近くの席）
   eatIn: (id) => {
     if (!shopRoom.f || !shopRoom.seats || !shopRoom.seats.length) return false;
