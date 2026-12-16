@@ -1272,6 +1272,18 @@ function updateRideCam(dt) {
   const r = D.updateRide(dt); if (!r) { sub = 'walk'; player.visible = true; return; }
   P.x = r.x; P.z = r.z;
   rideCam.yaw -= (input.camDX || 0) * 0.006;
+  if (cam.fp && r.fp) {
+    // 一人称：車両の中から（ドラッグで見まわせる）
+    rideCam.pitch = Math.max(-0.9, Math.min(0.7, (rideCam.pitch || 0) - (input.camDY || 0) * 0.004));
+    const [lx, ly, lz] = r.fp, sh = Math.sin(r.h), ch = Math.cos(r.h);
+    camera.position.set(r.x + sh * lz + ch * lx, r.y + ly, r.z + ch * lz - sh * lx);
+    const a = r.h + rideCam.yaw, cp = Math.cos(rideCam.pitch);
+    camera.lookAt(camera.position.x + Math.sin(a) * cp, camera.position.y + Math.sin(rideCam.pitch), camera.position.z + Math.cos(a) * cp);
+    camera.fov = 70; camera.updateProjectionMatrix();
+    showPrompt(null); showPrompt2('おりる（のりばにもどる）', endRide);
+    if (r.done && !rideCam.ending) { rideCam.ending = true; setTimeout(() => { rideCam.ending = false; }, 1200); endRide(); }
+    return;
+  }
   const K = r.cam || { bus: [13, 5], mono: [24, 6], heli: [30, 8], boat: [22, 7] }[r.id] || [14, 5], a = r.h + Math.PI + rideCam.yaw;
   tmpV.set(r.x + Math.sin(a) * K[0], r.y + K[1], r.z + Math.cos(a) * K[0]);
   camera.position.lerp(tmpV, Math.min(1, dt * 3)); camera.lookAt(r.x, r.y + 2, r.z);

@@ -4,7 +4,7 @@ import * as G from './worldgen.js';
 import * as GM from './game.js';
 import { S } from './game.js';
 import { findRoute, routeLength } from './mapdraw.js';
-import { buildCar } from './models.js';
+import { buildCar, buildHuman } from './models.js';
 
 const { L } = G;
 export const BUS_FARE = 210, BUS_HEAD = 12;   // 運賃、何分ごとに来るか（ゲームの分）
@@ -148,6 +148,35 @@ export function buildTrainCar(front) {
   const pan = add(0.06, 0.9, 1.4, M(0x3a3a3e), 0, 4.4, -3); pan.rotation.x = 0.4;
   return g;
 }
+// 先頭車両の中（一人称で乗るとき用）：床・ロングシート・つり革・手すり・乗っている人
+export function addTrainInterior(g) {
+  const I = new THREE.Group(); g.add(I);
+  const add = (w, h, d, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); I.add(o); return o; };
+  add(2.7, 0.08, 17.6, M(0x8a7a6a), 0, 1.06, 0);                              // 床
+  add(2.7, 0.06, 17.6, M(0xf2f2ee, { emissive: 0xffffff, emissiveIntensity: 0.25 }), 0, 3.5, 0);   // 天井
+  for (const z of [-4.5, 0, 4.5]) add(0.5, 0.04, 2.6, M(0xffffff, { emissive: 0xffffff, emissiveIntensity: 1 }), 0, 3.46, z);   // 蛍光灯
+  for (const x of [-1.38, 1.38]) {
+    add(0.06, 0.95, 17.6, M(0xdcdad2), x, 1.55, 0);                            // 窓の下のかべ
+    add(0.06, 0.32, 17.6, M(0xdcdad2), x, 3.3, 0);                             // 窓の上
+    for (const z of [-5, 5]) add(0.08, 2.4, 1.3, M(0x9aa0a8), x, 2.25, z);     // ドア
+    for (const [z0, z1] of [[-8.6, -5.8], [-4.2, 4.2], [5.8, 8.6]]) {         // ロングシート
+      const len = z1 - z0, zc = (z0 + z1) / 2, sx = x * 0.8;
+      add(0.48, 0.12, len, M(0x2a7a4a), sx, 1.55, zc); add(0.12, 0.5, len, M(0x2a7a4a), x * 0.93, 1.85, zc);
+    }
+    add(0.04, 0.04, 17, M(0xc8ccd2, { metalness: 0.6, roughness: 0.3 }), x * 0.62, 3.15, 0);   // つり革の棒
+    for (let z = -8; z <= 8; z += 0.9) { if (Math.abs(Math.abs(z) - 5) < 0.8) continue; const st = add(0.02, 0.28, 0.02, M(0xe8e8e8), x * 0.62, 2.98, z); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.015, 6, 12), M(0xf2f2f2)); ring.position.set(x * 0.62, 2.8, z); I.add(ring); }
+  }
+  for (const z of [-5, 5]) for (const x of [-0.5, 0.5]) add(0.04, 2.4, 0.04, M(0xc8ccd2, { metalness: 0.6, roughness: 0.3 }), x, 2.3, z);   // 手すり
+  // 乗っている人（すわっている人・立っている人）
+  const seats = [[-1.1, -7.6], [-1.1, -6.6], [-1.1, -3], [-1.1, -1.2], [-1.1, 1.8], [-1.1, 3.4], [1.1, -7.2], [1.1, -2.2], [1.1, -0.4], [1.1, 2.6], [1.1, 7.2]];
+  seats.forEach(([x, z], k) => {
+    const h = buildHuman(k * 13 + 5); h.position.set(x, 1.1, z); h.rotation.y = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+    const legs = h.userData.legs; if (legs) legs.forEach(l => l.rotation.x = -1.45);
+    h.position.y = 1.1 - 0.38; h.position.x = x * 0.92; I.add(h);
+  });
+  [[0.2, -2.5, 0], [-0.3, 3.2, Math.PI], [0.35, 6.4, 2], [-0.2, -6, 1]].forEach(([x, z, r], k) => { const h = buildHuman(k * 29 + 77); h.position.set(x, 1.1, z); h.rotation.y = r; I.add(h); });
+  return I;
+}
 // 赤いランプの光（スプライト）
 let glowTex = null;
 function glowSprite() {
@@ -229,10 +258,10 @@ export function rideTrain(a, b, back, onEnd) {
   const dir = sB > sA ? 1 : -1, pts = [], len = Math.abs(sB - sA);
   for (let d = 0; d <= len; d += 6) { const p = G.railAt(sA + d * dir); pts.push([p.x, p.y + 0.4, p.z]); }
   { const p = G.railAt(sB); pts.push([p.x, p.y + 0.4, p.z]); }
-  const lead = buildTrainCar(true), tail = [1, 2, 3].map(() => { const o = buildTrainCar(false); scene.add(o); return o; });
+  const lead = buildTrainCar(true); addTrainInterior(lead); const tail = [1, 2, 3].map(() => { const o = buildTrainCar(false); scene.add(o); return o; });
   const stops = G.RAIL.stS.filter(s => s >= 0 && (s - sA) * dir > 30 && (sB - s) * dir > 30).map(s => Math.abs(s - sA));
-  return D.startCustom({ id: 'train', n: `まちライフ鉄道（${G.STATIONS[b].name}ゆき）`, pts, speed: 26, model: lead, back, cam: [26, 7], dispose: true,
-    speedAt: (R) => { const left = R.path.len - R.s; let near = 1e9; for (const q of stops) near = Math.min(near, Math.abs(q - R.s)); return Math.max(3, Math.min(26, 3 + R.s * 0.35, 3 + left * 0.3, 7 + near * 0.35)); },
+  return D.startCustom({ id: 'train', n: `まちライフ鉄道（${G.STATIONS[b].name}ゆき）`, pts, speed: 70, model: lead, back, cam: [26, 7], fp: [0.55, 2.62, 1.5], dispose: true,
+    speedAt: (R) => { const left = R.path.len - R.s; let near = 1e9; for (const q of stops) near = Math.min(near, Math.abs(q - R.s)); return Math.max(4, Math.min(70, 4 + R.s * 0.9, 3 + left * 0.55, 22 + near * 0.8)); },
     tick: (R) => { const s0 = sA + R.s * dir; tail.forEach((o, k) => { const s = s0 - (k + 1) * 19 * dir, p = G.railAt(s), q1 = G.railAt(s + 6 * dir), q2 = G.railAt(s - 6 * dir); o.position.set(p.x, p.y + 0.4, p.z); o.rotation.y = Math.atan2(q1.x - q2.x, q1.z - q2.z); }); },
     onEnd: () => { tail.forEach(o => scene.remove(o)); onEnd && onEnd(); } });
 }

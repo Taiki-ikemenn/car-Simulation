@@ -738,10 +738,10 @@ export const RAIL = { pts: [], cum: [], len: 0, stS: [], cross: [], segs: [], fa
 }
 for (const k of RAIL_RES) facCache.delete(k);
 // 電車のダイヤ：線路の上を V m/s で、GAP m ごとに1本（ずっと同じ向きに走る）
-export const TRAIN_V = 24, TRAIN_GAP = 4000, TRAIN_LEN = 4 * 19;
+export const TRAIN_V = 42, TRAIN_GAP = 4000, TRAIN_LEN = 4 * 19;
 export function trainHeads(t) { const out = [], base = ((t * TRAIN_V) % TRAIN_GAP + TRAIN_GAP) % TRAIN_GAP; for (let s = base; s < RAIL.len + TRAIN_LEN; s += TRAIN_GAP) out.push(s); return out; }
 // 踏切がしまっているか（電車が170m手前に来てから、通りすぎるまで）
-export function crossClosed(cr, t) { const u = (((cr.s - t * TRAIN_V) % TRAIN_GAP) + TRAIN_GAP) % TRAIN_GAP; return u < 170 || TRAIN_GAP - u < TRAIN_LEN + 40; }
+export function crossClosed(cr, t) { const u = (((cr.s - t * TRAIN_V) % TRAIN_GAP) + TRAIN_GAP) % TRAIN_GAP; return u < TRAIN_V * 7 || TRAIN_GAP - u < TRAIN_LEN + TRAIN_V * 1.2; }
 export function railAt(s) { const R = RAIL; s = Math.max(0, Math.min(R.len - 0.01, s)); let lo = 0, hi = R.cum.length - 1; while (lo < hi - 1) { const m = (lo + hi) >> 1; if (R.cum[m] <= s) lo = m; else hi = m; } const a = R.pts[lo], b = R.pts[hi], t = (s - R.cum[lo]) / ((R.cum[hi] - R.cum[lo]) || 1); return { x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, y: a[2] + (b[2] - a[2]) * t, h: Math.atan2(b[0] - a[0], b[1] - a[1]) }; }
 // 踏切の場所（道路の線・ブロック）からさがす
 export const CROSS_AT = new Map(RAIL.cross.map(c => [`${c.vert ? 'v' : 'h'}${c.line}:${c.blk}`, c]));
